@@ -35,7 +35,7 @@
   max-height: 360px;
   max-height: clamp(160px, 40dvh, 360px);
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: contain auto;
   scrollbar-gutter: stable;
 }
 #view-dashboard .recent-task-table:focus-visible { outline: 2px solid var(--skin-accent); outline-offset: -2px; }

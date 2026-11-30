@@ -105,7 +105,10 @@ html{background:var(--skin-surface-alt,#f4f4ec)}
 .chapter-mark b{font:700 68px/1 Georgia,serif;letter-spacing:-.06em;color:var(--skin-ink,#062c30)}
 .chapter-mark span{color:var(--skin-muted,#6d8790);font:9px/1.8 Bahnschrift,var(--sans);letter-spacing:.2em}
 .mint-workspace .view.active{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:22px}
-.mint-workspace #view-dashboard.active{display:flex;flex-direction:column;overflow:hidden}
+.mint-workspace #view-dashboard.active{
+  display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable
+}
+.mint-workspace #view-dashboard > :is(.dashboard-fold,.active-pipeline){flex:none}
 .mint-workspace #view-dashboard .control-strip{flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) 210px!important;border:1px solid var(--skin-line,#a5c7bc);border-radius:0;background:var(--skin-surface,#fffefa);box-shadow:none;gap:0;margin:0 0 18px}
 .mint-workspace #view-dashboard .control-strip.pm-strip{grid-template-columns:1fr!important}
 .mint-workspace #view-dashboard .control-strip .metrics{order:0;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0;padding:18px 6px}

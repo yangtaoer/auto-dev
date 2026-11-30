@@ -433,25 +433,40 @@ const cardWriting = new WeakMap();
 const passiveCardStatuses = new Set(['waiting_input','waiting_approval','waiting_stage_recovery','waiting_runner','runner_disconnected','queued']);
 function writeCardProgress(card,text){
   const previous=cardWriting.get(card);
-  if(previous?.text===text)return;
-  if(previous?.frame)cancelAnimationFrame(previous.frame);
   const output=card.querySelector('.execution-card-text');
+  const motion=document.documentElement.dataset.motion;
+  const animate=card.dataset.live==='true'&&motion!=='static'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(previous?.text===text){
+    if(!animate&&previous.frame){
+      cancelAnimationFrame(previous.frame);
+      previous.frame=0;
+      output.textContent=text;
+      card.classList.remove('is-typing');
+    }
+    return;
+  }
+  if(previous?.frame)cancelAnimationFrame(previous.frame);
   const entry={text,frame:0};
   cardWriting.set(card,entry);
   card.querySelector('.execution-card-announcement').textContent=text;
   output.title=text;
   card.classList.remove('is-typing');
-  if(!previous||orbMotionReduced()||card.dataset.live!=='true'){
+  if(!animate||!text){
     output.textContent=text;
     return;
   }
   const characters=Array.from(text);
-  const duration=Math.min(1400,Math.max(250,characters.length*23));
+  const prefix=previous&&text.startsWith(output.textContent)?Array.from(output.textContent).length:1;
+  const remaining=characters.length-prefix;
+  const duration=motion==='reduced'
+    ?Math.min(1450,Math.max(400,remaining*22))
+    :Math.min(2350,Math.max(550,remaining*34));
   const started=performance.now();
+  output.textContent=characters.slice(0,prefix).join('');
   card.classList.add('is-typing');
   function frame(now){
     if(!card.isConnected)return;
-    const shown=Math.min(characters.length,Math.floor((now-started)/duration*characters.length));
+    const shown=Math.min(characters.length,prefix+Math.floor(Math.max(0,now-started)/duration*remaining));
     output.textContent=characters.slice(0,shown).join('');
     if(shown<characters.length)entry.frame=requestAnimationFrame(frame);
     else{entry.frame=0;card.classList.remove('is-typing');}
