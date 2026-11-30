@@ -104,7 +104,7 @@
               <div class="ledger-select" id="recent-status-filter"><input type="hidden" name="status"><button type="button" aria-label="近期任务状态" aria-haspopup="listbox" aria-expanded="false"><b>全部状态</b><i></i></button><div class="ledger-select-menu" role="listbox" hidden></div></div>
               <button type="button" class="btn btn-ghost" id="reset-recent-filters">重置</button>
             </form>
-            <div class="table-card recent-task-table"><table><thead><tr><th>#</th><th>需求名称</th><th>所属项目</th><th>交付方式</th><th>状态</th><th>最新输出</th><th>耗时</th><th>更新时间</th><th>操作</th></tr></thead><tbody id="recent-table"></tbody></table></div>
+            <div class="table-card recent-task-table" tabindex="0" role="region" aria-label="最近任务表格"><table><thead><tr><th>#</th><th>需求名称</th><th>所属项目</th><th>交付方式</th><th>状态</th><th>最新输出</th><th>耗时</th><th>更新时间</th><th>操作</th></tr></thead><tbody id="recent-table"></tbody></table></div>
           </div>
         </details>
         <section class="active-pipeline" id="active-pipeline" aria-labelledby="active-title" hidden>

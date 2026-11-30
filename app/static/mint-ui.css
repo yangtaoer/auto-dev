@@ -164,7 +164,7 @@ html{background:var(--skin-surface-alt,#f4f4ec)}
 .mint-workspace .demand-cell>span{color:var(--skin-ink,#203f47);font-size:12px;font-weight:600;max-width:330px}
 .mint-workspace .tfs-work-link{color:var(--skin-muted,#417e99);border:0}
 .mint-workspace .duration-cell{color:var(--skin-muted,#5d7f83);font-family:Bahnschrift,var(--sans)}
-.mint-workspace #view-dashboard .recent-task-table{flex:1 1 180px;max-height:none;min-height:100px;overflow:auto}
+.mint-workspace #view-dashboard .recent-task-table{flex:1 1 180px;min-height:100px;overflow:auto}
 .mint-workspace #view-dashboard .recent-task-table th{background:var(--skin-surface-alt,#f5f8f3)}
 .mint-workspace .recent-task-table table,.mint-workspace .delivery-table table{width:100%;min-width:900px;table-layout:fixed}
 .mint-workspace .recent-task-table th:nth-child(1){width:27%}

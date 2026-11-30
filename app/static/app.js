@@ -925,8 +925,10 @@ function renderTaskBrief(detail, note, {analysis, isDelivered, isJoint, current,
   const showNext = next && next.lane !== 'executing';
   const diagramAction = businessLogicAction(detail);
   const target = next?.stage || current?.id;
+  const actionFocus = next?.label === '查看异常' ? 'data-task-expand="failure-detail"'
+    : next?.label === '补充信息' ? 'data-focus-supplement' : '';
   const actionAttributes=next?.operation?`data-stage-recovery="${escapeHtml(next.operation)}"`:
-    `data-task-switch="${escapeHtml(target||'')}" ${next?.label==='补充信息'?'data-focus-supplement':''}`;
+    `data-task-switch="${escapeHtml(target||'')}" ${actionFocus}`;
   return `<section class="workflow-brief" data-tone="${isDelivered?'delivered':attention?'attention':'progress'}" aria-labelledby="task-brief-title">
     <div class="workflow-brief-main">
       ${isDelivered?TaskWorkflow.asset('delivery-parcel',42):''}
@@ -978,8 +980,10 @@ function renderDetail(d){
   const continuation=USER.role==='admin'&&(d.status==='waiting_approval'||d.can_continue_in_place)?renderContinuationPanel(d):'';
   const supplement=d.can_manage_request!==false&&d.status==='waiting_input'?renderSupplementPanel(d):'';
   const blocker=d.status==='waiting_approval'?renderBlockerSummary(d):'';
-  const failure=d.error_message&&!['waiting_approval','waiting_input'].includes(d.status)?taskDisclosure('展开技术详情',
-    `<pre class="workflow-error-log">${escapeHtml(engineText(d.error_message))}</pre>`,'failure-detail'):'';
+  const failureMessage = d.error_message || (d.status === 'failed'
+    ? (d.steps||[]).find(step=>step.status==='failed' && step.message)?.message || '任务未保存详细异常信息。' : '');
+  const failure=failureMessage&&!['waiting_approval','waiting_input'].includes(d.status)?taskDisclosure('展开技术详情',
+    `<pre class="workflow-error-log">${escapeHtml(engineText(failureMessage))}</pre>`,'failure-detail'):'';
   const actions=TaskActions.render(d);
   const live=d.status==='developing'?'<button type="button" class="btn btn-secondary" id="open-devcore-stream">打开实时会话 ↗</button>':'';
   const simulate=USER.role==='admin'&&d.status==='waiting_merge'&&d.policy_snapshot?.simulation_mode?'<button type="button" class="btn btn-secondary" id="simulate-merge">模拟 PR 已合并</button>':'';
@@ -1059,8 +1063,13 @@ function renderDetail(d){
     TaskDialog.select(button.dataset.taskSwitch,true);
     if(button.hasAttribute('data-focus-supplement'))document.querySelector('#supplement-form textarea')?.focus();
     if(button.dataset.taskExpand){
-      const detail=document.querySelector(`[data-task-disclosure="${CSS.escape(button.dataset.taskExpand)}"]`);
-      if(detail){detail.open=true;detail.scrollIntoView({block:'nearest'});}
+      const panel=document.querySelector('#detail-drawer .task-tab-panel:not([hidden])');
+      const detail=panel?.querySelector(`[data-task-disclosure="${CSS.escape(button.dataset.taskExpand)}"]`);
+      if(detail){
+        detail.open=true;
+        detail.querySelector('summary')?.focus({preventScroll:true});
+        detail.scrollIntoView({block:'nearest'});
+      }
     }
   });
   window.ProjectLearning?.renderContext(d);
