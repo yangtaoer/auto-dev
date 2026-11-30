@@ -49,6 +49,16 @@ class JavaCodeChecksTests(unittest.TestCase):
                 java_gate = next(check for check in gate["checks"] if check["id"] == "java-code-api")
                 self.assertIn("JDK missing", java_gate["detail"])
 
+    def test_default_preflight_enforces_sonar_package_rule_for_new_java(self) -> None:
+        state = {**self.state, "base_commit": "fixture"}
+        old = {"Existing.java": b"package org.Legacy;\nclass Existing {}"}
+        current = {**old, "Added.java": b"/*\npackage not.Real;\n*/\npackage org.Legacy;\nclass Added {}"}
+        with patch.object(self.checks, "_sources", return_value=(current, old, [])):
+            report = self.checks.scan({}, state)
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["previous_findings"], 1)
+        self.assertEqual([(f["rule"], f["path"], f["line"]) for f in report["findings"]], [("java:S120", "Added.java", 4)])
+
     def test_staged_check_rejects_material_added_after_the_scanner_ran(self) -> None:
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
 

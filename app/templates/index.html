@@ -87,23 +87,29 @@
       <h1 class="sr-only" id="view-title">任务总览</h1>
 
       <section class="view active" id="view-dashboard">
-        <div class="control-strip {{ 'admin-strip' if user.role == 'admin' else 'pm-strip' }}">
-          {% if user.role == 'admin' %}<div class="devcore-quota" id="devcore-quota"><div><p class="eyebrow">研发容量 / DEVCORE CAPACITY</p><h2>套餐用量正在同步</h2></div><span class="muted">由本机研发引擎同步</span></div>{% endif %}
-          <div class="metrics" id="metrics"></div>
-        </div>
-        <section class="active-pipeline" id="active-pipeline" hidden>
-          <div class="section-heading live-heading"><div class="heading-copy"><p class="eyebrow">运行流水线 / LIVE PIPELINE</p><h2><i class="live-orbit" aria-hidden="true"></i>正在运行的任务</h2><span class="section-summary" id="active-summary"></span></div><div class="capacity-status" id="capacity-status">并发槽位 0 / 5</div></div>
-          <div class="workflow-desk"><div class="workflow-run-list" id="active-runs" aria-label="选择任务"></div><aside id="active-run-preview" class="workflow-peek" aria-label="任务速览"></aside></div>
-        </section>
-        <section class="recent-panel" aria-label="最近任务">
-        <div class="section-heading compact"><div class="heading-copy"><p class="eyebrow">最近动态 / RECENT SIGNALS</p><h2>最近任务</h2><span class="section-summary" id="recent-summary"></span></div><button class="text-button" data-view-link="requests">查看全部任务 <svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#arrow-right"></use></svg></button></div>
-        <form class="recent-filters" id="recent-filters" aria-label="最近任务筛选">
-          <label class="recent-search"><span class="sr-only">筛选近期任务</span><input id="recent-keyword" type="search" name="keyword" placeholder="筛选近期任务：编号、标题或项目"></label>
-          <div class="ledger-select" id="recent-project-filter"><input type="hidden" name="project_key"><button type="button" aria-label="近期任务项目" aria-haspopup="listbox" aria-expanded="false"><b>全部项目</b><i></i></button><div class="ledger-select-menu" role="listbox" hidden></div></div>
-          <div class="ledger-select" id="recent-status-filter"><input type="hidden" name="status"><button type="button" aria-label="近期任务状态" aria-haspopup="listbox" aria-expanded="false"><b>全部状态</b><i></i></button><div class="ledger-select-menu" role="listbox" hidden></div></div>
-          <button type="button" class="btn btn-ghost" id="reset-recent-filters">重置</button>
-        </form>
-        <div class="table-card recent-task-table"><table><thead><tr><th>#</th><th>需求名称</th><th>所属项目</th><th>交付方式</th><th>状态</th><th>最新输出</th><th>耗时</th><th>更新时间</th><th>操作</th></tr></thead><tbody id="recent-table"></tbody></table></div>
+        <details class="dashboard-fold" id="dashboard-statistics" open>
+          <summary><span>统计信息</span><span class="dashboard-fold-action" aria-hidden="true"><span>展开</span><span>收起</span><i></i></span></summary>
+          <div class="control-strip {{ 'admin-strip' if user.role == 'admin' else 'pm-strip' }}">
+            {% if user.role == 'admin' %}<div class="devcore-quota" id="devcore-quota"><div><p class="eyebrow">研发容量 / DEVCORE CAPACITY</p><h2>套餐用量正在同步</h2></div><span class="muted">由本机研发引擎同步</span></div>{% endif %}
+            <div class="metrics" id="metrics"></div>
+          </div>
+        </details>
+        <details class="dashboard-fold" id="dashboard-recent" open>
+          <summary><span>最近任务</span><span class="dashboard-fold-action" aria-hidden="true"><span>展开</span><span>收起</span><i></i></span></summary>
+          <div class="recent-panel">
+            <div class="dashboard-recent-heading"><span class="section-summary" id="recent-summary"></span><button class="text-button" data-view-link="requests">查看全部任务 <svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#arrow-right"></use></svg></button></div>
+            <form class="recent-filters" id="recent-filters" aria-label="最近任务筛选">
+              <label class="recent-search"><span class="sr-only">筛选近期任务</span><input id="recent-keyword" type="search" name="keyword" placeholder="筛选近期任务：编号、标题或项目"></label>
+              <div class="ledger-select" id="recent-project-filter"><input type="hidden" name="project_key"><button type="button" aria-label="近期任务项目" aria-haspopup="listbox" aria-expanded="false"><b>全部项目</b><i></i></button><div class="ledger-select-menu" role="listbox" hidden></div></div>
+              <div class="ledger-select" id="recent-status-filter"><input type="hidden" name="status"><button type="button" aria-label="近期任务状态" aria-haspopup="listbox" aria-expanded="false"><b>全部状态</b><i></i></button><div class="ledger-select-menu" role="listbox" hidden></div></div>
+              <button type="button" class="btn btn-ghost" id="reset-recent-filters">重置</button>
+            </form>
+            <div class="table-card recent-task-table"><table><thead><tr><th>#</th><th>需求名称</th><th>所属项目</th><th>交付方式</th><th>状态</th><th>最新输出</th><th>耗时</th><th>更新时间</th><th>操作</th></tr></thead><tbody id="recent-table"></tbody></table></div>
+          </div>
+        </details>
+        <section class="active-pipeline" id="active-pipeline" aria-labelledby="active-title" hidden>
+          <div class="section-heading dashboard-active-heading"><div class="heading-copy"><h2 id="active-title">正在运行的任务</h2><span class="section-summary" id="active-summary"></span></div></div>
+          <div class="execution-card-scroll" tabindex="0" role="region" aria-label="执行中卡片"><div class="execution-card-grid" id="active-runs"></div></div>
         </section>
       </section>
 

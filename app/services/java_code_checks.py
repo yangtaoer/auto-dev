@@ -23,8 +23,12 @@ _TOOL_LOCK = threading.Lock()
 _CONFIG_FILES = ("pom.xml", "settings.xml", "checkstyle.xml", "p3c.xml", "BusinessCodeCheck.java", "messages.properties")
 _MAX_FINDINGS = 60
 _SUPPRESSION = re.compile(r"\b(?:NOSONAR|sonar[._-](?:skip|exclusions)|(?:checkstyle|pmd)\.skip)\b", re.I)
+_PACKAGE = re.compile(r"(?m)^[ \t]*package\s+([\w$]+(?:\s*\.\s*[\w$]+)*)\s*;")
+_PACKAGE_NAME = re.compile(r"^[a-z_]+(?:\.[a-z_][a-z0-9_]*)*$")
+_JAVA_NON_CODE = re.compile(r'''\s*(?://[^\r\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')''')
 JAVA_INSTRUCTIONS = (
-    "后端 Java 修改遵守本仓库既有命名、分层与依赖版本。单方法最多 80 行有效代码，循环与判断合计最多嵌套 3 层。"
+    "后端 Java 修改遵守项目分层和依赖版本。新增 Java 类的包名遵守 Sonar java:S120，使用小写包。"
+    "历史大写包中的新类放入适用的小写包，并同步路径和 import。单方法最多 80 行有效代码，循环与判断合计最多嵌套 3 层。"
     "保留异常语义和日志证据，禁止空 catch、printStackTrace、明文敏感日志和 SQL 值拼接。"
     "变更核心业务逻辑时执行对应单测。不要在改动中新增扫描屏蔽。"
     "根据项目方言和现有框架处理数据库、事务及校验规则。"
@@ -288,21 +292,33 @@ def _unit_tests(state: dict, config: dict) -> dict:
     return {"status": "passed", "message": f"已通过 {executed} 个 Maven 单元测试", "classes": selectors}
 
 
+def _package_findings(files: dict[str, bytes]) -> list[dict]:
+    findings = []
+    for path, data in files.items():
+        code = _JAVA_NON_CODE.sub(lambda match: "\n" * match[0].count("\n") + " ", decode_output(data))
+        package = _PACKAGE.search(code)
+        if package and not _PACKAGE_NAME.fullmatch(re.sub(r"\s+", "", package[1])):
+            findings.append({"tool": "AutoDev", "rule": "java:S120", "path": path,
+                             "line": code.count("\n", 0, package.start()) + 1,
+                             "message": "Java 类使用小写包名并同步文件路径与 import", "severity": "error"})
+    return findings
+
+
 def scan(project: dict, state: dict) -> dict | None:
     profile = profile_for(project, state)
-    if not profile:
+    if project.get("simulation_mode") or (not profile and not state.get("base_commit")):
         return None
-    report = {"repository": state["name"], "target_branch": state["base_branch"],
-              "base_commit": state.get("base_commit"), "mode": profile["mode"]}
+    report = {"repository": state["name"], "target_branch": state.get("base_branch") or project.get("base_branch") or "dev",
+              "base_commit": state.get("base_commit"), "mode": profile["mode"] if profile else "enforce"}
     try:
         after, before, suppressions = _sources(state)
         if not after and not suppressions:
-            if profile["mode"] == "observe":
+            if report["mode"] == "observe":
                 return None
             return {**report, "status": "skipped", "files": {}}
         findings = suppressions
         existing = 0
-        if after:
+        if after and profile:
             cache = (settings.data_dir / "java-checks-tools").resolve()
             tooling = _tools(cache)
             with tempfile.TemporaryDirectory(prefix="autodev-java-checks-") as directory:
@@ -313,20 +329,26 @@ def scan(project: dict, state: dict) -> dict | None:
             existing = len(current) - len(new)
             findings = suppressions + new
             report["toolchain"] = tooling[2]
-        p3c_blocking = set(profile.get("blocking_p3c_rules") or [])
+        elif after:
+            previous = _package_findings(before)
+            current = _package_findings(after)
+            new = _introduced(current, previous, before, after)
+            findings = suppressions + new
+            existing = len(current) - len(new)
+        p3c_blocking = set((profile or {}).get("blocking_p3c_rules") or [])
         for item in findings:
-            item["blocking"] = profile["mode"] == "enforce" and (
+            item["blocking"] = report["mode"] == "enforce" and (
                 (item["tool"] != "P3C" and item["severity"] == "error")
                 or (item["tool"] == "P3C" and item["rule"] in p3c_blocking)
             )
         blocked = sum(item["blocking"] for item in findings)
-        if after and (test_config := profile.get("unit_tests")):
+        if after and (test_config := (profile or {}).get("unit_tests")):
             report["unit_tests"] = _unit_tests(state, test_config)
         return {**report, "status": "blocked" if blocked else ("warning" if findings else "passed"),
                 "previous_findings": existing, "new_findings": len(findings), "blocking_count": blocked,
                 "findings": sorted(findings, key=lambda item: not item["blocking"])[:_MAX_FINDINGS],
                 "files": _fingerprint(after)}
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, ElementTree.ParseError) as exc:
+    except (KeyError, OSError, ValueError, RuntimeError, subprocess.SubprocessError, ElementTree.ParseError) as exc:
         return {**report, "status": "unavailable", "error": bounded_log(str(exc), 1800)}
 
 

@@ -1,5 +1,5 @@
 const USER = window.__USER__;
-const state = { projects: [], projectGuideSignature:'', users: [], notificationUsers:[], analytics:null, dashboard: {active:[],recent:[],counts:{},runners:[],stats:{},capacity:{limit:5,active:0,queued:0,available:5}}, recentFilters:{keyword:'',project_key:'',status:''}, records:{items:[],page:1,pageSize:10,total:0,totalPages:1,filters:{keyword:'',task_type:'',project_key:'',status:'',requester_id:'',date_from:'',date_to:''}}, selectedRequest:null, selectedTerminal:false, selectedIntake:null, routingGeneration:0, continuationDrafts:new Map(), orbExperience:{initialized:false,runs:new Map(),pending:[],detailSteps:new Map(),activitySignature:'',activityIndex:0,activityTimer:null}, live:{requestId:null,watcherId:null,cursor:0,generation:0,timer:null} };
+const state = { projects: [], projectGuideSignature:'', users: [], notificationUsers:[], analytics:null, dashboard: {active:[],recent:[],counts:{},runners:[],stats:{}}, recentFilters:{keyword:'',project_key:'',status:''}, records:{items:[],page:1,pageSize:10,total:0,totalPages:1,filters:{keyword:'',task_type:'',project_key:'',status:'',requester_id:'',date_from:'',date_to:''}}, selectedRequest:null, selectedTerminal:false, selectedIntake:null, routingGeneration:0, continuationDrafts:new Map(), orbExperience:{initialized:false,runs:new Map(),pending:[],detailSteps:new Map(),activitySignature:'',activityIndex:0,activityTimer:null}, live:{requestId:null,watcherId:null,cursor:0,generation:0,timer:null} };
 const MODE = {
   routing:['自动识别中','正在读取 TFS 需求并识别项目与交付策略。'],
   local_package:['本地打包交付','提交到最新目标分支后构建，交付业务系统包；SQL 和必要配置有变更时自动随附。'],
@@ -344,7 +344,7 @@ function syncSidebarOrbState(activeRuns,runners){
   character.setRunning(statuses.some(status=>ORB_RUNNING_STATUSES.has(status)));
   character.setState(characterState);
 }
-function orbMotionReduced(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches}
+function orbMotionReduced(){return ['static','reduced'].includes(document.documentElement.dataset.motion)||window.matchMedia('(prefers-reduced-motion: reduce)').matches}
 function orbSignalLayer(){let layer=document.querySelector('#orb-signal-layer');if(!layer){layer=document.createElement('div');layer.id='orb-signal-layer';layer.className='orb-signal-layer';layer.setAttribute('aria-hidden','true');document.body.appendChild(layer)}return layer}
 function launchOrbSignal(target,tone='progress'){
   const source=document.querySelector('#sidebar-orb-character');if(orbMotionReduced()||!source||!target?.isConnected)return;
@@ -359,6 +359,15 @@ function deliveryTokenLabels(record){const labels=[];const aliases={sql:'SQL',co
 function releaseDeliveryTokens(target,record){if(orbMotionReduced()||!target?.isConnected)return;const rect=target.getBoundingClientRect(),layer=orbSignalLayer();deliveryTokenLabels(record).forEach((label,index)=>{const token=document.createElement('b');token.className='orb-delivery-token';token.textContent=label;token.style.left=`${rect.left+Math.min(rect.width*.24,106)+index*9}px`;token.style.top=`${rect.top+Math.min(rect.height*.48,42)}px`;layer.appendChild(token);const drift=(index-1)*34;const animation=token.animate([{transform:'translate3d(0,10px,0) scale(.6)',opacity:0},{transform:`translate3d(${drift*.35}px,-28px,0) scale(1)`,opacity:1,offset:.32},{transform:`translate3d(${drift}px,-7px,0) scale(.92)`,opacity:1,offset:.76},{transform:`translate3d(${drift}px,4px,0) scale(.82)`,opacity:0}],{duration:1250+index*90,delay:index*90,easing:'cubic-bezier(.2,.75,.24,1)',fill:'forwards'});animation.onfinish=()=>token.remove()})}
 function collectOrbTransitions(runs){const experience=state.orbExperience,current=new Map();runs.forEach(run=>{const key=activeRunKey(run),status=runVisualStatus(run);current.set(key,{status,record:run});if(!experience.initialized)return;const previous=experience.runs.get(key);const target=document.querySelector(`[data-run-key="${CSS.escape(key)}"]`);if(!previous)experience.pending.push({type:'dispatch',target,record:run});else if(previous.status!==status)experience.pending.push({type:status==='waiting_approval'?'blocked':'progress',target,record:run})});if(experience.initialized)experience.runs.forEach((previous,key)=>{if(current.has(key))return;const record=(state.dashboard.recent||[]).find(item=>activeRunKey(item)===key),status=record?runVisualStatus(record):'';if(status==='delivered')experience.pending.push({type:'success',key,record});else if(['failed','rejected'].includes(status))experience.pending.push({type:'blocked',key,record})});experience.runs=current;experience.initialized=true}
 function flushOrbTransitions(){const experience=state.orbExperience,character=window.sidebarCharacter;if(!character||!experience.pending.length)return;const priority={success:4,blocked:3,dispatch:2,progress:1},event=experience.pending.sort((a,b)=>priority[b.type]-priority[a.type])[0];experience.pending=[];requestAnimationFrame(()=>{const target=event.target?.isConnected?event.target:document.querySelector(`#recent-table [data-run-key="${CSS.escape(event.key||'')}"]`);if(event.type==='success'){character.celebrateOnce(target);launchOrbSignal(target,'success');releaseDeliveryTokens(target,event.record)}else if(event.type==='blocked'){character.alertOnce(target);launchOrbSignal(target,'blocked')}else if(event.type==='dispatch'){character.dispatchOnce(target);launchOrbSignal(target,'dispatch')}else{character.progressOnce(target);launchOrbSignal(target,'progress')}})}
+let dashboardHasCards = null;
+function syncDashboardFold(hasCards){
+  if(dashboardHasCards===hasCards)return;
+  dashboardHasCards=hasCards;
+  for(const id of ['dashboard-statistics','dashboard-recent']){
+    const section=document.getElementById(id);
+    if(section)section.open=!hasCards;
+  }
+}
 function renderDashboard(){
   if(document.body.dataset.view&&document.body.dataset.view!=='dashboard'){
     document.body.classList.toggle('has-active-runs',state.dashboard.active.length>0);
@@ -372,14 +381,12 @@ function renderDashboard(){
   const metrics=document.querySelector('#metrics');metrics.classList.toggle('admin-metrics',USER.role==='admin');metrics.innerHTML=metricData.map(([l,v,k])=>`<div class="metric ${k} ${l==='运行中'&&Number(v)>0?'live':''}"><span>${l}</span><div class="metric-value"><b>${String(v).padStart(2,'0')}</b><small>个</small></div></div>`).join('');
   renderDevCoreQuota();
   const activeEl=document.querySelector('#active-runs'),activePipeline=document.querySelector('#active-pipeline');
-  const executing=state.dashboard.active.filter(item=>item.executing);
-  activePipeline.hidden=executing.length===0;
-  renderActiveRuns(activeEl,executing);
-  const capacity=state.dashboard.capacity||{limit:5,active:0,queued:0};
-  const capacityStatus=document.querySelector('#capacity-status');
-  if(capacityStatus)capacityStatus.innerHTML=`<b>${Number(capacity.active)||0} / ${Number(capacity.limit)||5}</b><span>并发槽位${capacity.queued?` · ${Number(capacity.queued)} 个排队`:''}</span>`;
-  document.body.classList.toggle('has-active-runs',state.dashboard.active.length>0);
-  document.querySelector('#active-summary').textContent=`共 ${active} 个任务`;
+  const cards=state.dashboard.active;
+  activePipeline.hidden=!cards.length;
+  syncDashboardFold(cards.length>0);
+  renderActiveRuns(activeEl,cards);
+  document.body.classList.toggle('has-active-runs',cards.length>0);
+  document.querySelector('#active-summary').textContent=`${cards.length} 个任务`;
   renderRecentTasks();
   const runners=state.dashboard.runners||[],online=runners.filter(r=>r.online),status=document.querySelector('#runner-status');
   status.classList.toggle('offline',online.length===0);status.querySelector('span').textContent=online.length?'执行器在线':'执行器离线';
@@ -422,59 +429,91 @@ function openRun(run) {
   return openDetail(run.id);
 }
 
-let overviewRunKey = '';
-let overviewRuns = [];
-function renderTaskPeek(run) {
-  const host=document.querySelector('#active-run-preview');
-  if (!host) return;
-  if (!run) {host.replaceChildren();return;}
-  const phases=TaskWorkflow.stages(run), stage=phases.find(node=>node.active)||phases.at(-1);
-  const reply=TaskWorkflow.summary(run)||run.current_activity;
-  const changed=TaskWorkflow.counts(run);
-  host.innerHTML=`<div class="workflow-peek-lead">
-      <div><span>${escapeHtml(stage?[stage.label,stage.statusLabel].join(' · '):taskStatus(run))}</span><h3>${escapeHtml(run.title||`需求 #${run.work_item_id}`)}</h3></div>${TaskWorkflow.asset('current-stage',62)}
-    </div>
-    <div class="workflow-peek-body"><div class="workflow-peek-meta">${tfsLink(run,`#${run.work_item_id}`)}<span>${changed.files?`${changed.repos} 个仓库 · ${changed.files} 个文件`:escapeHtml(taskModeLabel(run))}</span></div>
-      ${reply?`<div class="workflow-peek-reply"><b>最新进展</b><p>${escapeHtml(TaskWorkflow.concise(engineText(reply),220))}</p></div>`:''}
-      <div class="workflow-peek-foot"><span>${run.updated_at?`更新于 ${fmt(run.updated_at)}`:''}</span><button type="button" class="btn btn-secondary">查看任务详情 ↗</button></div>
-    </div>`;
-  host.querySelector('button').onclick=()=>openRun(run);
+const cardWriting = new WeakMap();
+const passiveCardStatuses = new Set(['waiting_input','waiting_approval','waiting_stage_recovery','waiting_runner','runner_disconnected','queued']);
+function writeCardProgress(card,text){
+  const previous=cardWriting.get(card);
+  if(previous?.text===text)return;
+  if(previous?.frame)cancelAnimationFrame(previous.frame);
+  const output=card.querySelector('.execution-card-text');
+  const entry={text,frame:0};
+  cardWriting.set(card,entry);
+  card.querySelector('.execution-card-announcement').textContent=text;
+  output.title=text;
+  card.classList.remove('is-typing');
+  if(!previous||orbMotionReduced()||card.dataset.live!=='true'){
+    output.textContent=text;
+    return;
+  }
+  const characters=Array.from(text);
+  const duration=Math.min(1400,Math.max(250,characters.length*23));
+  const started=performance.now();
+  card.classList.add('is-typing');
+  function frame(now){
+    if(!card.isConnected)return;
+    const shown=Math.min(characters.length,Math.floor((now-started)/duration*characters.length));
+    output.textContent=characters.slice(0,shown).join('');
+    if(shown<characters.length)entry.frame=requestAnimationFrame(frame);
+    else{entry.frame=0;card.classList.remove('is-typing');}
+  }
+  entry.frame=requestAnimationFrame(frame);
 }
 
 function renderActiveRuns(container,runs) {
-  overviewRuns=runs;
-  if (!runs.some(run=>activeRunKey(run)===overviewRunKey)) overviewRunKey=runs.length?activeRunKey(runs[0]):'';
-  const existing = new Map([...container.children].map(card=>[card.dataset.runKey,card]));
-  const desired = new Set();
+  const remaining=new Map([...container.children].map(card=>[card.dataset.runKey,card]));
   runs.forEach((run,index)=>{
-    const key=activeRunKey(run), status=runVisualStatus(run), active=key===overviewRunKey;
-    desired.add(key);
-    let row=existing.get(key);
-    if(!row){
-      row=document.createElement('button');
-      row.type='button';
-      row.className='workflow-run';
-      row.dataset.runKey=key;
-      row.onclick=()=>{
-        const selected=overviewRuns.find(item=>activeRunKey(item)===key);
-        if(!selected)return;
-        overviewRunKey=key;
-        container.querySelectorAll('[data-run-key]').forEach(button=>button.setAttribute('aria-pressed',String(button===row)));
-        renderTaskPeek(selected);
-      };
+    const key=activeRunKey(run),status=runVisualStatus(run),phases=TaskWorkflow.stages(run);
+    const stage=phases.find(node=>node.active);
+    let card=remaining.get(key);
+    remaining.delete(key);
+    if(!card){
+      card=document.createElement('article');
+      card.className='execution-card';
+      card.dataset.runKey=key;
+      card.style.setProperty('--execution-wave-delay',`-${(index%9)*.53}s`);
+      card.innerHTML=`<div class="execution-card-heading"><div><span></span><h3></h3></div><div class="execution-card-orb" aria-hidden="true">${TaskWorkflow.asset('current-stage',46)}</div></div>
+        <div class="execution-card-body">
+          <div class="execution-card-meta"><span></span><span></span></div>
+          <div class="execution-card-progress"><b>最新进展</b><div class="execution-card-line">
+            <span class="execution-card-ellipsis" aria-hidden="true"><i></i><i></i><i></i></span>
+            <p class="execution-card-text" aria-hidden="true"></p><span class="sr-only execution-card-announcement" aria-live="polite"></span>
+          </div></div>
+          <div class="execution-card-footer"><div><time></time><small hidden></small></div><button type="button" class="btn btn-secondary">查看详情 ↗</button></div>
+          <div class="execution-card-route"></div>
+        </div>`;
     }
-    row.setAttribute('aria-pressed',String(active));
-    row.dataset.status=status;
-    const label=taskStatus(run,status);
-    row.innerHTML=`<span class="workflow-run-head"><b>${escapeHtml(run.title||'读取需求中')}</b><span class="status-dot" data-status="${escapeHtml(status)}">${escapeHtml(label)}</span></span>
-      <span class="workflow-run-facts"><code>#${escapeHtml(run.work_item_id)}</code><span>${escapeHtml(run.project_name||'正在识别项目')}</span><time>${fmtDuration(requestDuration(run))}</time></span>
-      ${TaskWorkflow.miniRoute(TaskWorkflow.stages(run))}`;
     const position=container.children[index];
-    if(position!==row)container.insertBefore(row,position||null);
+    if(position!==card)container.insertBefore(card,position||null);
+    card.dataset.status=status;
+    card.dataset.live=String(run.runner_online!==false&&!passiveCardStatuses.has(status));
+    const title=run.title||'正在识别需求';
+    card.querySelector('h3').textContent=title;
+    card.querySelector('h3').title=title;
+    card.querySelector('.execution-card-heading span').textContent=stage?`${stage.label} · ${stage.statusLabel}`:taskStatus(run,status);
+    const [number,project]=card.querySelectorAll('.execution-card-meta span');
+    number.innerHTML=tfsLink(run,`#${run.work_item_id}`);
+    project.textContent=run.project_name||taskModeLabel(run);
+    project.title=project.textContent;
+    const progress=run.task_progress||{};
+    const updated=progress.at||run.updated_at;
+    const timestamp=card.querySelector('time');
+    timestamp.textContent=updated?`更新于 ${fmt(updated)}`:'';
+    timestamp.dateTime=updated||'';
+    const heartbeat=card.querySelector('.execution-card-footer small');
+    heartbeat.hidden=!run.execution_heartbeat_at;
+    heartbeat.textContent=run.execution_heartbeat_at?`执行器心跳 ${fmt(run.execution_heartbeat_at)}`:'';
+    card.querySelector('.execution-card-footer button').onclick=()=>Promise.resolve(openRun(run)).catch(error=>toast(error.message));
+    const route=card.querySelector('.execution-card-route');
+    const markup=TaskWorkflow.miniRoute(phases);
+    if(route._routeMarkup!==markup){route.innerHTML=markup;route._routeMarkup=markup;}
+    writeCardProgress(card,TaskWorkflow.concise(engineText(TaskWorkflow.summary(run)||taskStatus(run,status)),240));
   });
   collectOrbTransitions(runs);
-  existing.forEach((row,key)=>{if(!desired.has(key))row.remove();});
-  renderTaskPeek(runs.find(run=>activeRunKey(run)===overviewRunKey));
+  remaining.forEach(card=>{
+    const writer=cardWriting.get(card);
+    if(writer?.frame)cancelAnimationFrame(writer.frame);
+    card.remove();
+  });
 }
 function recentRow(r,index=0){
   const intake=r.record_type==='intake'||r.intake_id,visualStatus=runVisualStatus(r),title=r.title||'等待读取',activity=engineText(r.current_activity||'—');
@@ -610,12 +649,12 @@ async function waitForRouting(intakeId,onUpdate=null){
 
 function addOptimisticIntake(intakeId,workItemId,runnerOnline=true,deliveryOptions=['auto_release'],taskType='development'){
   const now=new Date().toISOString();
-  const analysis=taskType==='analysis',intake={id:intakeId,intake_id:intakeId,record_type:'intake',work_item_id:workItemId,title:analysis?'正在读取 TFS 问题并识别分析项目…':'正在读取 TFS 需求并识别项目…',project_name:'项目识别中',requester_name:USER.display_name,delivery_mode:'routing',task_type:taskType,delivery_options:deliveryOptions,status:runnerOnline?'routing':'waiting_runner',runner_online:runnerOnline,current_activity:runnerOnline?(analysis?'分析任务已提交，等待执行器扫描':'任务已提交，等待执行器扫描'):'执行器当前离线，任务已安全排队，待执行器上线后自动继续',created_at:now,updated_at:now,completed_at:null,duration_seconds:null,artifacts:[]};
-  state.dashboard.active=[intake,...state.dashboard.active.filter(item=>item.id!==intakeId)].slice(0,12);
+  const analysis=taskType==='analysis',intake={id:intakeId,intake_id:intakeId,record_type:'intake',work_item_id:workItemId,title:analysis?'正在读取 TFS 问题并识别分析项目…':'正在读取 TFS 需求并识别项目…',project_name:'项目识别中',requester_name:USER.display_name,delivery_mode:'routing',task_type:taskType,delivery_options:deliveryOptions,status:runnerOnline?'routing':'waiting_runner',runner_online:runnerOnline,current_activity:runnerOnline?(analysis?'分析任务已提交，等待执行器扫描':'任务已提交，等待执行器扫描'):'执行器当前离线。任务已登记，待执行器上线后继续',created_at:now,updated_at:now,completed_at:null,duration_seconds:null,artifacts:[]};
+  state.dashboard.active=[intake,...state.dashboard.active.filter(item=>item.id!==intakeId)];
   state.dashboard.recent=[intake,...state.dashboard.recent.filter(item=>item.id!==intakeId)].slice(0,40);
   const countKey=runnerOnline?'routing':'waiting_runner';state.dashboard.counts[countKey]=(state.dashboard.counts[countKey]||0)+1;
   if(state.dashboard.stats){state.dashboard.stats.total=(state.dashboard.stats.total||0)+1;state.dashboard.stats.today_total=(state.dashboard.stats.today_total||0)+1;state.dashboard.stats.running=(state.dashboard.stats.running||0)+1}
-  if(state.dashboard.capacity)state.dashboard.capacity.queued=(state.dashboard.capacity.queued||0)+1;
+
   switchView('dashboard');renderDashboard();
 }
 
@@ -721,6 +760,45 @@ function taskDisclosure(label, body, id, value = '') {
 
 function taskReceipt(event) {
   return event?.message ? `<div class="workflow-receipt"><p>${escapeHtml(event.message)}</p><time>${fmt(event.at)}</time></div>` : '';
+}
+
+function renderSonarRepairs(attempts){
+  if(!attempts?.length)return '';
+  const labels={started:'修复中',validated:'本地验证通过',submitted:'已推送复验',retry:'等待自动重试',merged:'已合并'};
+  const body=attempts.map(item=>{
+    const latest=item.timeline.at(-1);
+    const title=`PR #${item.pr_id} · 第 ${item.attempt} 次 · ${labels[latest?.status]||'已记录'}`;
+    const facts=[item.repository,item.build_id&&`Build #${item.build_id}`, ...(item.rules||[])].filter(Boolean).join(' · ');
+    const receipts=item.timeline.map(entry=>taskReceipt(entry)).join('');
+    return `<details class="sonar-repair-entry"><summary>${escapeHtml(title)}<small>${fmt(latest?.at)}</small></summary>
+      <p>${escapeHtml(facts)}</p>${item.diagnostics?`<pre class="workflow-error-log">${escapeHtml(item.diagnostics)}</pre>`:''}
+      ${receipts}${latest?.commit?`<code>${escapeHtml(latest.commit)}</code>`:''}</details>`;
+  }).join('');
+  return taskDisclosure('Sonar 自动修复记录',body,'sonar-repairs',`${attempts.length} 次`);
+}
+
+function renderStageOutput(d,node){
+  const prefixes={
+    intake:/^(request\.created|runner\.claimed|tfs\.(validated|attachments_))/,
+    requirement:/^(workspace\.|development\.requirements)/,
+    development:/^(development\.|devcore\.reply|devcore\.summary|pr\.java)/,
+    submit:/^(git\.|verification\.|pr\.created)/,
+    merge:/^pr\./,release:/^(build\.|release\.)/,deploy:/^deployment\./,
+    delivery:/^(delivery\.|mail\.|tfs\.delivery)/,
+  };
+  const stepCodes={intake:'validate',requirement:'prepare',development:'develop',submit:'submit',release:'release',delivery:'deliver'};
+  const rows=(d.events||[]).filter(event=>{
+    if(event.event_type==='build.output'&&node.active&&['submit','release','merge'].includes(node.id))return true;
+    if(prefixes[node.id]?.test(event.event_type))return true;
+    if(event.event_type!=='task.step'||!stepCodes[node.id])return false;
+    try{
+      const meta=typeof event.metadata==='string'?JSON.parse(event.metadata):event.metadata;
+      return meta?.step===stepCodes[node.id];
+    }catch{return false;}
+  });
+  if(!rows.length)return '';
+  const entries=rows.map(event=>taskReceipt({message:event.message,at:event.created_at})).join('');
+  return taskDisclosure('阶段输出',entries,`stage-output-${node.id}`,`${rows.length} 条`);
 }
 
 function mergeScreenshots(artifacts) {
@@ -959,7 +1037,7 @@ function renderDetail(d){
   const prSources=isJoint?jointChildren.flatMap(child=>requestPullRequests(child).map(pr=>({...pr,project:child.project_name}))):requestPullRequests(d);
   const prLinks=prSources.filter(pr=>window.AutoDevDeploymentLinks?.safeUrl(pr.url)).map(pr=>
     `<a class="workflow-link" href="${escapeHtml(pr.url)}" target="_blank" rel="noopener">${pr.project?`${escapeHtml(pr.project)} / `:''}${escapeHtml(pr.repository)} · PR #${escapeHtml(pr.id)}${pr.merged?' · 已合并':''} ↗</a>`).join('');
-  const merge=`${prLinks}${taskReceipt(events['pr.merged'])}${d.status==='waiting_merge'?taskReceipt(events['pr.validation_failed']):''}${taskDisclosure('合并记录与目标分支',taskRepositoryList(repositories.filter(repo=>repo.merge_commit),'merge'),'merge-commits')}${taskDisclosure('PR 合并截图',mergeScreenshots(d.artifacts||[]),'merge-screenshots')}${simulate}`;
+  const merge=`${prLinks}${taskReceipt(events['pr.merged'])}${d.status==='waiting_merge'?taskReceipt(events['pr.validation_failed']):''}${renderSonarRepairs(d.sonar_repairs)}${taskDisclosure('合并记录与目标分支',taskRepositoryList(repositories.filter(repo=>repo.merge_commit),'merge'),'merge-commits')}${taskDisclosure('PR 合并截图',mergeScreenshots(d.artifacts||[]),'merge-screenshots')}${simulate}`;
   const build=release.build_id?`<div class="workflow-receipt"><b>Build #${escapeHtml(release.build_id)}</b><span>${release.result==='succeeded'?'构建成功':release.result==='failed'?'构建失败':''}</span>${release.results_url?`<a class="workflow-link" href="${escapeHtml(release.results_url)}" target="_blank" rel="noopener">查看构建 ↗</a>`:''}</div>`:taskReceipt(events['build.completed']||events['release.started']);
   const deployment=deploymentServices;
   const delivery=`${deliveryArtifacts.length||d.business_logic_diagram?`<section class="workflow-panel"><h3>${analysis?'分析报告':'交付产物'}</h3><div class="workflow-artifacts">${artifactLinks(deliveryArtifacts,d.delivery_mode,d.delivery_options)}</div>${businessLogicExplanation(d.business_logic_diagram)}</section>`:''}
@@ -969,7 +1047,7 @@ function renderDetail(d){
   const responsive=phases.map(node=>{
     const current=node.id===selected;
     const context=current?`${blocker}${failure}${supplement}${continuation}${retry}`:'';
-    return [node.id,node.label,`<div class="workflow-content"><div class="workflow-stage-head"><h3>${escapeHtml(node.label)}</h3><span data-phase="${node.state}">${escapeHtml(node.statusLabel)}${node.note?` · ${escapeHtml(node.note)}`:''}</span></div>${context}${maps[node.id]||''}</div>`];
+    return [node.id,node.label,`<div class="workflow-content"><div class="workflow-stage-head"><h3>${escapeHtml(node.label)}</h3><span data-phase="${node.state}">${escapeHtml(node.statusLabel)}${node.note?` · ${escapeHtml(node.note)}`:''}</span></div>${context}${maps[node.id]||''}${renderStageOutput(d,node)}</div>`];
   });
   const panels=overview?[['overview','完成轨迹',`<div class="workflow-content">${overview}</div>`],...responsive]:responsive;
   if(d.can_followup||isDelivered)panels.push(['followup','需求追问','<div id="task-followup-mount"></div>']);
@@ -1013,7 +1091,7 @@ function renderDetail(d){
 }
 function renderBlockerSummary(d){const summary=d.blocker_summary||{},reason=summary.reason||d.error_message||'研发遇到尚未解决的问题。',decision=summary.decision_required||'';return `<section class="blocker-brief" role="alert"><header><span>${decision?'BLOCKED / DECISION REQUIRED':'RECOVERY / AUTO POLICY'}</span><b>${decision?'任务已暂停，等待你的判断':'普通技术问题无需人工审批'}</b></header><div class="blocker-brief-grid" ${decision?'':'style="grid-template-columns:1fr"'}><article class="blocker-reason"><span>01 / 当前情况</span><p>${escapeHtml(engineText(reason))}</p></article>${decision?`<article class="blocker-decision"><span>02 / 需要你判断</span><p>${escapeHtml(engineText(decision))}</p></article>`:''}</div></section>`}
 function renderContinuationPanel(d){const draft=state.continuationDrafts.get(d.id)||'';return `<section class="continuation-panel"><div class="continuation-marker"><span>ADMIN RECOVERY</span><b>继续尝试解决当前阻塞</b><p>不会新建任务。系统将采用最新项目门禁，复用当前隔离工作区与 DevCore 会话继续研发。</p></div><form id="continuation-form" class="continuation-form"><label for="continuation-prompt"><b>给 DevCore 的判断依据与补充提示</b><small>可选；可补充业务边界和排查线索，普通技术问题由 DevCore 自主判断。输入内容会在任务自动刷新期间保留，提交后再清除。</small></label><textarea id="continuation-prompt" name="prompt" maxlength="6000" placeholder="例如：请复用当前工作区继续排查，并以构建、测试、路由断言和部署检查作为验收证据。">${escapeHtml(draft)}</textarea><p class="form-error continuation-error" hidden></p><button type="submit" class="btn btn-primary">继续执行并保留现场 ↗</button></form></section>`}
-function renderSupplementPanel(d){const analysis=isAnalysisTask(d),existing=new Map((d.supplement_answers||[]).map(item=>[String(item.id||''),String(item.answer||'')]));const requests=(d.supplement_requests||[]).filter(item=>item&&item.id&&item.question);const fields=requests.map((item,index)=>`<label class="supplement-item"><span class="supplement-index">${String(index+1).padStart(2,'0')}</span><span class="supplement-copy"><b>${escapeHtml(engineText(item.question))}${item.required===false?'<em>可选</em>':'<em>必填</em>'}</b>${item.reason?`<small>为什么需要：${escapeHtml(engineText(item.reason))}</small>`:''}${item.suggested_answer?`<i>填写提示：${escapeHtml(engineText(item.suggested_answer))}</i>`:''}<textarea class="supplement-answer" data-id="${escapeHtml(item.id)}" placeholder="请在这里填写明确的业务口径、数据来源或规则…" ${item.required===false?'':'required'}>${escapeHtml(existing.get(String(item.id))||'')}</textarea></span></label>`).join('');return `<section class="supplement-panel"><div class="supplement-signal"><span>INPUT REQUIRED</span><b>需要补充信息后继续${analysis?'分析':'研发'}</b><p>任务已暂停且不占用执行器并发槽位。提交后会继续原隔离工作区和 DevCore 会话。</p></div><div class="supplement-conclusion"><span>当前${analysis?'分析':'研发'}结论</span><p>${escapeHtml(engineText(d.result_summary||'DevCore 已完成当前分析，请根据下列问题补充信息。'))}</p></div><form id="supplement-form" class="supplement-form">${fields||'<p class="muted">待补充问题正在生成，请稍后刷新。</p>'}<p class="form-error supplement-error" hidden></p><button type="submit" class="btn btn-primary" ${fields?'':'disabled'}>提交补充并继续${analysis?'分析':'研发'} ↗</button></form></section>`}
+function renderSupplementPanel(d){const analysis=isAnalysisTask(d),existing=new Map((d.supplement_answers||[]).map(item=>[String(item.id||''),String(item.answer||'')]));const requests=(d.supplement_requests||[]).filter(item=>item&&item.id&&item.question);const fields=requests.map((item,index)=>`<label class="supplement-item"><span class="supplement-index">${String(index+1).padStart(2,'0')}</span><span class="supplement-copy"><b>${escapeHtml(engineText(item.question))}${item.required===false?'<em>可选</em>':'<em>必填</em>'}</b>${item.reason?`<small>为什么需要：${escapeHtml(engineText(item.reason))}</small>`:''}${item.suggested_answer?`<i>填写提示：${escapeHtml(engineText(item.suggested_answer))}</i>`:''}<textarea class="supplement-answer" data-id="${escapeHtml(item.id)}" placeholder="请在这里填写明确的业务口径、数据来源或规则…" ${item.required===false?'':'required'}>${escapeHtml(existing.get(String(item.id))||'')}</textarea></span></label>`).join('');return `<section class="supplement-panel"><div class="supplement-signal"><span>INPUT REQUIRED</span><b>需要补充信息后继续${analysis?'分析':'研发'}</b><p>任务已暂停。提交后会继续原隔离工作区和 DevCore 会话。</p></div><div class="supplement-conclusion"><span>当前${analysis?'分析':'研发'}结论</span><p>${escapeHtml(engineText(d.result_summary||'DevCore 已完成当前分析，请根据下列问题补充信息。'))}</p></div><form id="supplement-form" class="supplement-form">${fields||'<p class="muted">待补充问题正在生成，请稍后刷新。</p>'}<p class="form-error supplement-error" hidden></p><button type="submit" class="btn btn-primary" ${fields?'':'disabled'}>提交补充并继续${analysis?'分析':'研发'} ↗</button></form></section>`}
 async function openDevCoreStream(requestId, workItemId, record = {}) {
   closeDevCoreStream();
   const live = state.live, generation = ++live.generation, analysis = isAnalysisTask(record);

@@ -19,7 +19,7 @@ from .store import RemoteStore
 logger = logging.getLogger("autodev.runner")
 
 
-def report_initial_heartbeat(store: RemoteStore, codex_usage: dict, max_concurrency: int) -> bool:
+def report_initial_heartbeat(store: RemoteStore, codex_usage: dict, max_concurrency: int | None = None) -> bool:
     """Announce startup without making temporary boot-time network loss fatal."""
     try:
         store.heartbeat(
@@ -110,7 +110,6 @@ def main() -> None:
                     current,
                     get_codex_usage(),
                     current_request_ids=current_ids,
-                    max_concurrency=worker.max_concurrency,
                 )
                 recovery = store.recover_interrupted()
                 if recovery.get('recovered') or recovery.get('interrupted'):
@@ -147,7 +146,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, stop_runner)
     try:
         monitor.start()
-        report_initial_heartbeat(store, get_codex_usage(), worker.max_concurrency)
+        report_initial_heartbeat(store, get_codex_usage())
         try:
             sync_project_catalog()
         except Exception as exc:
@@ -174,7 +173,6 @@ def main() -> None:
                 "stopping",
                 codex_usage=get_codex_usage(),
                 current_request_ids=[],
-                max_concurrency=worker.max_concurrency,
             )
         except Exception:
             pass

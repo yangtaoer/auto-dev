@@ -85,7 +85,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.39",
+    version="1.0-Beta.40",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -305,8 +305,8 @@ class RunnerHeartbeat(RunnerIdentity):
     version: str = Field(default="", max_length=80)
     state: str = Field(default="idle", max_length=40)
     current_request_id: str | None = None
-    current_request_ids: list[str] = Field(default_factory=list, max_length=5)
-    max_concurrency: int = Field(default=1, ge=1, le=5)
+    current_request_ids: list[str] = Field(default_factory=list)
+    max_concurrency: int | None = Field(default=None, ge=1)
     codex_usage: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -965,6 +965,8 @@ def compact_task_record(item: dict) -> None:
 
 @app.get("/api/dashboard")
 def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = False) -> dict:
+    from .services import task_trace
+
     runners = rows("SELECT * FROM runners ORDER BY runner_id")
     runners_by_id = {runner["runner_id"]: runner for runner in runners}
     now = datetime.now(UTC)
@@ -973,22 +975,25 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
     params = () if user["role"] == "admin" else (user["id"],)
     counts = rows(f"""SELECT status,runner_id,COUNT(*) count FROM visible_delivery_requests
         {scope} GROUP BY status,runner_id""", params)
-    active_sql = "status NOT IN ('delivered','failed','rejected','cancelled','waiting_input')"
-    active_scope = active_sql if not scope else f"requester_id=? AND {active_sql}"
-    activity_select = """(SELECT e.message FROM delivery_events e
-        WHERE e.request_id=r.id ORDER BY e.id DESC LIMIT 1) current_activity"""
+    active_sql = "r.status NOT IN ('delivered','failed','rejected','cancelled')"
+    active_scope = active_sql if not scope else f"r.requester_id=? AND {active_sql}"
+    activity_select = "e.message current_activity,e.created_at activity_at,e.event_type activity_kind"
+    activity_join = f"""LEFT JOIN delivery_events e ON e.id=(
+        SELECT latest.id FROM delivery_events latest WHERE latest.request_id=r.id AND {task_trace.ACTIVITY_FILTER}
+        ORDER BY latest.id DESC LIMIT 1)"""
     request_columns = _COMPACT_REQUEST_COLUMNS if compact else "r.*"
     active_requests = rows(
         f"""SELECT {request_columns},p.name project_name,p.tfs_collection_url,u.display_name requester_name,{activity_select}
             FROM visible_delivery_requests r JOIN projects p ON p.id=r.project_id JOIN users u ON u.id=r.requester_id
-            WHERE {active_scope} ORDER BY r.updated_at DESC LIMIT 12""",
+            {activity_join}
+            WHERE {active_scope} ORDER BY r.created_at DESC,r.id""",
         params,
     )
     recent_scope = "" if not scope else "WHERE r.requester_id=?"
     recent_requests = rows(
         f"""SELECT {request_columns},p.name project_name,p.tfs_collection_url,u.display_name requester_name,{activity_select}
             FROM visible_delivery_requests r JOIN projects p ON p.id=r.project_id JOIN users u ON u.id=r.requester_id
-            {recent_scope} ORDER BY r.created_at DESC LIMIT 40""",
+            {activity_join} {recent_scope} ORDER BY r.created_at DESC LIMIT 40""",
         params,
     )
     intake_scope = "" if user["role"] == "admin" else "AND i.requester_id=?"
@@ -996,7 +1001,7 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
         f"""SELECT i.*,u.display_name requester_name
             FROM request_intakes i JOIN users u ON u.id=i.requester_id
             WHERE i.status IN ('queued','claimed') {intake_scope}
-            ORDER BY i.created_at DESC LIMIT 12""",
+            ORDER BY i.created_at DESC""",
         params,
     )
     failed_intakes = rows(
@@ -1011,7 +1016,7 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
         online = online_by_runner.get(intake["runner_id"], False)
         display_status = "routing" if online else "waiting_runner"
         if not online:
-            activity = "执行器当前离线，任务已安全排队，待执行器上线后自动继续"
+            activity = "执行器当前离线。任务已登记，待执行器上线后识别"
         elif intake["status"] == "claimed":
             activity = "执行器正在识别所属项目与交付策略"
         else:
@@ -1067,8 +1072,8 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
         for intake in failed_intakes
     ]
     active = sorted(
-        [*active_requests, *intake_items], key=lambda item: item.get("updated_at") or "", reverse=True
-    )[:12]
+        [*active_requests, *intake_items], key=lambda item: (item.get("created_at") or "", item["id"]), reverse=True
+    )
     recent = sorted(
         [*recent_requests, *intake_items, *failed_intake_items],
         key=lambda item: item.get("created_at") or "",
@@ -1090,15 +1095,21 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
             artifact_map.setdefault(artifact["request_id"], []).append(public_artifact(artifact))
     terminal_statuses = {"delivered", "failed", "rejected", "cancelled"}
     current_time = datetime.now(UTC)
-    from .services.task_trace import dashboard_previews
-    previews = dashboard_previews([item["id"] for item in active_requests])
+    previews = task_trace.dashboard_previews([item["id"] for item in active_requests])
+    runner_details = {rid: json_value(runner.get("detail"), {}) for rid, runner in runners_by_id.items()}
+    reported_active = {rid: set(details.get("current_request_ids") or []) for rid, details in runner_details.items()}
     for item in (*active_requests, *recent_requests):
         runner_id = item["runner_id"]
         add_runner_display_state(item, online_by_runner.get(runner_id, False), runners_by_id.get(runner_id, {}).get("last_seen_at"))
         item["executing"] = item["display_status"] in task_workbench.EXECUTING
+        if item["runner_online"] and item["id"] in reported_active.get(runner_id, set()):
+            item["execution_heartbeat_at"] = runners_by_id[runner_id]["last_seen_at"]
         item.pop("codex_thread_id", None)
         item.pop("analysis_result", None)
-        item["current_activity"] = public_engine_text(item.get("current_activity"))
+        progress = task_trace.activity(item.get("current_activity"), item.pop("activity_at", None), item.pop("activity_kind", None))
+        progress["message"] = public_engine_text(progress["message"])
+        item["task_progress"] = progress
+        item["current_activity"] = progress["message"]
         item["result_summary"] = public_engine_text(item.get("result_summary"))
         item["error_message"] = public_engine_text(item.get("error_message"))
         if preview := previews.get(item["id"]):
@@ -1129,13 +1140,13 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
             item["duration_seconds"] = None
     for item in runners:
         item["online"] = online_by_runner[item["runner_id"]]
-        runner_detail = json_value(item.get("detail"), {})
+        runner_detail = runner_details[item["runner_id"]]
         item["devcore_usage"] = runner_detail.get("codex_usage", {})
         item["current_request_ids"] = runner_detail.get(
             "current_request_ids", [item["current_request_id"]] if item.get("current_request_id") else []
         )
         item["active_count"] = len(item["current_request_ids"])
-        item["max_concurrency"] = min(5, max(1, int(runner_detail.get("max_concurrency") or 1)))
+        item["max_concurrency"] = runner_detail.get("max_concurrency")
         item.pop("detail", None)
     local_now = datetime.now(timezone(timedelta(hours=8)))
     today_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC).isoformat()
@@ -1170,24 +1181,6 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
     ) or {}
     intake_failed_total = int(failed_intake_summary.get("total") or 0)
     intake_failed_today = int(failed_intake_summary.get("today_total") or 0)
-    queued_requests = row(
-        "SELECT COUNT(*) count FROM visible_delivery_requests WHERE status='queued'",
-    ) or {"count": 0}
-    busy_statuses = "'validating','developing','submitting','building','releasing','capturing','delivering'"
-    busy_requests = row(
-        f"SELECT COUNT(*) count FROM visible_delivery_requests WHERE status IN ({busy_statuses})",
-    ) or {"count": 0}
-    intake_capacity = row(
-        """SELECT
-            SUM(CASE WHEN status='claimed' THEN 1 ELSE 0 END) claimed,
-            SUM(CASE WHEN status='queued' THEN 1 ELSE 0 END) queued
-            FROM request_intakes WHERE status IN ('queued','claimed')"""
-    ) or {}
-    capacity_active = min(
-        settings.runner_max_concurrency,
-        int(busy_requests.get("count") or 0) + int(intake_capacity.get("claimed") or 0),
-    )
-    capacity_queued = int(queued_requests.get("count") or 0) + int(intake_capacity.get("queued") or 0)
     stats = {key: int(summary.get(key) or 0) for key in ("total", "today_total", "success", "failed", "running", "waiting_input", "waiting_merge")}
     stats["total"] += pending_total + intake_failed_total
     stats["today_total"] += pending_today + intake_failed_today
@@ -1216,10 +1209,10 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
         "runners": runners,
         "stats": stats,
         "capacity": {
-            "limit": settings.runner_max_concurrency,
-            "active": capacity_active,
-            "queued": capacity_queued,
-            "available": max(0, settings.runner_max_concurrency - capacity_active),
+            "limit": None,
+            "active": stats["executing"],
+            "queued": request_counts["queued"] + offline_queued_total + pending_total - int(intake_summary.get("claimed") or 0),
+            "available": None,
         },
     }
 
@@ -1743,7 +1736,7 @@ def get_request_intake(intake_id: str, user: Annotated[dict, Depends(current_use
         intake["display_message"] = (
             f"执行器正在读取 TFS 内容并归类所属{'分析' if analysis_task else '研发'}项目"
             if online
-            else "执行器当前离线，任务已安全排队，待执行器上线后自动继续"
+            else "执行器当前离线。任务已登记，待执行器上线后继续"
         )
     elif intake["status"] == "routed":
         intake["display_status"] = "joint_running" if len(children) > 1 else (
@@ -1783,8 +1776,10 @@ def get_request(request_id: str, user: Annotated[dict, Depends(current_user)]) -
     detail["assistant_replies"] = [
         {**reply, "message": public_engine_text(reply["message"])} for reply in replies
     ]
-    from .services.task_trace import for_request as task_trace
+    from .services.task_trace import current_activity, for_request as task_trace, sonar_repairs
     detail["task_trace"] = public_engine_text_tree(task_trace(request_id))
+    detail["task_progress"] = public_engine_text_tree(current_activity(request_id, detail["steps"], detail.get("current_step")))
+    detail["sonar_repairs"] = public_engine_text_tree(sonar_repairs(request_id))
     events = detail["task_trace"]["milestones"]
     detail["planning_repository_scope"] = events.get("workspace.planning", {}).get("at", "") > events.get("workspace.plan_recorded", {}).get("at", "")
     detail["acceptance_progress"] = public_engine_text_tree(project_learning.acceptance_progress(original))
@@ -2412,7 +2407,7 @@ def runner_heartbeat(payload: RunnerHeartbeat) -> dict:
                 json.dumps(
                     {
                         "codex_usage": payload.codex_usage,
-                        "current_request_ids": list(dict.fromkeys(payload.current_request_ids))[:5],
+                        "current_request_ids": list(dict.fromkeys(payload.current_request_ids)),
                         "max_concurrency": payload.max_concurrency,
                         "execution_session_id": payload.execution_session_id,
                     },

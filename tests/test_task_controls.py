@@ -137,7 +137,7 @@ class TaskControlTests(unittest.TestCase):
         from app.store import LocalStore
         rid = self.request()
         controls.queue(rid, 'restart', self.actor)
-        worker = Worker(store=LocalStore(), max_concurrency=1)
+        worker = Worker(store=LocalStore())
         worker._set_active(rid, True)
         self.assertFalse(worker._process_control())
         worker._set_active(rid, False)

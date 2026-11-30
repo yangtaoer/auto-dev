@@ -913,6 +913,10 @@ def update_request(request_id: str, **fields: Any) -> None:
 def update_step(request_id: str, step_code: str, status: str, message: str = "") -> None:
     now = utc_now()
     with transaction() as conn:
+        previous = conn.execute(
+            "SELECT status,message FROM delivery_steps WHERE request_id=? AND step_code=?",
+            (request_id, step_code),
+        ).fetchone()
         if status == "running":
             conn.execute(
                 """UPDATE delivery_steps
@@ -935,6 +939,14 @@ def update_step(request_id: str, step_code: str, status: str, message: str = "")
             conn.execute(
                 "UPDATE delivery_steps SET status=?, message=? WHERE request_id=? AND step_code=?",
                 (status, message, request_id, step_code),
+            )
+        if previous and message and previous["status"] != "cancelled" and (
+            previous["status"] != status or previous["message"] != message
+        ):
+            conn.execute(
+                "INSERT INTO delivery_events(request_id,level,event_type,message,metadata,created_at) VALUES(?,?,?,?,?,?)",
+                (request_id, "warning" if status == "failed" else "info", "task.step", message[:2000],
+                 json.dumps({"step": step_code, "status": status}, ensure_ascii=False), now),
             )
 
 

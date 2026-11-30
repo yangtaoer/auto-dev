@@ -80,7 +80,7 @@ class LocalMonitorServer:
                         "current_request_ids": current_ids,
                         "active_count": len(current_ids) + getattr(self.worker,'workshop_active_count',0),
                         "workshop_active_count": getattr(self.worker,'workshop_active_count',0),
-                        "max_concurrency": self.worker.max_concurrency,
+                        "max_concurrency": None,
                         "devcore_usage": self.usage_provider(),
                         "pid": os.getpid(),
                     },

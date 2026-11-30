@@ -24,7 +24,7 @@ def display_state(item: dict, online: bool, last_seen: str | None) -> None:
     item["status_label"] = STATUS_LABELS.get(visible) or status_label(item.get("task_type", "development"), visible)
     item["last_confirmed_at"] = (last_seen if visible == "runner_disconnected" else None) or item.get("updated_at")
     if visible == "waiting_runner":
-        item["display_message"] = item["current_activity"] = "执行器当前离线，任务已安全排队，待执行器上线后自动继续"
+        item["display_message"] = item["current_activity"] = "执行器当前离线。任务已登记，待执行器上线后继续"
     elif visible == "runner_disconnected":
         item["display_message"] = item["current_activity"] = "最近一次心跳后尚未确认执行状态。执行器上线后会核对检查点。"
 

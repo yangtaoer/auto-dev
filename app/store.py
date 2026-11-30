@@ -253,6 +253,7 @@ class RemoteStore:
             headers={"Authorization": f"Bearer {token}", "X-AutoDev-Runner-Id":runner_id,
                      "X-AutoDev-Execution-Session":self.execution_session_id},
             timeout=httpx.Timeout(60, connect=15),
+            limits=httpx.Limits(max_connections=None, max_keepalive_connections=20),
             follow_redirects=False,
         )
         self.oss_storage = None
@@ -291,7 +292,7 @@ class RemoteStore:
                     "state": state,
                     "current_request_id": current_request_id,
                     "current_request_ids": current_request_ids or ([current_request_id] if current_request_id else []),
-                    "max_concurrency": max_concurrency or settings.runner_max_concurrency,
+                    "max_concurrency": max_concurrency,
                     "codex_usage": codex_usage or {},
                 },
             )

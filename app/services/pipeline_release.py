@@ -12,6 +12,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from ..config import settings
+from .command_logs import capture_progress, decode_output
 from .process_env import sanitized_process_env
 
 
@@ -40,8 +41,9 @@ class TfsPipelineReleaseService:
         "malformed \\uxxxx encoding",
     )
 
-    def __init__(self, script_path=None) -> None:
+    def __init__(self, script_path=None, *, on_progress=None) -> None:
         self.script_path = script_path or settings.tfs_pipeline_skill_script
+        self.on_progress = on_progress
 
     def catalog_name(self, project_name: str) -> str:
         return self.PROJECT_NAME_OVERRIDES.get(project_name.strip(), project_name.strip())
@@ -147,21 +149,17 @@ class TfsPipelineReleaseService:
         env["PYTHONUTF8"] = "1"
         if require_pat:
             env["TFS_PAT"] = settings.tfs_pat
-        completed = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
-            env=env,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        payload = self._load_payload(completed.stdout)
+        if require_pat and self.on_progress:
+            completed = capture_progress(command, env=env, timeout=timeout, on_output=self.on_progress, stderr_only=True)
+        else:
+            completed = subprocess.run(
+                command, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=timeout, check=False, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        payload = self._load_payload(decode_output(completed.stdout))
         if completed.returncode:
             result = self._delivery_result(payload) if payload else {}
-            diagnostics = (completed.stderr or "").strip()
+            diagnostics = decode_output(completed.stderr).strip()
             deployment = result.get("deployment14") or {}
             deployment_failure = deployment.get("eligible") and deployment.get("status") not in {"deployed", "already-current"}
             if result.get("result") != "succeeded" and not deployment_failure and not self._is_transient_failure(diagnostics):

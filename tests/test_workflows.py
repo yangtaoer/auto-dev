@@ -402,7 +402,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(clarify["status"], "running")
         dashboard = self.client.get("/api/dashboard").json()
         self.assertEqual(dashboard["stats"]["waiting_input"], 1)
-        self.assertFalse(any(item["id"] == request_id for item in dashboard["active"]))
+        self.assertTrue(any(item["id"] == request_id for item in dashboard["active"]))
 
         missing = self.client.post(f"/api/requests/{request_id}/supplement", json={"answers": []})
         self.assertEqual(missing.status_code, 422)
@@ -1861,7 +1861,7 @@ else:
         self.assertEqual(runner["max_concurrency"], 5)
         self.assertGreaterEqual(dashboard["stats"]["total"], 1)
         self.assertIn("today_total", dashboard["stats"])
-        self.assertEqual(dashboard["capacity"]["limit"], 5)
+        self.assertIsNone(dashboard["capacity"]["limit"])
 
     def test_failed_task_can_be_retried_with_original_delivery_context(self) -> None:
         project_id = self.create_project("test-retry", "product_manual_review")
@@ -2255,7 +2255,7 @@ else:
         self.assertIn("releaseDeliveryTokens", script)
         self.assertIn("collectOrbTransitions", script)
         self.assertIn("flushOrbTransitions", script)
-        self.assertIn("TaskWorkflow.miniRoute(TaskWorkflow.stages(run))", script)
+        self.assertIn("TaskWorkflow.miniRoute(phases)", script)
         self.assertNotIn("const TASK_MOTION =", script)
         self.assertNotIn("taskMotionMarkup", script)
         self.assertNotIn("task-kinetic", script)
@@ -2413,7 +2413,31 @@ else:
         self.assertEqual(online.calls[0][1]["current_request_ids"], [])
         self.assertEqual(online.calls[0][1]["max_concurrency"], 5)
 
-    def test_worker_never_exceeds_five_parallel_tasks(self) -> None:
+    def test_dashboard_keeps_every_unfinished_request_with_stage_output(self) -> None:
+        project = self.create_project("test-dashboard-card-lifecycle", "product_manual_review")
+        statuses = ["validating", "developing", "submitting", "waiting_merge", "waiting_release", "releasing",
+                    "delivering", "waiting_input", "waiting_approval", "waiting_retry", "waiting_analysis_sync",
+                    "waiting_stage_recovery", "building", "capturing"]
+        ids = {}
+        try:
+            for offset, status in enumerate(statuses):
+                response = self.client.post("/api/requests", json={"project_id": project, "work_item_id": 920600 + offset})
+                self.assertEqual(response.status_code, 200, response.text)
+                request_id = ids[status] = response.json()["id"]
+                update_request(request_id, status=status, current_step="deliver")
+                update_step(request_id, "deliver", "running", f"测试输出 {status}")
+            dashboard = self.client.get("/api/dashboard?compact=1").json()
+            visible = {item["id"]: item for item in dashboard["active"]}
+            self.assertTrue(set(ids.values()) <= visible.keys())
+            self.assertEqual(visible[ids["waiting_merge"]]["task_progress"]["message"], "测试输出 waiting_merge")
+            update_request(ids["delivering"], status="delivered")
+            refreshed = self.client.get("/api/dashboard?compact=1").json()
+            self.assertNotIn(ids["delivering"], {item["id"] for item in refreshed["active"]})
+        finally:
+            for request_id in ids.values():
+                update_request(request_id, status="cancelled")
+
+    def test_worker_dispatches_all_requests_without_waiting_for_a_slot(self) -> None:
         class QueueStore:
             remote = False
 
@@ -2438,9 +2462,9 @@ else:
                 return None
 
         store = QueueStore()
-        parallel_worker = Worker(store=store, max_concurrency=5)
+        parallel_worker = Worker(store=store)
         release = threading.Event()
-        five_started = threading.Event()
+        all_started = threading.Event()
         all_finished = threading.Event()
         lock = threading.Lock()
         running = 0
@@ -2452,8 +2476,8 @@ else:
             with lock:
                 running += 1
                 peak = max(peak, running)
-                if running == 5:
-                    five_started.set()
+                if running == 7:
+                    all_started.set()
             release.wait(3)
             with lock:
                 running -= 1
@@ -2464,13 +2488,11 @@ else:
         parallel_worker.run_request = blocking_run
         parallel_worker.start()
         try:
-            self.assertTrue(five_started.wait(2), "五个并发槽位未能同时启动")
-            time.sleep(0.1)
-            self.assertEqual(peak, 5)
-            self.assertEqual(len(parallel_worker.current_request_ids), 5)
+            self.assertTrue(all_started.wait(2), "任务未同时启动")
+            self.assertEqual(peak, 7)
+            self.assertEqual(len(parallel_worker.current_request_ids), 7)
             release.set()
-            self.assertTrue(all_finished.wait(2), "排队任务未在槽位释放后继续执行")
-            self.assertLessEqual(peak, 5)
+            self.assertTrue(all_finished.wait(2), "任务未在释放后结束")
         finally:
             release.set()
             parallel_worker.stop()

@@ -42,7 +42,7 @@ from .services.delivery import (
     run_command,
 )
 from .services.tfs import TfsClient, TfsConnectionError
-from .services import java_code_checks, pr_validation_recovery, tfs_merge_checks
+from .services import java_code_checks, pr_validation_recovery
 from .services.analysis_sync import report_ready
 from .services.command_logs import bounded_log
 from .services.pipeline_release import TfsPipelineReleaseError, TfsPipelineReleaseService
@@ -64,12 +64,11 @@ logger = logging.getLogger("autodev.worker")
 class Worker:
     _workspace_lock = threading.RLock()
 
-    def __init__(self, store=None, *, max_concurrency: int | None = None) -> None:
+    def __init__(self, store=None) -> None:
         self.store = store or LocalStore()
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
-        self.threads: list[threading.Thread] = []
-        self.max_concurrency = min(5, max(1, max_concurrency or settings.runner_max_concurrency))
+        self._jobs: set[threading.Thread] = set()
         self._active_lock = threading.RLock()
         self._active_request_ids: set[str] = set()
         self.workshop_active_count = 0
@@ -82,23 +81,64 @@ class Worker:
         self.mailer = Mailer()
 
     def start(self) -> None:
-        if any(thread.is_alive() for thread in self.threads):
-            return
-        self.threads = [
-            threading.Thread(target=self._loop, name=f"autodev-worker-{slot + 1}", daemon=True)
-            for slot in range(self.max_concurrency)
-        ]
-        self.thread = self.threads[0]
-        for thread in self.threads:
-            thread.start()
+        with self._active_lock:
+            if self._jobs or (self.thread and self.thread.is_alive()):
+                return
+            self.stop_event.clear()
+            self.thread = threading.Thread(target=self._loop, name="autodev-dispatch", daemon=True)
+            self.thread.start()
 
     def stop(self) -> None:
         self.stop_event.set()
         self.join(timeout=5)
 
     def join(self, timeout: float | None = None) -> None:
-        for thread in self.threads:
-            thread.join(timeout=timeout)
+        deadline = time.monotonic() + timeout if timeout is not None else None
+        if self.thread:
+            self.thread.join(timeout=timeout)
+        with self._active_lock:
+            jobs = tuple(self._jobs)
+        for job in jobs:
+            job.join(timeout=max(0, deadline - time.monotonic()) if deadline is not None else None)
+
+    def _dispatch(self, operation, *args, background: bool) -> None:
+        if not background:
+            operation(*args)
+            return
+
+        def run():
+            try:
+                operation(*args)
+            except Exception:
+                logger.exception("执行器后台操作异常")
+            finally:
+                with self._active_lock:
+                    self._jobs.discard(threading.current_thread())
+
+        job = threading.Thread(target=run, name="autodev-task", daemon=True)
+        with self._active_lock:
+            self._jobs.add(job)
+            try:
+                job.start()
+            except RuntimeError:
+                self._jobs.discard(job)
+                job = None
+        if job is None:
+            operation(*args)
+
+    def _dispatch_request(self, request_id: str, operation, *, background: bool) -> None:
+        with self._active_lock:
+            if request_id in self._active_request_ids:
+                return
+            self._active_request_ids.add(request_id)
+
+        def run():
+            try:
+                operation(request_id)
+            finally:
+                self._set_active(request_id, False)
+
+        self._dispatch(run, background=background)
 
     @property
     def current_request_ids(self) -> list[str]:
@@ -117,81 +157,106 @@ class Worker:
             else:
                 self._active_request_ids.discard(request_id)
 
+    def progress_output(self, request_id: str, event_type: str):
+        last_message, last_at = "", 0.0
+
+        def publish(line: str) -> None:
+            nonlocal last_message, last_at
+            kind = "deployment.output" if line.startswith("部署验证") else event_type
+            if event_type == "release.output" and kind == event_type:
+                match = re.match(r"build (\d+): status=(\w+) result=(\w+)", line)
+                if match:
+                    build, status, result = match.groups()
+                    state = {"notStarted": "等待 TFS 构建代理", "inProgress": "正在构建",
+                             "completed": {"succeeded": "构建成功", "failed": "构建失败"}.get(result, result)}.get(status, status)
+                    line = f"TFS Build #{build} {state}"
+            moment = time.monotonic()
+            if not line or line == last_message or (kind == event_type and moment - last_at < 3):
+                return
+            try:
+                self.store.add_event(request_id, kind, line)
+            except Exception:
+                logger.warning("实时进展上报失败 request_id=%s", request_id)
+            last_message, last_at = line, moment
+
+        return publish
+
     def _loop(self) -> None:
         while not self.stop_event.is_set():
             processed = False
             try:
-                processed = self.process_once()
+                processed = self.process_once(background=True)
             except Exception:
                 # 单个任务的异常会在 run_request/poll_merge 中落库；这里避免工作线程退出。
                 logger.exception("任务轮询循环发生异常")
             if not processed:
                 self.stop_event.wait(settings.poll_seconds)
 
-    def process_once(self) -> bool:
-        controlled = self._process_control()
+    def process_once(self, *, background: bool = False) -> bool:
+        controlled = self._process_control(background=background)
         routed = False
         if self.store.remote:
             intake = self.store.claim_intake()
             if intake:
                 routed = True
-                self._route_intake(intake)
-        if self._process_followup():
-            return True
-        if self._process_workshop():
-            return True
+                self._dispatch(self._route_intake, intake, background=background)
+        followup = self._process_followup(background=background)
+        workshop = self._process_workshop(background=background)
         queued = self.store.next_queued()
         if queued:
             logger.info("开始执行研发任务 request_id=%s", queued)
-            self._set_active(queued, True)
-            try:
-                self.run_request(queued)
-            finally:
-                self._set_active(queued, False)
-            return True
+            self._dispatch_request(queued, self.run_request, background=background)
+            if not background:
+                return True
         waiting = self.store.next_waiting()
         if waiting:
             logger.info("检查 PR 合并状态 request_id=%s", waiting)
-            with self._active_lock:
-                if waiting in self._active_request_ids:
-                    return True
-                self._active_request_ids.add(waiting)
-            try:
-                self.poll_merge(waiting)
-            finally:
-                self._set_active(waiting, False)
-            return True
-        return routed or controlled
+            self._dispatch_request(waiting, self.poll_merge, background=background)
+        return bool(routed or controlled or followup or workshop or queued or waiting)
 
-    def _process_workshop(self) -> bool:
-        # Image jobs can be heavy: reserve a single studio slot, leaving other
-        # worker slots available for requirements and ordinary deliveries.
+    def _process_workshop(self, *, background: bool = False) -> bool:
         with self._active_lock:
-            if self.workshop_active_count:return False
-            self.workshop_active_count+=1
-        claim=getattr(self.store,'workshop_claim',None)
+            if self.workshop_active_count:
+                return False
+            self.workshop_active_count = 1
         try:
             claim_diagram = getattr(self.store, "claim_diagram", None)
             diagram = claim_diagram() if callable(claim_diagram) else None
+            claim = getattr(self.store, "workshop_claim", None)
+            job = claim() if not isinstance(diagram, dict) and callable(claim) else None
+        except Exception:
+            with self._active_lock:
+                self.workshop_active_count = 0
+            raise
+        if not isinstance(diagram, dict) and not isinstance(job, dict):
+            with self._active_lock:
+                self.workshop_active_count = 0
+            return False
+        self._dispatch(self._run_workshop, diagram, job, background=background)
+        return True
+
+    def _run_workshop(self, diagram, job) -> None:
+        try:
             if isinstance(diagram, dict):
                 from .services.business_logic_runner import process_diagram
                 process_diagram(self.store, diagram, self.stop_event)
-                return True
-            job=claim() if callable(claim) else None
-            if not isinstance(job,dict):return False
-            from .services.workshop_runner import WorkshopProcessor
-            WorkshopProcessor(self.store).run(job,self.stop_event)
+            else:
+                from .services.workshop_runner import WorkshopProcessor
+                WorkshopProcessor(self.store).run(job, self.stop_event)
         finally:
-            with self._active_lock:self.workshop_active_count-=1
-        return True
+            with self._active_lock:
+                self.workshop_active_count -= 1
 
-    def _process_followup(self) -> bool:
+    def _process_followup(self, *, background: bool = False) -> bool:
         claim = getattr(self.store, 'claim_followup', None)
         item = claim() if callable(claim) else None
         if not isinstance(item, dict):
             return False
+        self._dispatch_request(item["request_id"], lambda _request_id: self._run_followup(item), background=background)
+        return True
+
+    def _run_followup(self, item: dict) -> None:
         request_id = item['request_id']
-        self._set_active(request_id, True)
         heartbeat_done = threading.Event()
         progress, thread_id = '正在核对交付代码与历史记录', ''
         deadline = time.monotonic() + 1200
@@ -232,8 +297,6 @@ class Worker:
                 logger.exception('追问结果上报失败 followup_id=%s', item['id'])
         finally:
             heartbeat_done.set()
-            self._set_active(request_id, False)
-        return True
 
     def _route_intake(self, intake: dict) -> None:
         try:
@@ -258,17 +321,19 @@ class Worker:
                 intake["id"], intake["work_item_id"], message,
             )
 
-    def _process_control(self) -> bool:
-        from .services import stage_recovery
-
+    def _process_control(self, *, background: bool = False) -> bool:
         claim = getattr(self.store, 'claim_control', None)
         if not callable(claim):
             return False
-        with self._active_lock:
-            control = claim(self.current_request_ids)
-            if not isinstance(control, dict):
-                return False
-            self._set_active(control['request_id'], True)
+        control = claim(self.current_request_ids)
+        if not isinstance(control, dict):
+            return False
+        self._dispatch_request(control["request_id"], lambda _request_id: self._run_control(control), background=background)
+        return True
+
+    def _run_control(self, control: dict) -> None:
+        from .services import stage_recovery
+
         def save(status, message, result):
             control['result'] = result
             self.store.control_update(control['id'], status=status, message=message, result=result)
@@ -309,9 +374,6 @@ class Worker:
             }:
                 self._fail(control['request_id'], exc)
             save('failed', str(exc)[:3000], control.get('result') or {})
-        finally:
-            self._set_active(control['request_id'], False)
-        return True
 
     def _recover_delivery_stage(self, detail: dict, recovery: dict) -> None:
         from .services import stage_recovery
@@ -338,7 +400,7 @@ class Worker:
                                   completed_at=None, error_message="", progress=93)
         self.store.update_step(request_id, "release", "running", recovery["description"])
         try:
-            result = TfsPipelineReleaseService().retry_deployment(
+            result = TfsPipelineReleaseService(on_progress=self.progress_output(request_id, "deployment.output")).retry_deployment(
                 str(project.get("name") or detail["project_name"]), definition_id=recovery["definition_id"],
                 build_id=recovery["build_id"],
             )
@@ -772,11 +834,13 @@ class Worker:
             if mode.value in SICHUAN_APPROVAL_DELIVERY_MODES and not project.get("simulation_mode") and not verification_command:
                 raise RuntimeError("四川自动审核交付必须配置构建/校验命令，校验通过后才允许服务账号批准")
             if not project.get("simulation_mode") and verification_command:
+                self.store.update_step(request_id, "submit", "running", "代码已推送，正在执行 PR 前构建和校验")
                 output = run_command(
                     verification_command,
                     worktree,
                     env_overrides=self._build_environment(detail, changed_states),
                     cancel_check=lambda: self._check_cancelled(request_id),
+                    on_output=self.progress_output(request_id, "build.output"),
                 )
                 self.store.add_event(request_id, "verification.completed", "PR 前构建/校验通过", metadata={"output_tail": output[-1000:]})
                 self.store.update_request(request_id,recovery_context={
@@ -1003,11 +1067,11 @@ class Worker:
                 pr = tfs.get_pull_request(state["repository_path"], int(state["pr_id"]))
                 if pr["status"] == "abandoned":
                     raise RuntimeError(f"{state['name']} 的 PR #{state['pr_id']} 已被放弃，无法完成交付")
-                if automatic_review:
-                    pr_validation_recovery.reconcile_pushed_repair(
-                        self, detail, repository_states, state, pr.get("source_commit"),
-                    )
+                pr_validation_recovery.reconcile_pushed_repair(
+                    self, detail, repository_states, state, pr.get("source_commit"),
+                )
                 if pr["status"] == "completed" and pr.get("merge_commit"):
+                    pr_validation_recovery.record_merged_repair(self, detail, state, pr)
                     if state.get("java_code_check") and not state.get("java_merge_check"):
                         pr_validation_recovery.record_java_merge_checks(self, detail, state, pr, tfs)
                     state["status"] = "completed"
@@ -1022,32 +1086,15 @@ class Worker:
                     pending.append(pr_id)
                     if pr["status"] == "completed":
                         validation_notes.append(f"PR #{pr_id} 已完成，正在等待 TFS 返回合并提交")
-                    elif automatic_review:
-                        note = pr_validation_recovery.maintain(self, detail, repository_states, state, pr, tfs)
+                    else:
+                        note = pr_validation_recovery.maintain(
+                            self, detail, repository_states, state, pr, tfs, automatic_review=automatic_review,
+                        )
                         if note:
                             validation_notes.append(note)
-                        elif not auto_complete_enabled:
+                        elif automatic_review and not auto_complete_enabled:
                             validation_notes.append(f"PR #{pr_id} 正在等待自动审核和自动完成")
-                        else:
-                            auto_complete_waiting.append(pr_id)
-                    else:
-                        definitions = java_code_checks.required_merge_builds(project, state)
-                        if definitions:
-                            if pr.get("source_commit") != state.get("commit_hash"):
-                                validation_notes.append(f"PR #{pr_id} 的源提交已变化，等待重新核对")
-                                continue
-                            receipt = pr_validation_recovery.record_java_merge_checks(
-                                self, detail, state, pr, tfs, definitions,
-                            )
-                            if receipt["status"] != "passed":
-                                validation_notes.append(tfs_merge_checks.waiting_message(receipt))
-                                continue
-                            if not auto_complete_enabled:
-                                tfs.enable_checked_pull_request(
-                                    state["repository_path"], pr_id, expected_source=pr["source_commit"],
-                                    expected_merge=pr["merge_commit"],
-                                )
-                        if auto_complete_enabled:
+                        elif auto_complete_enabled:
                             auto_complete_waiting.append(pr_id)
             if pending:
                 self.store.update_request(request_id, repository_states=repository_states)
@@ -1072,12 +1119,14 @@ class Worker:
                             f"PR {waiting_numbers} 已设置自动完成，通过所需检查后自动合并",
                             metadata={"pending_pr_ids": auto_complete_waiting},
                         )
-                if validation_notes:
-                    self.store.update_step(request_id, "deliver", "running", "。".join(validation_notes))
+                progress = "。".join(validation_notes) if validation_notes else (
+                    f"仍有 {len(pending)} 个 PR 尚未合并：" + "、".join(f"#{pr_id}" for pr_id in pending)
+                )
+                self.store.update_step(request_id, "deliver", "running", progress)
                 self.store.add_event(
                     request_id,
                     "pr.polled",
-                    f"仍有 {len(pending)} 个 PR 尚未合并：" + "、".join(f"#{pr_id}" for pr_id in pending),
+                    progress,
                 )
                 self._schedule_next_poll(request_id)
             else:
@@ -1677,7 +1726,11 @@ class Worker:
                              AUTODEV_DELIVERY_BASE_COMMIT=str(primary.get('base_commit') or ''),
                              AUTODEV_CHANGED_FILES=json.dumps(primary.get('changed_files') or [], ensure_ascii=False),
                              AUTODEV_TARGET_BRANCH=str(primary.get('base_branch') or project.get('base_branch') or 'dev'))
-            output = run_command(build_command, worktree, env_overrides=build_env, cancel_check=lambda: self._check_cancelled(request_id))
+            output = run_command(
+                build_command, worktree, env_overrides=build_env,
+                cancel_check=lambda: self._check_cancelled(request_id),
+                on_output=self.progress_output(request_id, "build.output"),
+            )
             self.store.add_event(request_id, "build.completed", "本地构建命令执行成功", metadata={"output_tail": output[-1000:]})
             self.artifacts.collect_packages(
                 request_id,
@@ -1785,6 +1838,7 @@ class Worker:
             workspace_root,
             env_overrides=self._build_environment(detail, changed_states),
             cancel_check=lambda: self._check_cancelled(request_id),
+            on_output=self.progress_output(request_id, "build.output"),
         )
         self.store.add_event(
             request_id,
@@ -2444,7 +2498,7 @@ class Worker:
                 "artifactsUrl": artifacts_url,
             }
         else:
-            service = TfsPipelineReleaseService()
+            service = TfsPipelineReleaseService(on_progress=self.progress_output(request_id, "release.output"))
             plan = service.resolve_plan(str(project.get("name") or detail.get("project_name") or ""))
             self.store.add_event(
                 request_id,

@@ -91,7 +91,8 @@ def resume(worker, request_id: str) -> None:
         if command:
             workspace=Path(states[0]['worktree_path']).parent if len(states)>1 else Path(states[0]['worktree_path'])
             run_command(command,workspace,env_overrides=worker._build_environment(detail,changed),
-                        cancel_check=lambda:worker._check_cancelled(request_id))
+                        cancel_check=lambda:worker._check_cancelled(request_id),
+                        on_output=worker.progress_output(request_id, "build.output"))
         context['verified_commits']=fingerprints
         worker.store.update_request(request_id,recovery_context=context)
         worker.store.add_event(request_id,'verification.completed' if command else 'verification.product_review',

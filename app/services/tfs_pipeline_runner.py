@@ -378,6 +378,7 @@ def attach_deployment14(result, project, plan, client, completed, args):
     if build_result_exit_code(result) != 0:
         return
     started_at = datetime.now(UTC).isoformat()
+    print(f"部署验证：正在核对 Build #{completed['id']} 的发布包与目标环境", file=sys.stderr, flush=True)
     try:
         try:
             from .pipeline_bridge import install_deployment_worker

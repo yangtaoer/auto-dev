@@ -27,7 +27,7 @@ from ..db import add_artifact, request_detail
 from ..domain import DELIVERY_MODE_LABELS, STATUS_LABELS, DeliveryMode, RunStatus, TaskType, visible_delivery_artifacts
 from .blocker_summary import summarize_blocker
 from .process_env import sanitized_process_env
-from .command_logs import clean_log, decode_output, command_failure
+from .command_logs import capture_progress, clean_log, decode_output, command_failure
 from .artifact_content import ArtifactContentError, decode_artifact_text, read_artifact_bytes, read_oss_artifact
 from .artifact_contract import CHANGED_ASSET_KINDS, PACKAGE_EXTENSIONS, changed_asset_kind, configuration_template, enforce_artifact_policy, matches_patterns
 from .delivery_sql import (
@@ -47,10 +47,19 @@ def run_command(
     *,
     env_overrides: dict[str, str] | None = None,
     cancel_check: Callable[[], None] | None = None,
+    on_output: Callable[[str], None] | None = None,
 ) -> str:
     process_env = sanitized_process_env()
     if env_overrides:
         process_env.update({str(key): str(value) for key, value in env_overrides.items()})
+    if on_output:
+        if cancel_check:
+            cancel_check()
+        result = capture_progress(command, cwd=cwd, env=process_env, shell=True, timeout=timeout_minutes * 60,
+                                  cancel_check=cancel_check, on_output=on_output)
+        if result.returncode:
+            raise command_failure(result.returncode, result.stdout, result.stderr, process_env.get("AUTODEV_REQUEST_ID", ""))
+        return clean_log(decode_output(result.stdout) + "\n" + decode_output(result.stderr))[-5000:]
     if cancel_check:
         cancel_check()
         with subprocess.Popen(command, cwd=cwd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

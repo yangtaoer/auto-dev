@@ -25,6 +25,7 @@
     const status = visible === 'runner_disconnected' ? record.status : visible;
     const release = record.task_trace?.release || {};
     if (record.stage_recovery?.pending) return record.stage_recovery.stage;
+    if (status === 'releasing' && record.task_progress?.stage === 'deploy') return 'deploy';
     if (status === 'validating' && record.current_step === 'prepare') return 'requirement';
     if (status === 'developing' && record.planning_repository_scope) return 'requirement';
     const byStatus = {
@@ -61,7 +62,7 @@
     const links = list(record.deployment_services);
     const verified = links.filter(item => item.readiness_status === 'verified');
     const deployed = verified.length || DEPLOYED.has(release.deployment_status);
-    const visibleDeploy = !analysis && (links.length || deployed || DEPLOY_FAILURES.has(release.deployment_status) || record.stage_recovery?.stage==='deploy');
+    const visibleDeploy = !analysis && (links.length || deployed || DEPLOY_FAILURES.has(release.deployment_status) || record.stage_recovery?.stage==='deploy' || record.task_progress?.stage==='deploy' && status==='releasing');
     const merged = prs.length ? prs.every(repo => !!repo.merge_commit) : !!events['pr.merged'] || !!record.merge_commit;
     const final = record.status === 'delivered';
     const key = currentStage(record);
@@ -84,7 +85,7 @@
       status === 'waiting_runner' ? '等待执行器' : record.project_name || '');
     if (intakeOnly) return nodes;
     const requirements = list(acceptance.items).length || list(record.acceptance_ledger).length;
-    add('requirement','需求拆解','拆解','layers',plan.status === 'planned' || record.repository_plan_recorded || events['workspace.plan_recorded'] || requirements > 0,
+    add('requirement','需求拆解','拆解','layers',steps.prepare === 'completed' || plan.status === 'planned' || record.repository_plan_recorded || events['workspace.plan_recorded'] || requirements > 0,
       requirements ? `${requirements} 项验收范围` : list(plan.repositories).length ? `${plan.repositories.length} 个预计仓库` : '');
     add('development',analysis?'问题分析':'研发验证',analysis?'分析':'研发','code',steps.develop === 'completed',changesLabel(record));
     if (!analysis) {
@@ -131,8 +132,15 @@
     if (TERMINAL.has(record.status) && record.result_summary) return record.result_summary;
     if (record.error_message && ['failed','rejected','waiting_approval','waiting_input'].includes(record.status)) return record.error_message;
     if (record.runner_online === false && record.display_message) return record.display_message;
-    if (record.status === 'waiting_merge' && record.pr_id) return `PR #${record.pr_id} 正在等待合并`;
-    return latest?.message || record.latest_reply || record.result_summary || '';
+    if (record.task_progress?.message) return record.task_progress.message;
+    if (record.status === 'waiting_merge') {
+      const pending=list(record.repository_states).filter(repo=>repo.pr_id&&repo.status!=='completed'&&!repo.merge_commit);
+      const repair=pending.find(repo=>repo.pr_validation?.message);
+      if (repair) return repair.pr_validation.message;
+      if (pending.length) return `等待 PR ${pending.map(repo=>`#${repo.pr_id}`).join('、')} 合并`;
+      if (record.pr_id) return `PR #${record.pr_id} 正在等待合并`;
+    }
+    return latest?.message || record.latest_reply || record.current_activity || record.result_summary || '';
   }
   function escape(value) {
     return String(value ?? '').replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));

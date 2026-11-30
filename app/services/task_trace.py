@@ -13,6 +13,59 @@ EVENTS = (
     "delivery.started", "tfs.delivery_completed", "mail.delivery_sent", "delivery.completed", "analysis.sync_pending",
 )
 
+# These notifications indicate model activity. The current phase's own message
+# and actual output are more informative on the dashboard.
+ACTIVITY_FILTER = "event_type NOT IN ('devcore.event', 'devcore.thread')"
+
+
+def activity(message: str | None, at: str | None, event_type: str | None) -> dict:
+    from .command_logs import progress_text
+    return {"message": progress_text(message or ""), "at": at,
+            "stage": "deploy" if event_type == "deployment.output" else ""}
+
+
+def current_activity(request_id: str, steps: list[dict], current_step: str | None) -> dict:
+    from ..db import row
+
+    latest = row(
+        f"""SELECT message,created_at,event_type FROM delivery_events
+            WHERE request_id=? AND {ACTIVITY_FILTER} ORDER BY id DESC LIMIT 1""",
+        (request_id,),
+    )
+    if latest:
+        return activity(latest["message"], latest["created_at"], latest["event_type"])
+    step = next((step for step in steps if step["step_code"] == current_step), {})
+    return activity(step.get("message"), step.get("finished_at") or step.get("started_at"), None)
+
+
+def sonar_repairs(request_id: str) -> list[dict]:
+    """Keep every attempt even when live output has displaced older events."""
+    from .command_logs import progress_text
+
+    attempts = {}
+    for event in rows(
+        """SELECT message,metadata,created_at FROM delivery_events
+           WHERE request_id=? AND event_type='pr.sonar_repair' ORDER BY id""",
+        (request_id,),
+    ):
+        data = json_value(event["metadata"], {})
+        if not isinstance(data, dict) or not data.get("pr_id") or not data.get("attempt"):
+            continue
+        key = (data["pr_id"], data["attempt"])
+        item = attempts.setdefault(key, {
+            "pr_id": data["pr_id"], "repository": data.get("repository"), "attempt": data["attempt"],
+            "build_id": data.get("build_id"), "timeline": [],
+        })
+        if data.get("rules"):
+            item["rules"] = data["rules"]
+        if data.get("diagnostics"):
+            item["diagnostics"] = progress_text(data["diagnostics"], 1500)
+        if data.get("paths"):
+            item["paths"] = data["paths"]
+        item["timeline"].append({"status": data.get("status"), "message": progress_text(event["message"]),
+                                 "at": event["created_at"], "commit": data.get("commit")})
+    return list(reversed(attempts.values()))
+
 
 def for_request(request_id: str) -> dict:
     placeholders = ",".join("?" for _ in EVENTS)

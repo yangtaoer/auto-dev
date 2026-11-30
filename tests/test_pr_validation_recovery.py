@@ -71,13 +71,19 @@ class PullRequestValidationRecoveryTests(unittest.TestCase):
                 return state["head"]
             if args == ("rev-parse", "HEAD^"):
                 return self.original
+            if args == ("rev-parse", f"{self.fixed}^"):
+                return self.original
+            if args in {("write-tree",), ("rev-parse", f"{self.fixed}^{{tree}}")}:
+                return "f" * 40
             if args == ("branch", "--show-current"):
                 return self.branch
             if args[-2:] == ("--cached", "--name-only"):
                 return self.path
-            if args[0] == "commit":
-                state["head"] = self.fixed
+            if args[0] == "commit-tree":
                 actions.append("commit")
+                return self.fixed
+            if args[0] == "update-ref":
+                state["head"] = self.fixed
             if args[0] == "push":
                 self.assertIn(f"{self.fixed}:refs/heads/{self.branch}", args)
                 actions.append("push")
@@ -91,6 +97,8 @@ class PullRequestValidationRecoveryTests(unittest.TestCase):
                     "replacements": [{"path": self.path, "old": "return 7", "new": "return 7;"}]}
 
         with patch.object(self.recovery, "_checked_worktree", return_value=worktree), patch.object(
+            self.recovery, "_task_worktree", return_value=worktree
+        ), patch.object(
             self.recovery, "git", side_effect=git
         ), patch.object(self.recovery, "committable_changes", return_value=[self.path]), patch.object(
             self.recovery.CodexRunner, "repair_pr_validation", side_effect=repair
@@ -98,7 +106,7 @@ class PullRequestValidationRecoveryTests(unittest.TestCase):
             self.recovery, "git_authenticated_env", return_value={}
         ):
             note = self.maintain()
-        self.assertEqual(actions, ["repair", "commit", "verify", "push"])
+        self.assertEqual(actions, ["repair", "verify", "commit", "push"])
         self.assertEqual(source.read_text(encoding="utf-8"), "return 7;\n")
         self.assertIn("等待 TFS 重新验证", note)
         self.assertEqual(self.state["commit_hash"], self.fixed)
@@ -119,9 +127,11 @@ class PullRequestValidationRecoveryTests(unittest.TestCase):
                 edits = [{"path": source.name, "old": "before", "new": "first"},
                          {"path": path, "old": old, "new": "second"}]
                 with self.assertRaises(RuntimeError):
-                    self.recovery._apply_replacements(files, edits)
+                    self.recovery._planned_patch(root, files, {"replacements": edits})
                 self.assertEqual(source.read_bytes(), original)
-        self.recovery._apply_replacements(files, [{"path": source.name, "old": "before", "new": "a\nb"}])
+        self.recovery._write_patch(root, self.recovery._planned_patch(root, files, {
+            "replacements": [{"path": source.name, "old": "before", "new": "a\nb"}],
+        }))
         self.assertEqual(source.read_bytes(), b"a\r\nb\r\nrepeat\r\nrepeat\r\n")
 
     def test_transient_failure_is_requeued_once_for_this_source(self) -> None:
@@ -182,9 +192,49 @@ class PullRequestValidationRecoveryTests(unittest.TestCase):
     def test_sonar_failure_uses_findings_for_this_pr(self) -> None:
         with patch.object(self.recovery, "_sonar_details", return_value="src/Feature.java:12 java:S1192") as details:
             kind, evidence = self.recovery._diagnose(self.pr, ["[ERROR] QUALITY GATE STATUS: FAILED"])
-        self.assertEqual(kind, "source")
+        self.assertEqual(kind, "sonar")
         self.assertIn("java:S1192", evidence)
         self.assertEqual(details.call_args.args[0], 12)
+
+    def test_sonar_failure_resumes_after_two_repairs_and_only_after_its_retry_time(self) -> None:
+        from datetime import UTC, datetime, timedelta
+
+        self.tfs.failed_pull_request_build_log.return_value = ["[ERROR] QUALITY GATE STATUS: FAILED"]
+        retry = {"build_id": 21, "kind": "sonar", "phase": "retry", "attempts": 2, "sonar_attempts": 2,
+                 "retry_at": (datetime.now(UTC) + timedelta(minutes=1)).isoformat(),
+                 "message": "第 2 次修复等待重试"}
+        self.state["pr_validation"] = retry
+        with patch.object(self.recovery, "_sonar_details", return_value="src/Feature.java:1 java:S120"), \
+             patch.object(self.recovery, "_repair_source", side_effect=RuntimeError("本地编译失败")) as repair:
+            self.assertIn("等待重试", self.maintain())
+            repair.assert_not_called()
+            retry["retry_at"] = "2020-01-01T00:00:00+00:00"
+            self.assertIn("继续重试", self.maintain())
+            repair.assert_called_once()
+        self.assertEqual(retry["phase"], "retry")
+
+    def test_java_package_move_tracks_only_the_verified_source_and_can_be_restored(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        path = "src/main/java/Legacy/Feature.java"
+        destination = "src/main/java/auth/interceptor/Feature.java"
+        source = root / path
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"package Legacy;\nclass Feature {}\n")
+        files = self.recovery._read_repair_sources(root, {path})
+        replacements = [{"path": path, "old": "package Legacy;", "new": "package auth.interceptor;"}]
+        plan = self.recovery._planned_patch(root, files, {
+            "replacements": replacements, "renames": [{"from": path, "to": destination}],
+        })
+        self.recovery._write_patch(root, plan)
+        self.assertFalse(source.exists())
+        self.assertEqual((root / destination).read_bytes(), b"package auth.interceptor;\nclass Feature {}\n")
+        self.recovery._write_patch(root, plan, restore=True)
+        self.assertEqual(source.read_bytes(), b"package Legacy;\nclass Feature {}\n")
+        self.assertFalse((root / destination).exists())
+        with self.assertRaises(RuntimeError):
+            self.recovery._planned_patch(root, files, {
+                "replacements": replacements, "renames": [{"from": path, "to": "../outside/Feature.java"}],
+            })
 
     def test_sonar_log_cannot_direct_requests_to_another_host(self) -> None:
         with patch.object(self.recovery.httpx, "Client") as http:
