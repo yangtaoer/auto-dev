@@ -40,6 +40,9 @@
 }
 @media (max-width: 600px) { .execution-card-grid { --execution-card-min: 19rem; } }
 .execution-card {
+  --execution-scan-color: var(--skin-success, var(--skin-accent));
+  --execution-scan-wake: transparent;
+  --execution-scan-dots: "";
   --execution-scan-opacity: .94;
   --execution-scan-duration: 4.2s;
   --execution-orb-rise: -10px;
@@ -48,6 +51,27 @@
   --execution-ring-scale: 1.7;
   display: flex; flex-direction: column; overflow: hidden;
 }
+html[data-theme-mode="dark"] .execution-card {
+  --execution-scan-dots: none;
+  --execution-scan-wake: linear-gradient(to left,
+    color-mix(in srgb, var(--execution-scan-color) 27%, transparent), transparent) right center / 18% 100% no-repeat;
+}
+html[data-theme="pixel-arcade"] .execution-card {
+  --execution-scan-dots: "";
+  --execution-scan-wake: transparent;
+}
+html:is([data-theme="deep-ocean"],[data-theme="porcelain-studio"]) .execution-card {
+  --execution-scan-dots: none;
+  --execution-scan-wake:
+    radial-gradient(ellipse at right center, transparent 47%,
+      color-mix(in srgb, var(--execution-scan-color) 24%, transparent) 62%, transparent 76%) right center / 8% 43% no-repeat,
+    radial-gradient(ellipse at right center, transparent 49%,
+      color-mix(in srgb, var(--execution-scan-color) 11%, transparent) 64%, transparent 78%) right center / 13% 55% no-repeat;
+}
+html:is([data-theme="autumn-court"],[data-theme="paper-workshop"],[data-theme="orbital-station"]) .execution-card {
+  --execution-scan-color: color-mix(in srgb, var(--skin-accent) 63%, var(--skin-muted));
+}
+html[data-theme="ink-gallery"] .execution-card { --execution-scan-color: var(--skin-muted); }
 .execution-card-heading, .workflow-nav {
   background-color: var(--skin-surface-alt);
   background-image: radial-gradient(circle at center, color-mix(in srgb,var(--skin-muted) 26%,transparent) .7px, transparent 1.1px);
@@ -58,26 +82,45 @@
   align-items: center; min-block-size: 94px; padding: 12px 15px;
   position: relative; isolation: isolate; overflow: hidden; border-bottom: 1px solid var(--skin-line);
 }
-.execution-card-heading::before {
+.execution-card-heading::before, .execution-card-heading::after {
   content: ""; position: absolute; z-index: 0; pointer-events: none; opacity: 0;
-  inset-block-start: 8%; inset-inline-start: 0; inline-size: 96%; block-size: 84%;
+  inset: 0;
+}
+.execution-card-heading::before {
   background:
-    radial-gradient(circle, color-mix(in srgb, var(--skin-success) 46%, white) 1px, transparent 1.6px) 0 0 / 13px 13px,
-    linear-gradient(113deg, transparent 4%, color-mix(in srgb, var(--skin-success) 37%, transparent) 32%,
-      color-mix(in srgb, var(--skin-accent) 45%, #fff3ca 30%) 66%, transparent 98%);
-  clip-path: polygon(0 62%, 10% 67%, 19% 68%, 27% 64%, 36% 54%, 45% 40%, 54% 27%, 63% 18%,
-    73% 15%, 82% 17%, 91% 22%, 100% 30%, 100% 55%, 91% 46%, 82% 40%, 73% 39%, 63% 43%,
-    54% 52%, 45% 65%, 36% 79%, 27% 88%, 19% 92%, 10% 91%, 0 86%);
-  mask-image: linear-gradient(90deg, transparent, #000 19% 81%, transparent);
+    linear-gradient(var(--execution-scan-color), var(--execution-scan-color)) right center / 2px 100% no-repeat,
+    linear-gradient(to left, color-mix(in srgb, var(--execution-scan-color) 23%, transparent), transparent)
+      right center / 10px 100% no-repeat,
+    var(--execution-scan-wake);
+  mask-image: linear-gradient(to bottom, transparent 3%, #000 14% 86%, transparent 97%);
+}
+.execution-card-heading::after {
+  content: var(--execution-scan-dots);
+  background: radial-gradient(circle at center,
+    color-mix(in srgb, var(--execution-scan-color) 65%, transparent) 1px, transparent 1.4px) 0 0 / 13px 13px;
+  mask-image: linear-gradient(to right, transparent, #000 94%, transparent);
+  mask-size: 20% 100%;
+  mask-repeat: no-repeat;
 }
 .execution-card-heading > div { position: relative; z-index: 1; }
 .execution-card[data-live="true"] .execution-card-heading::before {
   animation: var(--execution-motion, execution-scan var(--execution-scan-duration) ease-in-out var(--execution-wave-delay,0s) infinite);
 }
+.execution-card[data-live="true"] .execution-card-heading::after {
+  animation: var(--execution-motion, execution-dot-wake var(--execution-scan-duration) ease-in-out var(--execution-wave-delay,0s) infinite);
+}
 @keyframes execution-scan {
-  0% { transform: translateX(-97%); opacity: 0; }
-  15%, 66% { opacity: var(--execution-scan-opacity); }
-  92%, 100% { transform: translateX(113%); opacity: 0; }
+  0% { transform: translateX(-100%); opacity: 0; }
+  12%, 77% { opacity: var(--execution-scan-opacity); }
+  86% { transform: translateX(0); }
+  96%, 100% { transform: translateX(8%); opacity: 0; }
+}
+/* Move the mask's right edge with the line over the fixed dot grid. */
+@keyframes execution-dot-wake {
+  0% { mask-position: -25% center; opacity: 0; }
+  12%, 77% { opacity: var(--execution-scan-opacity); }
+  86% { mask-position: 100% center; }
+  96%, 100% { mask-position: 110% center; opacity: 0; }
 }
 .execution-card-heading span { font-size: 11px; font-weight: 600; color: var(--skin-muted); }
 .execution-card-heading h3 {
