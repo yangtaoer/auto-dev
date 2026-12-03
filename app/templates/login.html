@@ -100,10 +100,11 @@
         }
         loginCharacter.dispatchOnce(button);
         document.querySelector('.login-shell').classList.add('is-authenticating');
-        const requestedTask = new URLSearchParams(location.search).get('request') || '';
+        const linkParams = new URLSearchParams(location.search);
+        const requestedTask = linkParams.get('request') || '';
         let destination = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedTask)
-          ? '/?request=' + encodeURIComponent(requestedTask) + '&acceptance=1' : '/';
-        for(const key of ['workshop','workshop-public']){const id=new URLSearchParams(location.search).get(key)||'';
+          ? '/?request=' + encodeURIComponent(requestedTask) + (linkParams.get('acceptance') === '1' ? '&acceptance=1' : '') : '/';
+        for(const key of ['intake','workshop','workshop-public']){const id=linkParams.get(key)||'';
           if(destination==='/'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))destination='/?'+key+'='+encodeURIComponent(id);}
         setTimeout(() => { location.href = destination; }, 350);
       } catch (failure) {

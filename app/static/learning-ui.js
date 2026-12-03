@@ -293,9 +293,16 @@ window.ProjectLearning = (() => {
   document.querySelector('#close-experience')?.addEventListener('click',()=>{experienceGeneration++;document.querySelector('#experience-modal').hidden=true;});
   document.querySelector('#experience-modal')?.addEventListener('click',event=>{if(event.target===event.currentTarget){experienceGeneration++;event.currentTarget.hidden=true;}});
   window.addEventListener('keydown',event=>{if(event.key==='Escape'){const modal=document.querySelector('#experience-modal');if(modal&&!modal.hidden){experienceGeneration++;modal.hidden=true;}}});
-  const requestedId=new URLSearchParams(location.search).get('request');
+  const linkParams=new URLSearchParams(location.search);
+  const requestedId=linkParams.get('request');
+  const intakeId=linkParams.get('intake');
   if(requestedId&&/^[A-Za-z0-9-]{1,80}$/.test(requestedId)){
-    openDetail(requestedId).then(()=>{if(new URLSearchParams(location.search).has('acceptance'))TaskDialog.select('acceptance');}).catch(error=>toast(error.message));
+    openDetail(requestedId).then(()=>{if(linkParams.has('acceptance'))TaskDialog.select('acceptance');}).catch(error=>toast(error.message));
+  }else if(intakeId&&/^[A-Za-z0-9-]{1,80}$/.test(intakeId)){
+    api('/api/intakes/'+intakeId).then(({intake})=>{
+      if(intake.result_request_id)return openDetail(intake.result_request_id);
+      return openRoutingDetail(intake.id,intake.work_item_id,intake.display_status,intake.task_type);
+    }).catch(error=>toast(error.message));
   }
   return {renderRequest,renderContext,syncProjects,willOpenRequest:id=>{const session=draftPanels.get(id);if(session)session.reload=true;},open:()=>{syncProjects();return loadCatalog(catalog.page);}};
 })();

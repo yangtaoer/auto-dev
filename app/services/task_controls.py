@@ -5,7 +5,7 @@ import json
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from ..db import transaction, utc_now, project_for_api, json_value, request_detail
+from ..db import transaction, utc_now, project_for_api, json_value, request_detail, queue_task_start_email
 from ..domain import PIPELINE_STEPS
 from . import stage_recovery
 
@@ -173,4 +173,5 @@ def restart(control_id: str) -> str:
                      (request_id, 'info', 'request.restarted', '从已停止任务 ' + source['id'][:8] + ' 重新开始；重新读取需求与最新目标分支', now))
         result['new_request_id'] = request_id
         conn.execute("UPDATE request_controls SET status='completed',result=?,message=?,updated_at=? WHERE id=?", (json.dumps(result), '已使用新会话和新工作区重新排队', now, control_id))
+        queue_task_start_email(conn, request_id, control['actor_id'], now, task_type=fields['task_type'])
         return request_id

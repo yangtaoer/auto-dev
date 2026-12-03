@@ -211,6 +211,17 @@ CREATE TABLE IF NOT EXISTS request_intakes (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_active_intake_work_item
 ON request_intakes(work_item_id)
 WHERE status IN ('queued','claimed');
+CREATE TABLE IF NOT EXISTS task_start_emails (
+    target_id TEXT PRIMARY KEY,
+    target_kind TEXT NOT NULL CHECK(target_kind IN ('request','intake')),
+    actor_id INTEGER NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','sending','sent','failed','uncertain')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    next_attempt_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_task_start_emails_ready ON task_start_emails(status,next_attempt_at);
 CREATE TABLE IF NOT EXISTS delivery_steps (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     request_id TEXT NOT NULL REFERENCES delivery_requests(id) ON DELETE CASCADE,
@@ -690,6 +701,18 @@ def project_for_api(project: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def queue_task_start_email(
+    conn: sqlite3.Connection, target_id: str, actor_id: int, created_at: str, *,
+    task_type: str, target_kind: str = "request",
+) -> None:
+    if task_type == TaskType.DEVELOPMENT.value:
+        conn.execute(
+            """INSERT INTO task_start_emails(target_id,target_kind,actor_id,created_at,updated_at,next_attempt_at)
+               VALUES(?,?,?,?,?,?) ON CONFLICT(target_id) DO NOTHING""",
+            (target_id, target_kind, actor_id, created_at, created_at, created_at),
+        )
+
+
 def create_delivery_request(
     project: dict[str, Any],
     user_id: int,
@@ -702,6 +725,7 @@ def create_delivery_request(
     joint_project_index: int = 0,
     joint_project_count: int = 1,
     task_type: str = TaskType.DEVELOPMENT.value,
+    launch_actor_id: int | None = None,
 ) -> str:
     request_id = str(uuid.uuid4())
     now = utc_now()
@@ -737,6 +761,8 @@ def create_delivery_request(
                 now,
             ),
         )
+        if launch_actor_id is not None:
+            queue_task_start_email(conn, request_id, launch_actor_id, now, task_type=task_type)
     return request_id
 
 
@@ -828,6 +854,7 @@ def create_request_intake(
                 task_type, now, now,
             ),
         )
+        queue_task_start_email(conn, intake_id, user_id, now, task_type=task_type, target_kind="intake")
     return intake_id
 
 

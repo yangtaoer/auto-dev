@@ -36,6 +36,7 @@ from .db import (
     project_for_api,
     prior_request_history,
     public_user,
+    queue_task_start_email,
     replace_user_emails,
     request_detail,
     request_intake_detail,
@@ -68,6 +69,7 @@ from .services.artifact_contract import changed_asset_kind
 from .services.delivery import ArtifactService, Mailer
 from .services.delivery_sql import JOINT_SQL_BUNDLE_NAME, delivery_script_problem, prefer_consolidated_sql
 from .services.blocker_summary import summarize_blocker
+from .services import task_start_mail
 from .services.tfs import TfsClient, recoverable_preflight_failure
 from .services import business_logic_diagrams, project_learning, model_settings, release_coordination, stage_recovery, task_controls, task_workbench, request_followups, ui_preferences, ui_media
 
@@ -79,13 +81,16 @@ async def lifespan(_: FastAPI):
         raise RuntimeError("生产环境必须通过 AUTODEV_RUNNER_TOKEN_FILE 配置本机执行器令牌")
     if settings.worker_enabled:
         worker.start()
-    yield
-    worker.stop()
+    try:
+        with task_start_mail.dispatching():
+            yield
+    finally:
+        worker.stop()
 
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.43",
+    version="1.0-Beta.44",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -830,7 +835,7 @@ def health() -> dict:
 
 def request_deep_link(request: Request) -> str:
     """Forward allowlisted UUID links, never an arbitrary external return URL."""
-    for key in ('request','workshop','workshop-public'):
+    for key in ('request','intake','workshop','workshop-public'):
         try:identifier=str(uuid.UUID(request.query_params.get(key,'')))
         except (ValueError,TypeError,AttributeError):continue
         return f'?{key}={identifier}' + ('&acceptance=1' if key=='request' and request.query_params.get('acceptance')=='1' else '')
@@ -1702,6 +1707,7 @@ def submit_request(payload: DeliveryRequestInput, user: Annotated[dict, Depends(
             project, user["id"], payload.work_item_id, mode, selected_emails,
             payload.delivery_options if payload.task_type == TaskType.DEVELOPMENT.value else [],
             task_type=payload.task_type,
+            launch_actor_id=user["id"],
         )
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="该需求已有正在执行的研发任务") from exc
@@ -2019,6 +2025,7 @@ def retry_request(request_id: str, user: Annotated[dict, Depends(current_user)])
             original.get("notification_emails") or [original["requester_email"]],
             original.get("delivery_options"),
             task_type=original.get("task_type", TaskType.DEVELOPMENT.value),
+            launch_actor_id=user["id"],
         )
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="该需求已有正在执行的研发任务") from exc
@@ -2187,6 +2194,7 @@ def retry_linked_repair(request_id: str, user: dict) -> str:
             (user["id"], "request.retry", "delivery_request", new_request_id,
              json.dumps({"source_request_id": request_id, "parent_request_id": original["parent_request_id"], "feedback_id": feedback_id}), now),
         )
+        queue_task_start_email(conn, new_request_id, user["id"], now, task_type=fields["task_type"])
         return new_request_id
 
 

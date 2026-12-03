@@ -20,7 +20,7 @@ from email.message import EmailMessage
 from email.utils import format_datetime as format_rfc_datetime, make_msgid
 from pathlib import Path
 from typing import Any, Callable, Iterable
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from ..config import settings
 from ..db import add_artifact, request_detail
@@ -38,6 +38,23 @@ from .delivery_sql import (
 
 BRAND_MARK_CID = "autodev-brand-mark"
 BRAND_MARK_PATH = Path(__file__).resolve().parents[1] / "static" / "brand" / "autodev-email-mark.png"
+
+
+def _parse_mail_datetime(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def _format_mail_datetime(value: str | None, fallback: str = "—") -> str:
+    try:
+        parsed = _parse_mail_datetime(value)
+    except (TypeError, ValueError):
+        return fallback
+    if not parsed:
+        return fallback
+    return parsed.astimezone(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S") + "（UTC+8）"
 
 
 def run_command(
@@ -736,6 +753,37 @@ class Mailer:
             if inline_images and refused:
                 raise RuntimeError("邮件服务器只接受了部分收件人")
 
+    def task_started_mail(self, detail: dict, *, target_kind: str) -> dict[str, str]:
+        work_item_id = detail["work_item_id"]
+        title = " ".join(str(detail.get("title") or "").split())
+        subject = f"【AutoDev · 研发已发起】TFS #{work_item_id}｜{title[:80] or '研发任务'}"
+        link = f"{settings.public_base_url}/?{urlencode({target_kind: detail['id']})}"
+        fields = (
+            ("发起人", detail["actor_name"]),
+            ("所属项目", detail["project_name"]),
+            ("发起时间", _format_mail_datetime(detail["created_at"])),
+        )
+        cells = "".join(
+            f'''<td class="email-meta-cell" width="33.33%" style="padding:10px 12px;border-right:1px solid #c9d8d2">
+              <div style="color:#607d85;font-size:10px">{label}</div>
+              <div style="margin-top:3px;color:#082c30;font-size:13px;font-weight:700;overflow-wrap:anywhere">{html.escape(value)}</div>
+            </td>'''
+            for label, value in fields
+        )
+        content = f"""
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;border:1px solid #c9d8d2;background:#edf3ee"><tr>{cells}</tr></table>
+      <a href="{html.escape(link, quote=True)}" style="display:inline-block;padding:9px 13px;background:#ff582c;border-radius:6px;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700">查看任务详情 →</a>
+"""
+        return {
+            "subject": subject,
+            "html_body": self._branded_html(
+                work_item_id=work_item_id, title=title or "研发任务", status_label="研发任务已发起",
+                status_color="#257e65", signal_label="DEVELOPMENT START", content=content,
+            ),
+            "text_body": "\n".join([subject, "", *(f"{label} {value}" for label, value in fields),
+                                    "", "查看任务详情", link]),
+        }
+
     def delivery_html(
         self,
         detail: dict,
@@ -775,30 +823,12 @@ class Mailer:
         )
         terminal = terminal_status in terminal_labels
 
-        def parse_datetime(value: str | None) -> datetime | None:
-            if not value:
-                return None
-            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=UTC)
-            return parsed
-
-        def format_datetime(value: str | None, fallback: str = "—") -> str:
-            try:
-                parsed = parse_datetime(value)
-            except (TypeError, ValueError):
-                parsed = None
-            if not parsed:
-                return fallback
-            china_time = parsed.astimezone(timezone(timedelta(hours=8)))
-            return china_time.strftime("%Y-%m-%d %H:%M:%S") + "（UTC+8）"
-
         def safe_text(value: object, fallback: str = "—", limit: int = 4000) -> str:
             text = str(value or fallback)[:limit]
             return html.escape(text).replace("\n", "<br>")
 
         try:
-            duration_seconds = max(0, int((parse_datetime(end_at) - parse_datetime(started_at)).total_seconds()))
+            duration_seconds = max(0, int((_parse_mail_datetime(end_at) - _parse_mail_datetime(started_at)).total_seconds()))
             duration_parts = []
             days, remainder = divmod(duration_seconds, 86400)
             hours, remainder = divmod(remainder, 3600)
@@ -951,7 +981,7 @@ class Mailer:
               <div style="margin-top:10px"><a href="{acceptance_url}" style="display:inline-block;padding:9px 13px;background:#ff582c;border-radius:6px;color:#ffffff;text-decoration:none;font-weight:700">确认验收结果 →</a></div>
               </td></tr></table>"""
 
-        completed_text = format_datetime(detail.get("completed_at"), "进行中")
+        completed_text = _format_mail_datetime(detail.get("completed_at"), "进行中")
         signal_label = "TERMINAL SIGNAL" if terminal else (
             "INPUT SIGNAL" if waiting_input else ("DECISION SIGNAL" if waiting_approval else "DELIVERY SIGNAL")
         )
@@ -1001,33 +1031,7 @@ class Mailer:
             notice=service.get('notice') or '本次部署进度和服务就绪未验证，请在可访问该内网地址的网络中打开。'
             service_rows.append(f'''<tr><td style="padding:13px 15px;border:1px solid #c9d8d2;border-radius:8px;background:#f5f8f1"><b style="color:#082c30;font-size:14px">{safe_text(service.get('project_name'))}{environment}</b><a href="{html.escape(url,quote=True)}" style="display:block;margin-top:8px;color:#257e65;font-size:14px;font-weight:700;word-break:break-all">{html.escape(url)} ↗</a><div style="margin-top:9px;font-size:11px;color:#607d85">Build #{safe_text(service.get('build_id'))} · {auth_link} {release_link}</div>{warning}<p style="margin:9px 0 0;color:#607d85;font-size:12px;line-height:1.7">{safe_text(notice)}</p></td></tr>''')
         deployment_section=('''<div style="margin-top:18px;margin-bottom:9px;color:#082c30;font-size:15px;font-weight:700">自动部署服务入口</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">'''+''.join(service_rows)+'''</table>''') if service_rows else ''
-        return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{safe_text(status_label)}</title>
-<style>
-@media only screen and (max-width:600px) {{
-  .email-shell {{width:100%!important;}}
-  .email-body {{padding:20px 16px!important;}}
-  .email-header {{padding:18px 16px!important;}}
-  .email-mark {{display:none!important;}}
-  .email-meta-cell,.email-time-cell {{display:block!important;width:auto!important;border-right:0!important;}}
-  .email-copy-cell {{display:block!important;width:100%!important;padding:0 0 14px!important;}}
-  .email-file-name {{overflow-wrap:anywhere;word-break:break-all;}}
-  .email-file-action {{padding-left:6px!important;padding-right:6px!important;}}
-}}
-</style></head>
-<body data-mail-theme="mint-editorial" style="margin:0;padding:0;background:#e6eee5;color:#082c30;font-family:'Microsoft YaHei UI','Microsoft YaHei',sans-serif">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0">TFS #{detail['work_item_id']} · {safe_text(detail.get('title'))} · {status_label}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e6eee5"><tr><td align="center" style="padding:16px 10px">
-  <table role="presentation" class="email-shell" width="720" cellpadding="0" cellspacing="0" style="width:100%;max-width:720px;background:#fffefb;border:1px solid #c9d8d2;border-radius:16px;overflow:hidden;box-shadow:0 12px 32px rgba(24,61,48,.08)">
-    <tr><td class="email-header" style="padding:22px 24px;background:#d6e9dc;border-radius:16px 16px 0 0;border-top:4px solid {status_color};border-bottom:1px solid #c9d8d2">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-        <td class="email-mark" width="136" valign="middle"><img src="cid:{BRAND_MARK_CID}" width="116" height="47" alt="AutoDev" style="display:block;width:116px;height:47px;border:0;object-fit:contain"></td>
-        <td valign="middle"><div style="color:#607d85;font:700 9px Consolas,'Courier New',monospace;letter-spacing:.16em">AutoDev · {signal_label}</div><div style="margin-top:6px;color:#082c30;font-size:22px;font-weight:700">{status_label}</div></td>
-        <td width="110" align="right" valign="top"><span style="display:inline-block;padding:7px 10px;border:1px solid #bdd3c6;background:#fffefb;border-radius:20px;color:#355e56;font:700 10px Consolas,'Courier New',monospace">TFS #{detail['work_item_id']}</span></td>
-      </tr></table>
-    </td></tr>
-    <tr><td class="email-body" style="padding:24px 26px 22px">
-      <div style="color:#607d85;font:700 9px Consolas,'Courier New',monospace;letter-spacing:.13em">需求 / REQUIREMENT</div>
-      <h1 style="margin:7px 0 20px;color:#082c30;font-size:23px;line-height:1.5;overflow-wrap:anywhere">{safe_text(detail.get('title'))}</h1>
+        content = f"""
       {action}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:14px;border:1px solid #c9d8d2;background:#edf3ee">
         <tr>
@@ -1048,8 +1052,8 @@ class Mailer:
       <div style="margin-bottom:5px;color:#607d85;font:700 9px Consolas,'Courier New',monospace;letter-spacing:.1em">时间记录 / TIMELINE</div>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:18px;border:1px solid #c9d8d2;border-radius:8px;background:#edf3ee;color:#082c30">
         <tr>
-          <td class="email-time-cell" width="33.33%" style="padding:10px 12px;border-right:1px solid #c9d8d2"><div style="color:#607d85;font-size:10px">提交时间</div><b style="display:block;margin-top:3px;font-size:12px;overflow-wrap:anywhere">{format_datetime(detail.get('created_at'))}</b></td>
-          <td class="email-time-cell" width="33.33%" style="padding:10px 12px;border-right:1px solid #c9d8d2"><div style="color:#607d85;font-size:10px">开始时间</div><b style="display:block;margin-top:3px;font-size:12px;overflow-wrap:anywhere">{format_datetime(started_at)}</b></td>
+          <td class="email-time-cell" width="33.33%" style="padding:10px 12px;border-right:1px solid #c9d8d2"><div style="color:#607d85;font-size:10px">提交时间</div><b style="display:block;margin-top:3px;font-size:12px;overflow-wrap:anywhere">{_format_mail_datetime(detail.get('created_at'))}</b></td>
+          <td class="email-time-cell" width="33.33%" style="padding:10px 12px;border-right:1px solid #c9d8d2"><div style="color:#607d85;font-size:10px">开始时间</div><b style="display:block;margin-top:3px;font-size:12px;overflow-wrap:anywhere">{_format_mail_datetime(started_at)}</b></td>
           <td class="email-time-cell" width="33.33%" style="padding:10px 12px"><div style="color:#607d85;font-size:10px">完成时间</div><b style="display:block;margin-top:3px;font-size:12px;color:{status_color};overflow-wrap:anywhere">{completed_text}</b></td>
         </tr>
       </table>
@@ -1057,6 +1061,46 @@ class Mailer:
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:5px"><tr><td style="color:#607d85;font:700 9px Consolas,'Courier New',monospace;letter-spacing:.1em">{artifact_heading}</td><td align="right">{expiry_note}</td></tr></table>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">{artifacts}</table>
       {deployment_section}
+"""
+        return self._branded_html(
+            work_item_id=detail["work_item_id"], title=detail.get("title"), status_label=status_label,
+            status_color=status_color, signal_label=signal_label, content=content,
+        )
+
+    @staticmethod
+    def _branded_html(*, work_item_id: int, title: str | None, status_label: str,
+                      status_color: str, signal_label: str, content: str) -> str:
+        safe_title = html.escape(str(title or "—")[:4000]).replace("\n", "<br>")
+        work_item = html.escape(str(work_item_id))
+        status = html.escape(status_label)
+        console_url = html.escape(settings.public_base_url, quote=True)
+        return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{status}</title>
+<style>
+@media only screen and (max-width:600px) {{
+  .email-shell {{width:100%!important;}}
+  .email-body {{padding:20px 16px!important;}}
+  .email-header {{padding:18px 16px!important;}}
+  .email-mark {{display:none!important;}}
+  .email-meta-cell,.email-time-cell {{display:block!important;width:auto!important;border-right:0!important;}}
+  .email-copy-cell {{display:block!important;width:100%!important;padding:0 0 14px!important;}}
+  .email-file-name {{overflow-wrap:anywhere;word-break:break-all;}}
+  .email-file-action {{padding-left:6px!important;padding-right:6px!important;}}
+}}
+</style></head>
+<body data-mail-theme="mint-editorial" style="margin:0;padding:0;background:#e6eee5;color:#082c30;font-family:'Microsoft YaHei UI','Microsoft YaHei',sans-serif">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">TFS #{work_item} · {safe_title} · {status}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e6eee5"><tr><td align="center" style="padding:16px 10px">
+  <table role="presentation" class="email-shell" width="720" cellpadding="0" cellspacing="0" style="width:100%;max-width:720px;background:#fffefb;border:1px solid #c9d8d2;border-radius:16px;overflow:hidden;box-shadow:0 12px 32px rgba(24,61,48,.08)">
+    <tr><td class="email-header" style="padding:22px 24px;background:#d6e9dc;border-radius:16px 16px 0 0;border-top:4px solid {status_color};border-bottom:1px solid #c9d8d2">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td class="email-mark" width="136" valign="middle"><img src="cid:{BRAND_MARK_CID}" width="116" height="47" alt="AutoDev" style="display:block;width:116px;height:47px;border:0;object-fit:contain"></td>
+        <td valign="middle"><div style="color:#607d85;font:700 9px Consolas,'Courier New',monospace;letter-spacing:.16em">AutoDev · {signal_label}</div><div style="margin-top:6px;color:#082c30;font-size:22px;font-weight:700">{status}</div></td>
+        <td width="110" align="right" valign="top"><span style="display:inline-block;padding:7px 10px;border:1px solid #bdd3c6;background:#fffefb;border-radius:20px;color:#355e56;font:700 10px Consolas,'Courier New',monospace">TFS #{work_item}</span></td>
+      </tr></table>
+    </td></tr>
+    <tr><td class="email-body" style="padding:24px 26px 22px">
+      <div style="color:#607d85;font:700 9px Consolas,'Courier New',monospace;letter-spacing:.13em">需求 / REQUIREMENT</div>
+      <h1 style="margin:7px 0 20px;color:#082c30;font-size:23px;line-height:1.5;overflow-wrap:anywhere">{safe_title}</h1>{content}
     </td></tr>
     <tr><td style="padding:16px 26px;border-radius:0 0 16px 16px;background:#edf3ee;border-top:1px solid #c9d8d2;color:#607d85;font-size:11px;line-height:1.5">
       此邮件由 <b style="color:#ff582c">AutoDev · 自主研发交付</b> 自动发送，研发与交付操作均保留审计记录。

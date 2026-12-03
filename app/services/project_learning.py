@@ -475,6 +475,7 @@ def create_repair(request_id: str, user: dict[str, Any] | int, feedback_id: int 
                          (repair_id, "info", "acceptance.repair", "根据提出人未通过项启动关联返修", _json({"parent_request_id": request_id, "feedback_id": feedback_id}), now))
             conn.execute("INSERT INTO audit_logs(actor_id,action,target_type,target_id,detail,created_at) VALUES(?,?,?,?,?,?)",
                          (actor["id"], "acceptance.repair", "request", repair_id, _json({"parent_request_id": request_id, "failed_item_ids": failed_ids}), now))
+            db.queue_task_start_email(conn, repair_id, actor["id"], now, task_type=request["task_type"])
     return db.request_detail(repair_id) or {}
 
 
