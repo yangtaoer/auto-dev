@@ -90,7 +90,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.44",
+    version="1.0-Beta.45",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -107,6 +107,8 @@ async def measure_read(request: Request, call_next):
     started = time.perf_counter()
     response = await call_next(request)
     path = request.url.path
+    if path.startswith("/api/mobile/"):
+        response.headers["Cache-Control"] = "no-store"
     if request.method == "GET" and (path.startswith("/api/") or path == "/"):
         timing = f"app;dur={(time.perf_counter()-started)*1000:.2f}"
         cache = response.headers.get("X-AutoDev-Cache")
@@ -897,18 +899,28 @@ def home(request: Request):
     )
 
 
-@app.post("/api/auth/login")
-def login(payload: LoginInput, response: Response) -> dict:
+def authenticate_login(payload: LoginInput) -> dict:
     user = row("SELECT * FROM users WHERE username=? AND active=1", (payload.username,))
     if not user or not verify_password(payload.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="用户名或密码错误")
+    return user
+
+
+def login_session(user: dict, response: Response) -> dict:
     token, expires = create_session(user["id"])
     response.set_cookie(
         "autodev_session", token, httponly=True, samesite="strict", secure=settings.secure_cookies,
         max_age=12 * 60 * 60, path="/",
     )
-    set_theme_hint(response, ui_preferences.get(user["id"])["theme_id"])
     return {"user": public_user(user), "expires_at": expires}
+
+
+@app.post("/api/auth/login")
+def login(payload: LoginInput, response: Response) -> dict:
+    user = authenticate_login(payload)
+    result = login_session(user, response)
+    set_theme_hint(response, ui_preferences.get(user["id"])["theme_id"])
+    return result
 
 
 @app.post("/api/auth/logout")
@@ -3044,6 +3056,113 @@ def download_artifact(
         return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, no-store",
                                                                   "X-Content-Type-Options": "nosniff"})
     return FileResponse(path, filename=artifact["name"])
+
+
+@app.get("/mobile/", response_class=HTMLResponse)
+def mobile_page(request: Request):
+    return templates.TemplateResponse(
+        request,
+        "mobile.html",
+        {"app_version": app.version},
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": (
+                "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
+                "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+            ),
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
+
+
+@app.post("/api/mobile/login")
+def mobile_login(payload: LoginInput, response: Response) -> dict:
+    return login_session(admin_user(authenticate_login(payload)), response)
+
+
+@app.get("/api/mobile/session")
+def mobile_session(user: Annotated[dict, Depends(admin_user)]) -> dict:
+    return {"user": public_user(user)}
+
+
+@app.get("/api/mobile/submission-options")
+def mobile_submission_options(user: Annotated[dict, Depends(admin_user)]) -> dict:
+    return {
+        "projects": rows("SELECT id,name FROM projects WHERE enabled=1 ORDER BY name"),
+        "recipients": [
+            {"name": target["display_name"], "emails": target["emails"], "selected": target["id"] == user["id"]}
+            for target in selectable_notification_users(user)
+            if target["emails"]
+        ],
+        "delivery_options": DEFAULT_DELIVERY_OPTIONS,
+    }
+
+
+@app.post("/api/mobile/tasks", status_code=201)
+def mobile_submit(payload: DeliveryRequestInput, user: Annotated[dict, Depends(admin_user)]) -> dict:
+    if payload.work_item_id > 9_007_199_254_740_991:
+        raise HTTPException(status_code=422, detail="请输入有效的 TFS 需求编号")
+    return submit_request(payload, user)
+
+
+def mobile_task_summary(item: dict, kind: str) -> dict:
+    status = item.get("display_status") or item["status"]
+    task_type = item.get("task_type") or TaskType.DEVELOPMENT.value
+    route_labels = {"routing": "识别项目中", "joint_running": "联合任务进行中", "routed": "已识别项目"}
+    label = item.get("status_label") or route_labels.get(status) or status_label(task_type, status)
+    if status == "waiting_runner":
+        label = "等待执行器上线"
+    title = item.get("title")
+    if kind == "intake" and status == "waiting_runner":
+        title = "等待识别所属项目"
+    return {
+        "id": item["id"],
+        "kind": kind,
+        "work_item_id": item.get("work_item_id"),
+        "title": public_engine_text(title),
+        "project_name": item.get("project_name"),
+        "requester_name": item.get("requester_name"),
+        "task_type": task_type,
+        "status": status,
+        "status_label": label,
+        "activity": public_engine_text(item.get("display_message") or item.get("current_activity")),
+        "updated_at": item.get("updated_at") or item.get("created_at"),
+        "created_at": item.get("created_at"),
+    }
+
+
+@app.get("/api/mobile/tasks")
+def mobile_tasks(user: Annotated[dict, Depends(admin_user)]) -> dict:
+    board = dashboard(user, compact=True)
+    tasks = {}
+    for item in (*board["active"], *board["recent"]):
+        kind = "intake" if item.get("record_type") == "intake" else "request"
+        tasks[(kind, item["id"])] = mobile_task_summary(item, kind)
+    return {
+        "tasks": sorted(tasks.values(), key=lambda task: (task["created_at"] or "", task["id"]), reverse=True),
+        "runner_online": any(runner["online"] for runner in board["runners"]),
+    }
+
+
+@app.get("/api/mobile/tasks/{kind}/{task_id}")
+def mobile_task(
+    kind: Literal["request", "intake"], task_id: uuid.UUID,
+    user: Annotated[dict, Depends(admin_user)],
+) -> dict:
+    if kind == "intake":
+        detail = get_request_intake(str(task_id), user)["intake"]
+    else:
+        detail = get_request(str(task_id), user)["request"]
+    task = mobile_task_summary(detail, kind)
+    task["activity"] = task["activity"] or (detail.get("task_progress") or {}).get("message")
+    task["result"] = public_engine_text(detail.get("error_message") or detail.get("result_summary"))
+    task["steps"] = [
+        {key: step.get(key) for key in ("name", "status", "message")} for step in detail.get("steps", [])
+    ]
+    children = detail.get("children" if kind == "intake" else "joint_children", [])
+    task["children"] = [mobile_task_summary(child, "request") for child in children if child["id"] != task["id"]]
+    return {"task": task}
 
 
 from .workshop_api import router as workshop_router

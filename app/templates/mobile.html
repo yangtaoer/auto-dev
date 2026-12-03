@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#edf1f0">
+  <title>AutoDev · 管理员工作台</title>
+  <link rel="icon" href="/static/brand/autodev-mark-64.png">
+  <link rel="stylesheet" href="/static/mobile.css?v={{ app_version }}">
+  <script src="/static/mobile.js?v={{ app_version }}" defer></script>
+</head>
+<body>
+  <section id="starting" class="starting" aria-label="正在连接 AutoDev">
+    <img src="/static/brand/autodev-mark-64.png" alt="">
+    <span>正在连接 AutoDev…</span>
+  </section>
+
+  <main id="sign-in" class="sign-in" hidden>
+    <div class="login-hero">
+      <div class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt=""> AutoDev</div>
+      <h1>管理员<br>工作台</h1>
+      <p>在手机上提交任务，查看进度。</p>
+    </div>
+    <form id="login-form" class="panel form" method="post" action="/api/mobile/login">
+      <label for="username">管理员账号</label>
+      <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
+             placeholder="输入账号" maxlength="80" required>
+      <label for="password">密码</label>
+      <input id="password" name="password" type="password" autocomplete="current-password"
+             placeholder="输入密码" maxlength="200" required>
+      <p id="login-message" class="message error" role="alert" hidden></p>
+      <button class="primary" type="submit">登录</button>
+    </form>
+  </main>
+
+  <div id="workspace" class="workspace" hidden>
+    <header class="topbar">
+      <div class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt=""> AutoDev</div>
+      <a class="avatar" id="account-shortcut" href="#account" aria-label="我的账号"></a>
+    </header>
+
+    <main id="mobile-main">
+      <section id="board" aria-labelledby="board-title">
+        <div class="board-hero">
+          <div class="hero-top">
+            <h1 id="board-title" tabindex="-1">任务看板</h1>
+            <span id="runner" class="runner">连接中</span>
+          </div>
+          <div class="metrics" aria-label="看板任务统计">
+            <button type="button" class="metric" data-filter="active"><strong id="count-active">—</strong><span>进行中</span></button>
+            <button type="button" class="metric" data-filter="attention"><strong id="count-attention">—</strong><span>需关注</span></button>
+            <button type="button" class="metric" data-filter="done"><strong id="count-done">—</strong><span>已完成</span></button>
+          </div>
+        </div>
+        <div class="section-heading">
+          <h2>任务列表</h2>
+          <button id="refresh-board" type="button" class="text-button"><span class="refresh-icon" aria-hidden="true">↻</span>刷新</button>
+        </div>
+        <div class="search">
+          <span class="icon icon-search" aria-hidden="true"></span>
+          <input id="task-search" type="search" aria-label="搜索任务" placeholder="搜索需求编号、标题或项目" autocomplete="off">
+        </div>
+        <div class="filters" role="group" aria-label="按状态筛选">
+          <button type="button" data-filter="all" aria-pressed="true">全部</button>
+          <button type="button" data-filter="active" aria-pressed="false">进行中</button>
+          <button type="button" data-filter="attention" aria-pressed="false">需关注</button>
+          <button type="button" data-filter="done" aria-pressed="false">已完成</button>
+        </div>
+        <p id="board-message" class="message" role="status">正在加载任务…</p>
+        <ul id="task-list" class="task-list"></ul>
+        <p id="board-scope" class="fine-print" hidden>显示全部未结束任务及最近 40 条记录</p>
+      </section>
+
+      <section id="submit" aria-labelledby="submit-title" hidden>
+        <h1 id="submit-title" class="page-title" tabindex="-1">提交任务</h1>
+        <form id="task-form" class="form task-form" method="post" action="/api/mobile/tasks">
+          <fieldset class="panel form">
+            <legend>任务信息</legend>
+            <div class="type-picker">
+              <label><input type="radio" name="task_type" value="development" checked><span>自主研发</span></label>
+              <label><input type="radio" name="task_type" value="analysis"><span>问题分析</span></label>
+            </div>
+            <label for="work-item">TFS 需求编号</label>
+            <input id="work-item" name="work_item_id" inputmode="numeric" pattern="[0-9]+" maxlength="16"
+                   placeholder="输入数字编号" autocomplete="off" required>
+            <label for="task-project">归属项目</label>
+            <select id="task-project" name="project_id">
+              <option value="">自动识别</option>
+            </select>
+          </fieldset>
+          <fieldset id="deliverables" class="panel choices">
+            <legend>交付选项</legend>
+            <label><input type="checkbox" name="delivery_options" value="auto_release" checked><span>自动发版</span></label>
+            <label><input type="checkbox" name="delivery_options" value="merge_screenshot"><span>生成合并凭证</span></label>
+            <label><input type="checkbox" name="delivery_options" value="license_request"><span>生成授权申请</span></label>
+          </fieldset>
+          <fieldset class="panel choices">
+            <legend>通知邮箱</legend>
+            <div id="recipients"></div>
+            <p id="recipient-message" class="message" role="status" hidden></p>
+            <button id="retry-options" class="text-button" type="button" hidden>重新加载</button>
+          </fieldset>
+          <p id="submit-message" class="message error" role="alert" hidden></p>
+          <button id="submit-button" class="primary" type="submit" disabled>提交任务</button>
+        </form>
+      </section>
+
+      <section id="detail" aria-labelledby="detail-title" hidden>
+        <div class="detail-toolbar">
+          <a href="#board" class="text-button"><span aria-hidden="true">‹</span>返回任务</a>
+          <button id="refresh-detail" type="button" class="text-button"><span class="refresh-icon" aria-hidden="true">↻</span>刷新</button>
+        </div>
+        <h1 id="detail-title" class="page-title" tabindex="-1">任务详情</h1>
+        <p id="detail-message" class="message" role="status" hidden></p>
+        <div id="detail-body"></div>
+      </section>
+
+      <section id="account" aria-labelledby="account-title" hidden>
+        <h1 id="account-title" class="page-title" tabindex="-1">我的账号</h1>
+        <div class="panel account-card">
+          <span id="account-avatar" class="avatar" aria-hidden="true"></span>
+          <div><h2 id="account-name"></h2><p id="account-username"></p></div>
+          <span class="role">管理员</span>
+        </div>
+        <p id="account-message" class="message error" role="alert" hidden></p>
+        <button id="logout" class="outline" type="button">退出登录</button>
+      </section>
+    </main>
+
+    <nav class="tabbar" aria-label="工作台">
+      <a id="tab-board" href="#board"><span class="icon icon-board" aria-hidden="true"></span>任务</a>
+      <a id="tab-submit" href="#submit"><span class="icon icon-add" aria-hidden="true"></span>提交</a>
+      <a id="tab-account" href="#account"><span class="icon icon-person" aria-hidden="true"></span>我的</a>
+    </nav>
+    <p id="notice" role="status" class="notice"></p>
+  </div>
+</body>
+</html>

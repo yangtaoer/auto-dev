@@ -18,3 +18,12 @@ deploy/backend/data/
 deploy/backend/backups/
 deploy/backend/secrets/*.txt
 local-runner/secrets/*.txt
+mobile/harmonyos/.hvigor/
+mobile/harmonyos/.idea/
+mobile/harmonyos/**/build/
+mobile/harmonyos/**/oh_modules/
+mobile/harmonyos/**/local.properties
+mobile/harmonyos/**/*.cer
+mobile/harmonyos/**/*.p12
+mobile/harmonyos/**/*.p7b
+mobile/harmonyos/**/*.hap
