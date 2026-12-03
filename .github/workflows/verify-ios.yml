@@ -2,13 +2,6 @@ name: Build iOS simulator
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-      - 'codex/**'
-    paths:
-      - 'mobile/ios/**'
-      - '.github/workflows/verify-ios.yml'
 
 permissions:
   contents: read
