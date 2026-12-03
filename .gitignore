@@ -27,3 +27,7 @@ mobile/harmonyos/**/*.cer
 mobile/harmonyos/**/*.p12
 mobile/harmonyos/**/*.p7b
 mobile/harmonyos/**/*.hap
+mobile/android/**/*.apk
+mobile/android/**/*.jks
+mobile/android/**/*.keystore
+mobile/android/**/*.p12

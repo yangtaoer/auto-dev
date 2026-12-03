@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_background">#EDF1F0</color>
+    <color name="workspace_dark">#152A2A</color>
+    <style name="AutoDevTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@color/window_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/workspace_dark</item>
+        <item name="android:colorAccent">#11634F</item>
+    </style>
+</resources>
