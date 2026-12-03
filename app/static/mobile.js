@@ -89,13 +89,14 @@ function showLogin(message = "") {
 }
 
 function handleSessionError(error) {
-  if (error.status !== 401 && error.status !== 403) return false;
-  showLogin(error.status === 403 ? "管理员账号才可使用此工作台。" : "登录已失效，请重新登录。");
+  if (error.status !== 401) return false;
+  showLogin("登录已失效，请重新登录。");
   return true;
 }
 
 function showWorkspace(user) {
   state.user = user;
+  const isAdmin = user.role === "admin";
   byId("starting").hidden = true;
   byId("sign-in").hidden = true;
   byId("workspace").hidden = false;
@@ -105,6 +106,11 @@ function showWorkspace(user) {
   byId("account-username").textContent = "@" + user.username;
   byId("account-shortcut").textContent = initials;
   byId("account-avatar").textContent = initials;
+  byId("account-role").textContent = isAdmin ? "管理员" : "项目经理";
+  byId("board-title").textContent = isAdmin ? "任务看板" : "我的任务";
+  byId("board-scope").textContent = isAdmin
+    ? "显示全部未结束任务及最近 40 条记录"
+    : "显示我提交的未结束任务及最近 40 条记录";
   renderRoute();
 }
 
@@ -148,6 +154,7 @@ function taskCard(task) {
   footer.append(element("span", "", [
     (task.project_name && task.project_name !== headline) ? task.project_name : "",
     task.work_item_id ? taskTypes[task.task_type] : "",
+    state.user.role === "admin" ? task.requester_name : "",
   ].filter(Boolean).join(" · ")));
   const date = timeLabel(task.updated_at, cardDate);
   if (date) {

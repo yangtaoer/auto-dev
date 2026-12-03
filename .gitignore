@@ -31,3 +31,8 @@ mobile/android/**/*.apk
 mobile/android/**/*.jks
 mobile/android/**/*.keystore
 mobile/android/**/*.p12
+mobile/ios/DerivedData/
+mobile/ios/**/xcuserdata/
+mobile/ios/**/*.ipa
+mobile/ios/**/*.p12
+mobile/ios/**/*.mobileprovision

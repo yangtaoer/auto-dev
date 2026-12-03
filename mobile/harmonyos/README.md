@@ -1,6 +1,6 @@
-# AutoDev 管理端 · HarmonyOS
+# AutoDev · HarmonyOS
 
-管理员使用现有 AutoDev 账号登录，可以按 TFS 编号提交自主研发或问题分析任务，并查看项目识别、任务状态和执行阶段。看板显示全部未结束任务及最近 40 条记录。移动端界面由 AutoDev 后端提供，鸿蒙应用通过 ArkWeb 加载 [AutoDev 手机工作台](https://auto.yangtaoer.com.cn/mobile/)。
+管理员和项目经理通过同一个 App 登录，都可以按 TFS 编号提交自主研发或问题分析任务，并查看项目识别、任务状态和执行阶段。管理员看板显示全部未结束任务及最近 40 条任务记录，项目经理看板显示自己提交的任务。鸿蒙应用通过 ArkWeb 加载 [AutoDev 手机工作台](https://auto.yangtaoer.com.cn/mobile/)。
 
 鸿蒙应用的包名为 `com.yangtaoer.autodev.admin`，适配手机和平板，最低兼容 HarmonyOS 5.0.0（API 12）。工程使用 HarmonyOS 5.1.0（API 18）工具链构建。安卓和 iOS 可以复用移动端页面及服务接口。
 

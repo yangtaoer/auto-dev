@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#edf1f0">
-  <title>AutoDev · 管理员工作台</title>
+  <title>AutoDev · 任务工作台</title>
   <link rel="icon" href="/static/brand/autodev-mark-64.png">
   <link rel="stylesheet" href="/static/mobile.css?v={{ app_version }}">
   <script src="/static/mobile.js?v={{ app_version }}" defer></script>
@@ -18,11 +18,11 @@
   <main id="sign-in" class="sign-in" hidden>
     <div class="login-hero">
       <div class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt=""> AutoDev</div>
-      <h1>管理员<br>工作台</h1>
+      <h1>任务工作台</h1>
       <p>在手机上提交任务，查看进度。</p>
     </div>
     <form id="login-form" class="panel form" method="post" action="/api/mobile/login">
-      <label for="username">管理员账号</label>
+      <label for="username">AutoDev 账号</label>
       <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
              placeholder="输入账号" maxlength="80" required>
       <label for="password">密码</label>
@@ -68,7 +68,7 @@
         </div>
         <p id="board-message" class="message" role="status">正在加载任务…</p>
         <ul id="task-list" class="task-list"></ul>
-        <p id="board-scope" class="fine-print" hidden>显示全部未结束任务及最近 40 条记录</p>
+        <p id="board-scope" class="fine-print" hidden></p>
       </section>
 
       <section id="submit" aria-labelledby="submit-title" hidden>
@@ -120,7 +120,7 @@
         <div class="panel account-card">
           <span id="account-avatar" class="avatar" aria-hidden="true"></span>
           <div><h2 id="account-name"></h2><p id="account-username"></p></div>
-          <span class="role">管理员</span>
+          <span id="account-role" class="role"></span>
         </div>
         <p id="account-message" class="message error" role="alert" hidden></p>
         <button id="logout" class="outline" type="button">退出登录</button>

@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class MobileAdminTests(unittest.TestCase):
+class MobileWorkspaceTests(unittest.TestCase):
     def check(self, scenario: str) -> None:
         with tempfile.TemporaryDirectory() as directory:
             env = dict(
@@ -36,28 +36,63 @@ def check(response, status):
             )
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
 
-    def test_mobile_role_is_checked_on_every_entry_point(self):
+    def test_mobile_requests_require_a_session(self):
         self.check('''
             with TestClient(app) as client:
                 landing = client.get("/mobile/")
                 assert landing.status_code == 200 and "登录" in landing.text
                 assert "frame-ancestors 'none'" in landing.headers["Content-Security-Policy"]
-                anonymous = client.get("/api/mobile/tasks")
-                check(anonymous, 401)
-                assert anonymous.headers["Cache-Control"] == "no-store"
-                pm = {"username": "pm", "password": "mobile-fixture-pm"}
-                denied = client.post("/api/mobile/login", json=pm)
-                check(denied, 403)
-                assert "set-cookie" not in denied.headers
-                check(client.post("/api/auth/login", json=pm), 200)
                 for path in (
                     "session", "submission-options", "tasks",
                     "tasks/request/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
                     "tasks/intake/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
                 ):
-                    check(client.get("/api/mobile/" + path), 403)
-                check(client.post("/api/mobile/tasks", json={"work_item_id": 1972461}), 403)
+                    anonymous = client.get("/api/mobile/" + path)
+                    check(anonymous, 401)
+                    assert anonymous.headers["Cache-Control"] == "no-store"
+                check(client.post("/api/mobile/tasks", json={"work_item_id": 1972461}), 401)
                 assert not db.rows("SELECT id FROM request_intakes")
+        ''')
+
+    def test_project_manager_can_submit_and_only_sees_authorized_tasks(self):
+        self.check('''
+            with TestClient(app) as admin, TestClient(app) as pm:
+                check(admin.post("/api/mobile/login", json={
+                    "username": "admin", "password": "mobile-fixture-admin",
+                }), 200)
+                login = pm.post("/api/mobile/login", json={
+                    "username": "pm", "password": "mobile-fixture-pm",
+                })
+                assert check(login, 200)["user"]["role"] == "pm"
+                assert "HttpOnly" in login.headers["set-cookie"]
+                assert check(pm.get("/api/mobile/session"), 200)["user"]["username"] == "pm"
+                check(pm.get("/api/users"), 403)
+
+                options = check(pm.get("/api/mobile/submission-options"), 200)
+                assert any(recipient["selected"] for recipient in options["recipients"])
+                project = options["projects"][0]["id"]
+                my_intake = check(pm.post("/api/mobile/tasks", json={"work_item_id": 1972451}), 201)
+                my_request = check(pm.post("/api/mobile/tasks", json={
+                    "work_item_id": 1972452, "project_id": project, "task_type": "analysis",
+                }), 201)
+                other_intake = check(admin.post("/api/mobile/tasks", json={"work_item_id": 1972453}), 201)
+                other_request = check(admin.post("/api/mobile/tasks", json={
+                    "work_item_id": 1972454, "project_id": project,
+                }), 201)
+                my_ids = {my_intake["id"], my_request["id"]}
+                all_ids = my_ids | {other_intake["id"], other_request["id"]}
+                assert {task["id"] for task in check(pm.get("/api/mobile/tasks"), 200)["tasks"]} == my_ids
+                assert {task["id"] for task in check(admin.get("/api/mobile/tasks"), 200)["tasks"]} == all_ids
+                for kind, own, other in (
+                    ("intake", my_intake, other_intake),
+                    ("request", my_request, other_request),
+                ):
+                    assert check(pm.get(f"/api/mobile/tasks/{kind}/" + own["id"]), 200)["task"]["id"] == own["id"]
+                    check(pm.get(f"/api/mobile/tasks/{kind}/" + other["id"]), 403)
+                    check(admin.get(f"/api/mobile/tasks/{kind}/" + own["id"]), 200)
+                check(pm.get("/api/mobile/session"), 200)
+                check(pm.post("/api/auth/logout"), 200)
+                check(pm.get("/api/mobile/tasks"), 401)
         ''')
 
     def test_admin_routes_automatic_and_explicit_tasks_with_shared_status(self):

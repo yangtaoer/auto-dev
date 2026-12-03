@@ -61,7 +61,7 @@ struct Index {
       if (this.loading || this.failure.length > 0) {
         Column({ space: 14 }) {
           Image($r('app.media.app_icon')).width(64).height(64)
-          Text('AutoDev 管理端').fontSize(24).fontWeight(FontWeight.Bold).fontColor('#152a2a')
+          Text('AutoDev').fontSize(24).fontWeight(FontWeight.Bold).fontColor('#152a2a')
           if (this.failure.length > 0) {
             Text(this.failure).fontSize(14).fontColor('#4e6663').textAlign(TextAlign.Center)
             Button('重新连接')

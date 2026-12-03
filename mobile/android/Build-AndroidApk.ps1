@@ -31,7 +31,7 @@ $zipalign = (Get-Item -LiteralPath (Join-Path $BuildTools 'zipalign.exe')).FullN
 $d8 = (Get-Item -LiteralPath (Join-Path $BuildTools 'lib/d8.jar')).FullName
 $apkSigner = (Get-Item -LiteralPath (Join-Path $BuildTools 'lib/apksigner.jar')).FullName
 
-if (-not $OutputApk) { $OutputApk = Join-Path $repo "dist/AutoDev-Admin-$version-HarmonyOS4-Android-debug.apk" }
+if (-not $OutputApk) { $OutputApk = Join-Path $repo "dist/AutoDev-$version-Android-debug.apk" }
 $output = [IO.Path]::GetFullPath($OutputApk)
 if ([IO.Path]::GetExtension($output) -ne '.apk' -or (Test-Path -LiteralPath $output)) {
     throw 'Choose a new output path ending in .apk.'

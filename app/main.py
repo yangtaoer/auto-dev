@@ -90,7 +90,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.46",
+    version="1.0-Beta.47",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -3078,16 +3078,16 @@ def mobile_page(request: Request):
 
 @app.post("/api/mobile/login")
 def mobile_login(payload: LoginInput, response: Response) -> dict:
-    return login_session(admin_user(authenticate_login(payload)), response)
+    return login_session(authenticate_login(payload), response)
 
 
 @app.get("/api/mobile/session")
-def mobile_session(user: Annotated[dict, Depends(admin_user)]) -> dict:
+def mobile_session(user: Annotated[dict, Depends(current_user)]) -> dict:
     return {"user": public_user(user)}
 
 
 @app.get("/api/mobile/submission-options")
-def mobile_submission_options(user: Annotated[dict, Depends(admin_user)]) -> dict:
+def mobile_submission_options(user: Annotated[dict, Depends(current_user)]) -> dict:
     return {
         "projects": rows("SELECT id,name FROM projects WHERE enabled=1 ORDER BY name"),
         "recipients": [
@@ -3100,7 +3100,7 @@ def mobile_submission_options(user: Annotated[dict, Depends(admin_user)]) -> dic
 
 
 @app.post("/api/mobile/tasks", status_code=201)
-def mobile_submit(payload: DeliveryRequestInput, user: Annotated[dict, Depends(admin_user)]) -> dict:
+def mobile_submit(payload: DeliveryRequestInput, user: Annotated[dict, Depends(current_user)]) -> dict:
     if payload.work_item_id > 9_007_199_254_740_991:
         raise HTTPException(status_code=422, detail="请输入有效的 TFS 需求编号")
     return submit_request(payload, user)
@@ -3133,7 +3133,7 @@ def mobile_task_summary(item: dict, kind: str) -> dict:
 
 
 @app.get("/api/mobile/tasks")
-def mobile_tasks(user: Annotated[dict, Depends(admin_user)]) -> dict:
+def mobile_tasks(user: Annotated[dict, Depends(current_user)]) -> dict:
     board = dashboard(user, compact=True)
     tasks = {}
     for item in (*board["active"], *board["recent"]):
@@ -3148,7 +3148,7 @@ def mobile_tasks(user: Annotated[dict, Depends(admin_user)]) -> dict:
 @app.get("/api/mobile/tasks/{kind}/{task_id}")
 def mobile_task(
     kind: Literal["request", "intake"], task_id: uuid.UUID,
-    user: Annotated[dict, Depends(admin_user)],
+    user: Annotated[dict, Depends(current_user)],
 ) -> dict:
     if kind == "intake":
         detail = get_request_intake(str(task_id), user)["intake"]

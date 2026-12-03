@@ -1,0 +1,38 @@
+name: Build iOS simulator
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'codex/**'
+    paths:
+      - 'mobile/ios/**'
+      - '.github/workflows/verify-ios.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build AutoDev for the simulator
+        run: |
+          xcodebuild -version
+          xcodebuild -project mobile/ios/AutoDev.xcodeproj -scheme AutoDev \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/autodev-ios" CODE_SIGNING_ALLOWED=NO build
+      - name: Package the simulator app
+        run: |
+          ditto -c -k --keepParent \
+            "$RUNNER_TEMP/autodev-ios/Build/Products/Debug-iphonesimulator/AutoDev.app" \
+            "$RUNNER_TEMP/AutoDev-iOS-Simulator.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoDev-iOS-Simulator
+          path: ${{ runner.temp }}/AutoDev-iOS-Simulator.zip
+          if-no-files-found: error
+          retention-days: 7
