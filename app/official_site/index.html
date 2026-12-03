@@ -13,8 +13,8 @@
   <link rel="icon" type="image/png" sizes="512x512" href="/static/brand/autodev-app-icon.png">
   <link rel="preload" as="image" href="./assets/loop-studio.webp" fetchpriority="high">
   <link rel="preload" as="font" type="font/woff2" href="./assets/instrument-sans-latin.woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=50">
-  <script src="./site.js?v=50" defer></script>
+  <link rel="stylesheet" href="./style.css?v=51">
+  <script type="module" src="./site.js?v=51"></script>
   <title>AutoDev · 自主研发交付平台</title>
 </head>
 <body id="top">
@@ -23,12 +23,20 @@
     <div class="frame masthead-inner">
       <a href="#top" class="brand" aria-label="AutoDev 首页"><img src="./assets/mark.png" width="160" height="64" alt=""><span>AutoDev</span></a>
       <nav aria-label="主导航"><a href="#workflow">研发工作台</a><a href="#platform">执行架构</a></nav>
-      <a class="header-download" href="#download">获取 App <i class="icon down" aria-hidden="true"></i></a>
+      <div class="masthead-tools">
+        <button id="motion-toggle" class="round-control motion-toggle" type="button" aria-label="暂停页面动效" title="暂停页面动效" hidden><i class="icon transport" aria-hidden="true"></i></button>
+        <a class="header-download" href="#download">获取 App <i class="icon down" aria-hidden="true"></i></a>
+      </div>
     </div>
+    <div class="page-progress" aria-hidden="true"><i></i></div>
   </header>
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-art" aria-hidden="true"><img src="./assets/loop-studio.webp" width="1900" height="792" alt="" fetchpriority="high"></div>
+      <div class="hero-art" aria-hidden="true">
+        <img src="./assets/loop-studio.webp" width="1900" height="792" alt="" fetchpriority="high">
+        <span class="poster-sheen"></span>
+        <canvas id="hero-loop" width="640" height="400"></canvas>
+      </div>
       <div class="frame hero-inner">
         <h1 id="hero-title"><span class="hero-name" lang="en">AutoDev</span><span class="hero-name-cn">自主研发交付平台</span></h1>
         <p>提交 TFS 需求，跟踪代码审查与构建，查收交付产物。</p>
@@ -42,7 +50,7 @@
         <div class="gallery">
           <figure class="console-card">
             <figcaption class="figure-head"><h3>任务总览</h3><a class="round-control" data-enlarge="desktop" href="./assets/tour-desktop.webp" aria-label="放大桌面任务总览"><i class="icon expand" aria-hidden="true"></i></a></figcaption>
-            <div class="console-stage"><a class="console-screen" data-enlarge="desktop" href="./assets/tour-desktop.webp" aria-label="查看桌面任务总览原图"><img src="./assets/tour-desktop.webp" width="2040" height="1260" loading="lazy" alt="桌面任务总览中，任务卡展示需求编号、最新进展和当前研发阶段"></a></div>
+            <div class="console-stage"><a class="console-screen" data-enlarge="desktop" href="./assets/tour-desktop.webp" aria-label="查看桌面任务总览原图"><img src="./assets/tour-desktop.webp" width="2040" height="1260" loading="lazy" alt="桌面任务总览中，任务卡展示需求编号、最新进展和当前研发阶段"></a><span class="console-trace" aria-hidden="true"></span></div>
           </figure>
           <figure class="mobile-card" id="tour">
             <figcaption class="figure-head"><h3>需求 <span class="ticket">#2048</span></h3><span class="sample-name">交付清单导出</span><button id="tour-play" class="round-control" type="button" aria-label="暂停轮播" hidden><i class="icon transport" aria-hidden="true"></i></button></figcaption>
@@ -66,6 +74,7 @@
         <figure class="relay" id="relay">
           <div class="relay-model">
             <img src="./assets/relay-studio.webp" width="1740" height="712" loading="lazy" alt="左侧的本机 DevCore 与右侧的云端工作台通过铜线相连，表示需求与结果双向传递">
+            <span class="relay-wave at-cloud" aria-hidden="true"></span><span class="relay-wave at-core" aria-hidden="true"></span>
             <span class="pin pin-local">本机 DevCore</span><span class="pin pin-cloud">云端工作台</span>
           </div>
           <figcaption class="relay-track">

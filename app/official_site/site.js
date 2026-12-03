@@ -1,4 +1,4 @@
-"use strict";
+import { createMotionScenes } from "./motion.js?v=51";
 
 const byId = (id) => document.getElementById(id);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -18,9 +18,18 @@ const frames = [
 const admin = ["tour-admin", "任务看板", "管理员看板上的团队任务与进度"];
 const desktop = ["tour-desktop", "任务总览", "桌面工作台中的运行任务及当前阶段"];
 const cycle = 6800;
+const effects = createMotionScenes();
+const toggle = byId("motion-toggle");
+const preferenceKey = "autodev-official-motion";
+let paused = false;
+try {
+  paused = localStorage.getItem(preferenceKey) === "paused";
+} catch {
+  // This visit can still control motion when storage is unavailable.
+}
 let stage = 0;
 let isAdmin = false;
-let playing = !reduced.matches;
+let playing = true;
 let onScreen = false;
 let progress = 0;
 let lastTime = null;
@@ -79,9 +88,10 @@ function tick(now) {
 function updatePlayer() {
   cancelAnimationFrame(timer);
   lastTime = null;
-  player.dataset.playing = String(playing);
-  player.setAttribute("aria-label", playing ? "暂停轮播" : "播放轮播");
-  if (playing && onScreen && !document.hidden && !lightbox.open && !sheet.open) {
+  const cycleEnabled = playing && !paused && !reduced.matches;
+  player.dataset.playing = String(cycleEnabled);
+  player.setAttribute("aria-label", cycleEnabled ? "暂停轮播" : "播放轮播");
+  if (cycleEnabled && onScreen && !document.hidden && !lightbox.open && !sheet.open) {
     timer = requestAnimationFrame(tick);
   }
 }
@@ -108,7 +118,6 @@ roles.addEventListener("click", (event) => {
   showPhone();
   updatePlayer();
 });
-player.hidden = false;
 player.addEventListener("click", () => {
   playing = !playing;
   updatePlayer();
@@ -132,7 +141,7 @@ for (const link of document.querySelectorAll("[data-enlarge]")) {
     byId("lightbox-title").textContent = title;
     byId("original-image").href = image.src;
     lightbox.showModal();
-    updatePlayer();
+    syncPageMotion();
   });
 }
 
@@ -147,7 +156,7 @@ for (const option of document.querySelectorAll("details.platform-option")) {
     byId("sheet-body").append(content);
     sheet.setAttribute("aria-label", content.querySelector("h3").textContent + "下载选项");
     sheet.showModal();
-    updatePlayer();
+    syncPageMotion();
   });
 }
 
@@ -163,47 +172,61 @@ for (const dialog of [lightbox, sheet]) {
       currentDownload = null;
       trigger.focus({ preventScroll: true });
     }
-    updatePlayer();
+    syncPageMotion();
   });
 }
 
 const relay = byId("relay");
 const replay = byId("relay-replay");
 const stops = Array.from(relay.querySelectorAll(".relay-stop"));
-let relayTimers = [];
-let currentStop = -1;
+let manualStop = -1;
 
-function setStop(index) {
-  currentStop = index;
-  stops.forEach((stop, i) => stop.classList.toggle("current", i === index));
-}
-function stopRelay() {
-  relayTimers.forEach(clearTimeout);
-  relayTimers = [];
-  relay.classList.remove("run");
-}
-function playRelay() {
-  stopRelay();
-  if (reduced.matches) {
-    setStop((currentStop + 1) % stops.length);
-    return;
-  }
-  setStop(0);
-  void relay.offsetWidth;
-  relay.classList.add("run");
-  relayTimers = [setTimeout(() => setStop(1), 1700), setTimeout(() => setStop(2), 3700)];
-}
-replay.hidden = false;
-replay.addEventListener("click", playRelay);
-function applyMotionPreference() {
-  stopRelay();
-  if (reduced.matches) playing = false;
-  replay.setAttribute("aria-label", reduced.matches ? "查看下一环节" : "重播任务流");
+function syncPageMotion() {
+  const enabled = !paused && !reduced.matches;
+  document.documentElement.dataset.motion = reduced.matches ? "reduced" : paused ? "paused" : "on";
+  toggle.hidden = reduced.matches;
+  toggle.dataset.playing = String(enabled);
+  toggle.title = enabled ? "暂停页面动效" : "开启页面动效";
+  toggle.setAttribute("aria-label", toggle.title);
+  player.hidden = !enabled;
+  replay.hidden = false;
+  replay.setAttribute("aria-label", enabled ? "重播任务流" : "查看下一环节");
+  if (enabled) relay.classList.remove("manual");
+  effects.setActive(enabled && !document.hidden && !lightbox.open && !sheet.open);
   updatePlayer();
 }
-applyMotionPreference();
-reduced.addEventListener("change", applyMotionPreference);
-document.addEventListener("visibilitychange", updatePlayer);
+
+toggle.addEventListener("click", () => {
+  paused = !paused;
+  try {
+    if (paused) localStorage.setItem(preferenceKey, "paused");
+    else localStorage.removeItem(preferenceKey);
+  } catch {
+    // The in-memory preference remains in effect.
+  }
+  syncPageMotion();
+});
+replay.addEventListener("click", () => {
+  if (paused || reduced.matches) {
+    manualStop = (manualStop + 1) % stops.length;
+    relay.classList.add("manual");
+    stops.forEach((stop, index) => stop.classList.toggle("current", index === manualStop));
+    return;
+  }
+  relay.classList.remove("run");
+  void relay.offsetWidth;
+  relay.classList.add("run");
+});
+
+relay.classList.add("run");
+syncPageMotion();
+reduced.addEventListener("change", syncPageMotion);
+document.addEventListener("visibilitychange", syncPageMotion);
+window.addEventListener("pageshow", syncPageMotion);
+window.addEventListener("pagehide", () => {
+  effects.setActive(false);
+  cancelAnimationFrame(timer);
+});
 
 if ("IntersectionObserver" in window) {
   let prefetched = false;
@@ -215,27 +238,7 @@ if ("IntersectionObserver" in window) {
     }
     updatePlayer();
   }, { threshold: .2 }).observe(tour);
-  const relayObserver = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
-    if (!reduced.matches) playRelay();
-    relayObserver.disconnect();
-  }, { threshold: .35 });
-  relayObserver.observe(relay);
 } else {
   onScreen = true;
   updatePlayer();
-}
-
-const hero = document.querySelector(".hero");
-if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
-  hero.addEventListener("pointermove", (event) => {
-    if (reduced.matches) return;
-    const rect = hero.getBoundingClientRect();
-    hero.style.setProperty("--pan-x", ((event.clientX - rect.left) / rect.width - .5) * 12 + "px");
-    hero.style.setProperty("--pan-y", ((event.clientY - rect.top) / rect.height - .5) * 7 + "px");
-  });
-  hero.addEventListener("pointerleave", () => {
-    hero.style.removeProperty("--pan-x");
-    hero.style.removeProperty("--pan-y");
-  });
 }
