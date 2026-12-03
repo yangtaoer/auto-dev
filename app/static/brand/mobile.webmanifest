@@ -1,0 +1,15 @@
+{
+  "id": "/mobile/",
+  "name": "AutoDev · 任务工作台",
+  "short_name": "AutoDev",
+  "lang": "zh-CN",
+  "start_url": "/mobile/",
+  "scope": "/mobile/",
+  "display": "standalone",
+  "background_color": "#edf1f0",
+  "theme_color": "#edf1f0",
+  "icons": [
+    {"src": "/static/brand/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"},
+    {"src": "/static/brand/autodev-app-icon.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

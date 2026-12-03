@@ -1,0 +1,22 @@
+name: Build unsigned iPhone package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  device:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and package for iPhone and iPad
+        run: sh mobile/ios/build-unsigned.sh "$RUNNER_TEMP/device-package"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoDev-iOS-unsigned
+          path: ${{ runner.temp }}/device-package/*.ipa
+          if-no-files-found: error
+          retention-days: 14

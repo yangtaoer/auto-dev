@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import html
 import hmac
+import plistlib
 import re
 import sqlite3
 import time
@@ -91,7 +92,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.48",
+    version="1.0-Beta.49",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -102,7 +103,8 @@ app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="stati
 templates = Jinja2Templates(directory=ROOT / "app" / "templates")
 templates.env.globals.update(ui_media_url=ui_media.url, ui_media_bundle=ui_media.bundle)
 OFFICIAL_SITE = ROOT / "app" / "official_site"
-OFFICIAL_APP_RELEASE = json.loads((OFFICIAL_SITE / "downloads" / "release.json").read_text(encoding="utf-8"))
+_official_catalog = json.loads((OFFICIAL_SITE / "releases.json").read_text(encoding="utf-8"))
+OFFICIAL_PACKAGES = {**_official_catalog["archive"], **_official_catalog["packages"]}
 
 
 @app.middleware("http")
@@ -3068,12 +3070,43 @@ def download_artifact(
     return FileResponse(path, filename=artifact["name"])
 
 
+@app.get("/official/downloads/AutoDev-iOS-Web-App.mobileconfig", include_in_schema=False)
+def official_ios_web_clip() -> Response:
+    clip = {
+        "PayloadType": "com.apple.webClip.managed",
+        "PayloadVersion": 1,
+        "PayloadIdentifier": "com.yangtaoer.autodev.webclip.bookmark",
+        "PayloadUUID": "9C265E65-2431-4493-95B5-BACDB7210B0C",
+        "PayloadDisplayName": "AutoDev",
+        "Label": "AutoDev",
+        "URL": "https://auto.yangtaoer.com.cn/mobile/",
+        "Icon": (ROOT / "app/static/brand/apple-touch-icon.png").read_bytes(),
+        "FullScreen": True,
+        "IsRemovable": True,
+    }
+    profile = {
+        "PayloadType": "Configuration",
+        "PayloadVersion": 1,
+        "PayloadIdentifier": "com.yangtaoer.autodev.webclip",
+        "PayloadUUID": "F5CC39A0-DD3A-41EB-8AD8-846B8E773152",
+        "PayloadDisplayName": "AutoDev · 主屏幕网页版",
+        "PayloadDescription": "在主屏幕添加打开 AutoDev 手机工作台的图标。",
+        "PayloadOrganization": "AutoDev",
+        "PayloadRemovalDisallowed": False,
+        "PayloadContent": [clip],
+    }
+    return Response(
+        plistlib.dumps(profile), media_type="application/x-apple-aspen-config",
+        headers={"Content-Disposition": 'attachment; filename="AutoDev-iOS-Web-App.mobileconfig"'},
+    )
+
+
 @app.get("/official/downloads/{filename}", include_in_schema=False)
 def official_app_download(filename: str) -> Response:
-    release = OFFICIAL_APP_RELEASE
-    if filename != release["file"]:
+    release = OFFICIAL_PACKAGES.get(filename)
+    if release is None:
         raise HTTPException(status_code=404, detail="安装包不存在")
-    package = settings.data_dir / "public-downloads" / release["file"]
+    package = settings.data_dir / "public-downloads" / filename
     try:
         with package.open("rb") as stream:
             content = stream.read(release["bytes"] + 1)
@@ -3083,8 +3116,8 @@ def official_app_download(filename: str) -> Response:
         raise HTTPException(status_code=503, detail="安装包校验失败")
     return Response(
         content,
-        media_type="application/vnd.android.package-archive",
-        headers={"Content-Disposition": f'attachment; filename="{release["file"]}"',
+        media_type=release["media_type"],
+        headers={"Content-Disposition": f'attachment; filename="{filename}"',
                  "Cache-Control": "public, max-age=3600"},
     )
 
@@ -3102,7 +3135,7 @@ def mobile_page(request: Request):
             "Cache-Control": "no-store",
             "Content-Security-Policy": (
                 "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
-                "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+                "manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
             ),
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",

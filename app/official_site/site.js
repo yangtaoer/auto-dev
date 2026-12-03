@@ -1,141 +1,223 @@
 "use strict";
 
-const root = document.documentElement;
-root.classList.add("enhanced");
-
-const menu = document.querySelector(".menu-toggle");
-const navigation = document.querySelector("#navigation");
-function setMenu(open) {
-  navigation.classList.toggle("nav-open", open);
-  menu.setAttribute("aria-expanded", String(open));
-  menu.setAttribute("aria-label", open ? "关闭菜单" : "打开菜单");
-}
-menu.addEventListener("click", () => setMenu(menu.getAttribute("aria-expanded") !== "true"));
-navigation.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => setMenu(false)));
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
-    setMenu(false);
-    menu.focus();
-  }
-});
-
-const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-if (!motion.matches) {
-  root.classList.add("motion-enabled");
-  if ("IntersectionObserver" in window) {
-    const appear = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("show");
-          appear.unobserve(entry.target);
-        }
-      }
-    }, {threshold: .12});
-    document.querySelectorAll("[data-reveal]").forEach((node) => appear.observe(node));
-  } else {
-    document.querySelectorAll("[data-reveal]").forEach((node) => node.classList.add("show"));
-  }
-  if (window.matchMedia("(pointer: fine)").matches) {
-    const hero = document.querySelector(".hero");
-    let frame = 0;
-    hero.addEventListener("pointermove", (event) => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const box = hero.getBoundingClientRect();
-        hero.style.setProperty("--art-x", ((event.clientX - box.left) / box.width - .5) * -18 + "px");
-        hero.style.setProperty("--art-y", ((event.clientY - box.top) / box.height - .5) * -12 + "px");
-      });
-    });
-    hero.addEventListener("pointerleave", () => {
-      cancelAnimationFrame(frame);
-      hero.style.removeProperty("--art-x");
-      hero.style.removeProperty("--art-y");
-    });
-  }
-}
-
-const stages = [
-  {
-    description: "读取已提交的需求，寻找对应项目，并生成可跟踪的工作项。",
-    status: "已完成登记",
-    events: [["读取需求描述", "完成"], ["识别关联项目", "完成"], ["等待执行器领取", "待执行"]],
-  },
-  {
-    description: "DevCore 在隔离工作区内分析需求并执行研发，工作台同步阶段和进展。",
-    status: "研发进行中",
-    events: [["执行器领取任务", "完成"], ["建立隔离工作区", "完成"], ["实现变更并运行验证", "进行中"]],
-  },
-  {
-    description: "根据项目规则创建 PR，记录审核和合并状态，再推进构建和校验。",
-    status: "构建进行中",
-    events: [["提交 PR", "完成"], ["记录审核结果", "完成"], ["构建与打包验证", "进行中"]],
-  },
-  {
-    description: "汇总可交付的安装包、配置及说明。团队在工作台查看产物和任务结果。",
-    status: "已归档交付",
-    events: [["汇集交付产物", "完成"], ["更新任务记录", "完成"], ["发送交付通知", "完成"]],
-  },
+const byId = (id) => document.getElementById(id);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const compact = matchMedia("(max-width: 700px)");
+const tour = byId("tour");
+const tabs = Array.from(tour.querySelectorAll("[data-stage]"));
+const stageDuration = 6800;
+const screens = [
+  { file: "tour-submit", title: "提交需求", alt: "提交页实拍，需求编号 2048，可选择自动发版与合并凭证" },
+  { file: "tour-board", title: "项目经理 · 我的任务", alt: "项目经理的个人看板，交付清单导出正在研发中" },
+  { file: "tour-delivery", title: "任务详情 · 已交付", alt: "需求 2048 的已交付详情，含任务结果和执行阶段" },
 ];
-const tabs = Array.from(document.querySelectorAll(".flow-tab"));
-const preview = document.querySelector("#flow-preview");
-const description = document.querySelector("#flow-description");
-const eventList = document.querySelector("#flow-events");
-const status = document.querySelector("#flow-status");
+const adminScreen = { file: "tour-admin", title: "管理员 · 任务看板", alt: "管理员的全局看板，包含不同提交人的任务" };
+const desktopScreen = { file: "tour-desktop", title: "桌面工作台", alt: "轨道工作站主题下的桌面任务工作台，展示示例任务的状态分布" };
+const image = byId("tour-image");
+const player = byId("tour-play");
+const roleButtons = Array.from(byId("roles").querySelectorAll("button"));
+const lightbox = byId("lightbox");
+let stage = 0;
+let role = "user";
+let wantsPlay = !reduced.matches;
+let elapsed = 0;
+let previousFrame = null;
+let animationFrame = 0;
+let inView = false;
+let enlarged = false;
+let prefetched = false;
 
-function selectStage(index, focus = false) {
-  const stage = stages[index];
-  for (const [position, tab] of tabs.entries()) {
-    tab.setAttribute("aria-selected", String(position === index));
-    tab.tabIndex = position === index ? 0 : -1;
-  }
-  preview.dataset.stage = String(index);
-  preview.setAttribute("aria-labelledby", tabs[index].id);
-  description.textContent = stage.description;
-  status.textContent = stage.status;
-  eventList.replaceChildren(...stage.events.map(([action, state]) => {
-    const item = document.createElement("li");
-    const indicator = document.createElement("span");
-    indicator.className = state === "完成" ? "event-indicator" : "event-indicator event-current";
-    indicator.setAttribute("aria-hidden", "true");
-    const label = document.createElement("span");
-    label.textContent = action;
-    const stateLabel = document.createElement("span");
-    stateLabel.className = "event-status";
-    stateLabel.textContent = state;
-    item.append(indicator, label, stateLabel);
-    return item;
-  }));
-  preview.classList.remove("is-switching");
-  requestAnimationFrame(() => requestAnimationFrame(() => preview.classList.add("is-switching")));
-  if (focus) tabs[index].focus();
+function activeScreen() {
+  return stage === 1 && role === "admin" ? adminScreen : screens[stage];
 }
-tabs.forEach((tab, index) => {
-  tab.addEventListener("click", () => selectStage(index));
-  tab.addEventListener("keydown", (event) => {
-    let next;
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") next = (index + 1) % tabs.length;
-    if (event.key === "ArrowUp" || event.key === "ArrowLeft") next = (index + tabs.length - 1) % tabs.length;
-    if (event.key === "Home") next = 0;
-    if (event.key === "End") next = tabs.length - 1;
-    if (next !== undefined) {
-      event.preventDefault();
-      selectStage(next, true);
+
+function paintScreen(animate = true) {
+  const screen = activeScreen();
+  const url = "./assets/" + screen.file + ".webp";
+  if (image.getAttribute("src") !== url) {
+    image.src = url;
+    if (animate && !reduced.matches) {
+      const handset = image.parentElement;
+      handset.classList.remove("frame-change");
+      void handset.offsetWidth;
+      handset.classList.add("frame-change");
     }
+  }
+  image.alt = screen.alt;
+  byId("roles").hidden = stage !== 1;
+  roleButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.role === role)));
+}
+
+function setStage(index, manual = false) {
+  if (manual) wantsPlay = false;
+  stage = (index + tabs.length) % tabs.length;
+  role = "user";
+  elapsed = 0;
+  previousFrame = null;
+  tabs.forEach((button, i) => {
+    button.setAttribute("aria-selected", String(i === stage));
+    button.tabIndex = i === stage ? 0 : -1;
+    button.querySelector(".step-progress").style.transform = "";
+  });
+  byId("tour-view").setAttribute("aria-labelledby", tabs[stage].id);
+  paintScreen();
+  syncPlayer();
+}
+
+function tick(now) {
+  animationFrame = 0;
+  if (previousFrame !== null) elapsed += Math.min(100, now - previousFrame);
+  previousFrame = now;
+  if (elapsed >= stageDuration) {
+    setStage(stage + 1);
+    return;
+  }
+  tabs[stage].querySelector(".step-progress").style.transform = "scaleX(" + elapsed / stageDuration + ")";
+  animationFrame = requestAnimationFrame(tick);
+}
+
+function syncPlayer() {
+  if (animationFrame) cancelAnimationFrame(animationFrame);
+  animationFrame = 0;
+  previousFrame = null;
+  player.dataset.playing = String(wantsPlay);
+  byId("tour-play-label").textContent = wantsPlay ? "暂停演示" : "播放演示";
+  if (wantsPlay && inView && !document.hidden && !enlarged) {
+    animationFrame = requestAnimationFrame(tick);
+  }
+}
+
+tabs.forEach((button, index) => {
+  button.addEventListener("click", () => setStage(index, true));
+  button.addEventListener("keydown", (event) => {
+    const keys = { ArrowLeft: index - 1, ArrowRight: index + 1, ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: tabs.length - 1 };
+    if (!(event.key in keys)) return;
+    event.preventDefault();
+    setStage(keys[event.key], true);
+    tabs[stage].focus();
   });
 });
 
-const checksum = document.querySelector("#apk-checksum");
-const copyStatus = document.querySelector("#copy-status");
-document.querySelector("#copy-checksum").addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(checksum.textContent.trim());
-    copyStatus.textContent = "已复制";
-  } catch {
-    const range = document.createRange();
-    range.selectNodeContents(checksum);
-    const selection = window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-    copyStatus.textContent = "已选中，可手动复制";
-  }
+byId("roles").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-role]");
+  if (!button) return;
+  wantsPlay = false;
+  role = button.dataset.role;
+  paintScreen();
+  syncPlayer();
 });
+
+player.hidden = false;
+player.addEventListener("click", () => {
+  wantsPlay = !wantsPlay;
+  syncPlayer();
+});
+byId("watch-demo").addEventListener("click", () => {
+  wantsPlay = !reduced.matches;
+  setStage(0);
+});
+
+function setOrientation() {
+  tour.querySelector('[role="tablist"]').setAttribute("aria-orientation", compact.matches ? "horizontal" : "vertical");
+}
+setOrientation();
+compact.addEventListener("change", setOrientation);
+setStage(0);
+
+function prefetchScreens() {
+  if (prefetched) return;
+  prefetched = true;
+  for (const screen of [...screens.slice(1), adminScreen]) {
+    new Image().src = "./assets/" + screen.file + ".webp";
+  }
+}
+
+document.querySelectorAll("[data-enlarge]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const screen = button.dataset.enlarge === "desktop" ? desktopScreen : activeScreen();
+    const url = "./assets/" + screen.file + ".webp";
+    if (typeof lightbox.showModal !== "function") {
+      window.open(url, "_blank", "noopener");
+      return;
+    }
+    byId("lightbox-title").textContent = screen.title;
+    const enlargedImage = byId("lightbox-image");
+    enlargedImage.src = url;
+    enlargedImage.alt = screen.alt;
+    enlarged = true;
+    syncPlayer();
+    lightbox.showModal();
+  });
+});
+byId("lightbox-close").addEventListener("click", () => lightbox.close());
+lightbox.addEventListener("click", (event) => {
+  if (event.target === lightbox) lightbox.close();
+});
+lightbox.addEventListener("close", () => {
+  enlarged = false;
+  syncPlayer();
+});
+
+const relay = byId("relay");
+const replay = byId("relay-replay");
+const stops = Array.from(relay.querySelectorAll(".relay-stop"));
+let currentStop = -1;
+let relayStarted = false;
+let relayTimers = [];
+
+function selectStop(index) {
+  currentStop = index;
+  stops.forEach((node, i) => node.classList.toggle("current", i === index));
+}
+
+function clearRelay() {
+  relayTimers.forEach(clearTimeout);
+  relayTimers = [];
+  relay.classList.remove("run");
+}
+
+function playRelay() {
+  clearRelay();
+  if (reduced.matches) {
+    selectStop((currentStop + 1) % stops.length);
+    return;
+  }
+  selectStop(0);
+  void relay.offsetWidth;
+  relay.classList.add("run");
+  relayTimers = [
+    setTimeout(() => selectStop(1), 1710),
+    setTimeout(() => selectStop(2), 3710),
+  ];
+}
+
+replay.hidden = false;
+replay.addEventListener("click", playRelay);
+function motionPreference() {
+  clearRelay();
+  wantsPlay = !reduced.matches;
+  replay.lastChild.textContent = reduced.matches ? " 下一环节" : " 重播任务流";
+  syncPlayer();
+}
+motionPreference();
+reduced.addEventListener("change", motionPreference);
+if ("IntersectionObserver" in window) {
+  const tourObserver = new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    if (inView) prefetchScreens();
+    syncPlayer();
+  }, { threshold: 0.12 });
+  tourObserver.observe(tour);
+  const relayObserver = new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting && !relayStarted && !reduced.matches) {
+      relayStarted = true;
+      playRelay();
+    }
+  }, { threshold: 0.35 });
+  relayObserver.observe(relay);
+} else {
+  inView = true;
+  prefetchScreens();
+  syncPlayer();
+}
+document.addEventListener("visibilitychange", syncPlayer);

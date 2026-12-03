@@ -12,33 +12,77 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class OfficialSiteTests(unittest.TestCase):
-    def test_public_site_and_verified_download(self):
+    def test_public_product_examples_and_platform_downloads(self):
         script = """
 from hashlib import sha256
+from html.parser import HTMLParser
+import plistlib
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from app import main
 
-filename = "AutoDev-test-Android.apk"
-content = b"isolated-download-fixture"
-release = {"file": filename, "bytes": len(content), "sha256": sha256(content).hexdigest()}
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.files = set()
+        self.assets = set()
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        href = attrs.get("href", "")
+        src = attrs.get("src", "")
+        if tag == "a" and href.startswith("./downloads/"):
+            self.files.add(href.rsplit("/", 1)[1])
+        if tag == "img" and src.startswith("./assets/"):
+            self.assets.add(src[1:])
+
 target = main.settings.data_dir / "public-downloads"
 target.mkdir(parents=True)
 (target / "private-file.apk").write_bytes(b"unlisted download")
-with TestClient(main.app) as client, patch.object(main, "OFFICIAL_APP_RELEASE", release):
+with TestClient(main.app) as client:
     page = client.get("/official/")
     assert page.status_code == 200 and "可验收的交付" in page.text
     assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
-    assert client.get("/official/assets/hero-copper.webp").status_code == 200
+    links = Links()
+    links.feed(page.text)
+    profile_name = "AutoDev-iOS-Web-App.mobileconfig"
+    catalog = client.get("/official/releases.json").json()["packages"]
+    assert links.files == {*catalog, profile_name}
+    assert {"apk", "hap", "zip"} == {name.rsplit(".", 1)[1] for name in catalog}
+    assert "原生 IPA 尚未发布" in page.text
+    for path in links.assets | {"/assets/tour-board.webp", "/assets/tour-admin.webp", "/assets/tour-delivery.webp"}:
+        asset = client.get("/official" + path)
+        assert asset.status_code == 200, path
+        if path.endswith(".webp"):
+            assert asset.content[8:12] == b"WEBP", path
     assert client.get("/official/downloads/private-file.apk").status_code == 404
-    assert client.get("/official/downloads/" + filename).status_code == 404
-    (target / filename).write_bytes(content)
-    download = client.get("/official/downloads/" + filename)
-    assert download.status_code == 200 and download.content == content
-    assert download.headers["content-type"] == "application/vnd.android.package-archive"
-    assert download.headers["content-disposition"] == f'attachment; filename="{filename}"'
-    (target / filename).write_bytes(b"x" * len(content))
-    assert client.get("/official/downloads/" + filename).status_code == 503
+    assert client.get("/official/downloads/AutoDev.ipa").status_code == 404
+    for filename, metadata in catalog.items():
+        url = "/official/downloads/" + filename
+        content = filename.encode()
+        entry = {**metadata, "bytes": len(content), "sha256": sha256(content).hexdigest()}
+        with patch.dict(main.OFFICIAL_PACKAGES, {filename: entry}):
+            assert client.get(url).status_code == 404
+            (target / filename).write_bytes(content)
+            response = client.get(url)
+            assert response.status_code == 200 and response.content == content
+            assert response.headers["content-type"] == metadata["media_type"]
+            assert response.headers["content-disposition"] == f'attachment; filename="{filename}"'
+            for bad in (content + b"extra", b"x" * len(content)):
+                (target / filename).write_bytes(bad)
+                assert client.get(url).status_code == 503
+    response = client.get("/official/downloads/" + profile_name)
+    assert response.status_code == 200 and response.headers["content-type"] == "application/x-apple-aspen-config"
+    profile = plistlib.loads(response.content)
+    assert profile["PayloadType"] == "Configuration" and not profile["PayloadRemovalDisallowed"]
+    clip, = profile["PayloadContent"]
+    assert clip["PayloadType"] == "com.apple.webClip.managed" and clip["IsRemovable"] and clip["FullScreen"]
+    assert clip["URL"] == "https://auto.yangtaoer.com.cn/mobile/" and clip["Icon"][1:4] == b"PNG"
+    mobile = client.get("/mobile/")
+    assert 'rel="apple-touch-icon"' in mobile.text and 'rel="manifest"' in mobile.text
+    assert "manifest-src 'self'" in mobile.headers["content-security-policy"]
+    manifest = client.get("/static/brand/mobile.webmanifest").json()
+    assert manifest["start_url"] == manifest["scope"] == "/mobile/" and manifest["display"] == "standalone"
     assert client.get("/api/mobile/tasks").status_code == 401
 """
         with tempfile.TemporaryDirectory() as directory:
