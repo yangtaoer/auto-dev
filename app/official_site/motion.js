@@ -1,52 +1,71 @@
 const clamp = (value) => Math.max(0, Math.min(1, value));
 
-// One scroll read per paint. Only the hero's visible WebGL canvas needs a continuous frame loop.
+function lazyScene(canvas, load, applyView) {
+  let renderer;
+  let factory;
+  let loading = false;
+  let active = false;
+
+  function sync() {
+    if (active && renderer === undefined) {
+      if (factory) {
+        try { renderer = factory(canvas); } catch { renderer = null; }
+      } else if (!loading) {
+        loading = true;
+        load().then((create) => {
+          factory = create;
+          sync();
+        }).catch(() => { renderer = null; });
+      }
+    }
+    if (renderer) {
+      applyView(renderer);
+      renderer.setActive(active);
+    }
+  }
+
+  return {
+    setActive(value) { active = value; sync(); },
+    updateView() { if (renderer) applyView(renderer); },
+  };
+}
+
 export function createMotionScenes() {
   const root = document.documentElement;
   const masthead = document.querySelector(".masthead");
   const hero = document.querySelector(".hero");
   const art = hero.querySelector(".hero-art");
-  const canvas = document.getElementById("hero-loop");
   const product = document.getElementById("workflow");
-  const gallery = product.querySelector(".gallery");
+  const desk = product.querySelector(".desk-crop");
   const architecture = document.getElementById("platform");
   const relay = document.getElementById("relay");
   const downloads = document.getElementById("download");
-  const spread = downloads.querySelector(".download-spread");
+  const phone = downloads.querySelector(".mobile-crop");
   const sections = [hero, product, architecture, downloads];
   const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
-  const hasObserver = "IntersectionObserver" in window;
+  const observed = "IntersectionObserver" in window;
   let active = false;
   let scrollFrame = 0;
   let heroVisible = false;
-  let renderer;
-  let factory;
-  let loadingRenderer = false;
+  let engineVisible = false;
   let exit = 0;
   let pointerX = 0;
   let pointerY = 0;
+  let phase = 0;
 
-  function syncRenderer() {
-    const running = active && heroVisible;
-    if (running && renderer === undefined) {
-      if (factory) {
-        renderer = factory(canvas);
-      } else if (!loadingRenderer) {
-        loadingRenderer = true;
-        import("./copper-loop.js?v=51").then((module) => {
-          factory = module.createCopperLoop;
-          syncRenderer();
-        }).catch(() => {
-          renderer = null;
-        });
-      }
-    }
-    if (renderer) {
-      renderer.setView(exit, pointerX, pointerY);
-      renderer.setActive(running);
-    }
+  const copper = lazyScene(document.getElementById("hero-loop"),
+    () => import("./copper-loop.js?v=51").then((module) => module.createCopperLoop),
+    (scene) => scene.setView(exit, pointerX, pointerY));
+  const optics = lazyScene(document.getElementById("engine-optics"),
+    () => import("./architecture-scene.js?v=52").then((module) => module.createArchitectureScene),
+    (scene) => scene.setStage(phase));
+
+  function syncScenes() {
+    copper.setActive(active && heroVisible);
+    optics.setActive(active && engineVisible);
   }
 
+  // Read layout before writing transforms. The studio photo and its live screen move together.
   function paintScroll() {
     scrollFrame = 0;
     if (!active) return;
@@ -54,45 +73,43 @@ export function createMotionScenes() {
     const distance = root.scrollHeight - height;
     const header = masthead.offsetHeight;
     const heroBox = hero.getBoundingClientRect();
-    const galleryBox = gallery.getBoundingClientRect();
+    const deskBox = desk.getBoundingClientRect();
     const relayBox = relay.getBoundingClientRect();
-    const downloadBox = spread.getBoundingClientRect();
-    if (!hasObserver) {
+    const phoneBox = phone.getBoundingClientRect();
+    if (!observed) {
       const inView = (box) => box.bottom > 0 && box.top < height;
       heroVisible = inView(art.getBoundingClientRect());
+      engineVisible = inView(relayBox);
       for (const section of sections) section.classList.toggle("in-view", inView(section.getBoundingClientRect()));
-      syncRenderer();
+      syncScenes();
     }
-    // Progress reverses naturally on scroll-up, including jumps from anchor links.
-    const entry = (box) => clamp((height * .98 - box.top) / (height * .53));
     const travel = (box) => clamp((height - box.top) / (height + box.height));
-    const galleryArrival = entry(galleryBox);
-    const relayArrival = entry(relayBox);
+    const arrival = clamp((height * .98 - relayBox.top) / (height * .53));
     exit = clamp((header - heroBox.top) / Math.max(1, heroBox.height));
     root.style.setProperty("--page-read", distance > 0 ? clamp(window.scrollY / distance) : 0);
     hero.style.setProperty("--hero-lift", (exit * 38).toFixed(1) + "px");
-    product.style.setProperty("--console-enter", ((1 - galleryArrival) * 34).toFixed(1) + "px");
-    product.style.setProperty("--phone-enter", ((1 - galleryArrival) * 60).toFixed(1) + "px");
-    architecture.style.setProperty("--relay-scale", (.946 + relayArrival * .054).toFixed(4));
-    architecture.style.setProperty("--relay-lift", ((1 - relayArrival) * 23).toFixed(1) + "px");
-    downloads.style.setProperty("--metal-travel", ((travel(downloadBox) - .5) * 38).toFixed(1) + "px");
-    renderer?.setView(exit, pointerX, pointerY);
+    product.style.setProperty("--desk-travel", ((travel(deskBox) - .5) * Math.min(17, deskBox.height * .025)).toFixed(1) + "px");
+    architecture.style.setProperty("--engine-zoom", (.973 + arrival * .027).toFixed(4));
+    architecture.style.setProperty("--engine-lift", ((1 - arrival) * 12).toFixed(1) + "px");
+    downloads.style.setProperty("--metal-travel", ((travel(phoneBox) - .5) * Math.min(18, phoneBox.height * .025)).toFixed(1) + "px");
+    copper.updateView();
   }
 
   function queueScroll() {
     if (active && !scrollFrame) scrollFrame = requestAnimationFrame(paintScroll);
   }
 
-  if (hasObserver) {
-    const visible = new IntersectionObserver((entries) => {
+  if (observed) {
+    const visibility = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         entry.target.classList.toggle("in-view", entry.isIntersecting);
         if (entry.target === art) heroVisible = entry.isIntersecting;
+        if (entry.target === relay) engineVisible = entry.isIntersecting;
       }
-      syncRenderer();
+      syncScenes();
       queueScroll();
     });
-    for (const node of [...sections, art]) visible.observe(node);
+    for (const node of [...sections, art, relay]) visibility.observe(node);
   }
 
   hero.addEventListener("pointermove", (event) => {
@@ -100,13 +117,12 @@ export function createMotionScenes() {
     const box = hero.getBoundingClientRect();
     pointerX = clamp((event.clientX - box.left) / box.width) * 2 - 1;
     pointerY = clamp((event.clientY - box.top) / box.height) * 2 - 1;
-    renderer?.setView(exit, pointerX, pointerY);
+    copper.updateView();
   });
   hero.addEventListener("pointerleave", () => {
     pointerX = pointerY = 0;
-    renderer?.setView(exit, 0, 0);
+    copper.updateView();
   });
-
   window.addEventListener("scroll", queueScroll, { passive: true });
   window.addEventListener("resize", queueScroll);
   if ("ResizeObserver" in window) new ResizeObserver(queueScroll).observe(document.body);
@@ -120,8 +136,12 @@ export function createMotionScenes() {
         cancelAnimationFrame(scrollFrame);
         scrollFrame = 0;
       }
-      syncRenderer();
+      syncScenes();
       queueScroll();
+    },
+    setEngineStage(value) {
+      phase = value;
+      optics.updateView();
     },
   };
 }
