@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101312">
+  <meta name="description" content="AutoDev 是自主研发交付平台。从 TFS 需求提交开始，连接本机 DevCore 执行、审核构建和交付，让团队随时查看进度与产物。">
+  <meta property="og:title" content="AutoDev · 自主研发交付平台">
+  <meta property="og:description" content="从需求，到可验收的交付。认识 AutoDev，并下载移动端。">
+  <meta property="og:image" content="https://auto.yangtaoer.com.cn/official/assets/hero-copper.webp">
+  <meta property="og:type" content="website">
+  <link rel="canonical" href="https://auto.yangtaoer.com.cn/official/">
+  <link rel="icon" type="image/png" href="./assets/mark.png">
+  <link rel="preload" as="image" href="./assets/hero-copper.webp" fetchpriority="high">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./site.js" defer></script>
+  <title>AutoDev · 自主研发交付平台</title>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="masthead" id="top">
+    <div class="wrap masthead-inner">
+      <a class="wordmark" href="#top" aria-label="AutoDev 官网首页">
+        <img src="./assets/mark.png" alt="" width="32" height="32">
+        <span>AutoDev</span>
+      </a>
+      <button class="menu-toggle" type="button" aria-controls="navigation" aria-expanded="false" aria-label="打开菜单">
+        <span></span><span></span>
+      </button>
+      <nav class="navigation" id="navigation" aria-label="官网导航">
+        <a href="#platform">平台能力</a>
+        <a href="#workflow">交付流程</a>
+        <a href="#download">App 下载</a>
+        <a class="button button-nav" href="https://auto.yangtaoer.com.cn/">进入工作台</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-visual" aria-hidden="true">
+        <img src="./assets/hero-copper.webp" alt="" width="1914" height="822" fetchpriority="high">
+      </div>
+      <div class="hero-shade"></div>
+      <div class="wrap hero-inner">
+        <div class="hero-content">
+          <p class="eyebrow"><span class="eyebrow-line"></span>自主研发交付平台</p>
+          <h1 id="hero-title">从需求，到<br><span>可验收的交付。</span></h1>
+          <p class="hero-description">提交一个 TFS 需求编号，跟踪研发、审核、构建和交付。从问题分析到产物归档，团队在一个工作台协作。</p>
+          <div class="actions">
+            <a class="button button-primary" href="#download">下载 AutoDev</a>
+            <a class="button button-secondary" href="#workflow">查看交付流程</a>
+          </div>
+        </div>
+        <div class="hero-index" aria-hidden="true">
+          <span class="hero-index-track"><span></span></span>
+          <span>需求提交</span><span>研发执行</span><span>交付验收</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section platform" id="platform" aria-labelledby="platform-title">
+      <div class="wrap">
+        <div class="section-heading" data-reveal>
+          <p class="eyebrow"><span class="eyebrow-line"></span>平台能力</p>
+          <div class="heading-grid">
+            <h2 id="platform-title">云端协作，<br>本机执行。</h2>
+            <p>云端工作台管理项目、账号、任务和交付记录。DevCore 在本机处理代码、构建与审核，把可共享的状态和交付物同步回团队。</p>
+          </div>
+        </div>
+        <div class="architecture" data-reveal>
+          <article class="architecture-node">
+            <div class="node-symbol cloud-symbol" aria-hidden="true"><i></i><i></i><i></i></div>
+            <h3>云端工作台</h3>
+            <p>提交需求、查看任务进度、接收交付通知。管理员查看全局，项目经理查看自己提交的任务。</p>
+          </article>
+          <div class="architecture-connection" aria-label="任务与进展同步">
+            <span></span><span>任务与进展同步</span><span></span>
+          </div>
+          <article class="architecture-node">
+            <div class="node-symbol run-symbol" aria-hidden="true"><i></i><i></i><i></i></div>
+            <h3>本机 DevCore</h3>
+            <p>在隔离工作区执行研发或只读分析。代码仓库、构建环境和执行凭据留在本机。</p>
+          </article>
+        </div>
+        <div class="capabilities" data-reveal>
+          <article>
+            <h3>自主研发</h3>
+            <p>根据项目交付规则推进开发、代码审查与构建。可归档安装包、SQL、配置和审核凭证。</p>
+          </article>
+          <article>
+            <h3>问题分析</h3>
+            <p>结合需求、代码和可用证据定位问题。记录影响范围和建议，生成可下载的分析报告。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section workflow" id="workflow" aria-labelledby="workflow-title">
+      <div class="wrap">
+        <div class="section-heading" data-reveal>
+          <p class="eyebrow"><span class="eyebrow-line"></span>交付流程</p>
+          <div class="heading-grid">
+            <h2 id="workflow-title">每一步推进，<br>都有记录。</h2>
+            <p>选择一个环节，查看任务会经历的操作、校验和交付记录。</p>
+          </div>
+        </div>
+        <div class="workflow-grid" data-reveal>
+          <div class="flow-tabs" role="tablist" aria-label="交付步骤" aria-orientation="vertical">
+            <button type="button" class="flow-tab" id="step-intake" role="tab" aria-selected="true" aria-controls="flow-preview" data-stage="0">
+              <span class="flow-indicator"></span><span><strong>登记需求</strong><small>读取 TFS，识别所属项目</small></span>
+            </button>
+            <button type="button" class="flow-tab" id="step-execute" role="tab" aria-selected="false" aria-controls="flow-preview" data-stage="1" tabindex="-1">
+              <span class="flow-indicator"></span><span><strong>执行研发</strong><small>在隔离的工作区开展任务</small></span>
+            </button>
+            <button type="button" class="flow-tab" id="step-review" role="tab" aria-selected="false" aria-controls="flow-preview" data-stage="2" tabindex="-1">
+              <span class="flow-indicator"></span><span><strong>审核构建</strong><small>按项目规则推进审查和打包</small></span>
+            </button>
+            <button type="button" class="flow-tab" id="step-delivery" role="tab" aria-selected="false" aria-controls="flow-preview" data-stage="3" tabindex="-1">
+              <span class="flow-indicator"></span><span><strong>归档交付</strong><small>汇集产物与执行结果</small></span>
+            </button>
+          </div>
+
+          <article class="flow-preview" id="flow-preview" role="tabpanel" aria-labelledby="step-intake" tabindex="0" data-stage="0">
+            <div class="preview-toolbar">
+              <span>任务记录</span>
+              <span class="demo-label">流程示意</span>
+            </div>
+            <div class="preview-body">
+              <div class="preview-lead">
+                <p class="preview-ticket">TFS 需求 · 示例</p>
+                <h3 id="flow-task">设备台账字段调整</h3>
+                <p id="flow-description">读取已提交的需求，寻找对应项目，并生成可跟踪的工作项。</p>
+              </div>
+              <ul class="events" id="flow-events">
+                <li><span class="event-indicator"></span><span>读取需求描述</span><span class="event-status">完成</span></li>
+                <li><span class="event-indicator"></span><span>识别关联项目</span><span class="event-status">完成</span></li>
+                <li><span class="event-indicator event-current"></span><span>等待执行器领取</span><span class="event-status">待执行</span></li>
+              </ul>
+              <div class="preview-footer">
+                <div class="preview-progress" aria-hidden="true"><span></span></div>
+                <span id="flow-status">已完成登记</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section download" id="download" aria-labelledby="download-title">
+      <div class="wrap download-grid">
+        <div class="download-content" data-reveal>
+          <p class="eyebrow"><span class="eyebrow-line"></span>移动工作台</p>
+          <h2 id="download-title">研发进展，<br>随身掌握。</h2>
+          <p class="download-intro">用同一个 AutoDev 账号提交需求、查看任务列表和交付进度。管理员与项目经理共用一个 App。</p>
+          <div class="download-main">
+            <a class="button button-primary" id="download-apk" href="./downloads/AutoDev-1.0-Beta.47-Android-debug.apk" download>下载 Android APK</a>
+            <span class="release-meta">Beta.47 · 已签名测试版 · 80.5 KB</span>
+          </div>
+          <ul class="compatibility">
+            <li><strong>Android</strong><span>安装要求为 Android 7.0 或更高版本。</span></li>
+            <li><strong>鸿蒙</strong><span>HarmonyOS 4.x 可安装上述 APK。5.0 及以上的原生版需要设备签名。</span></li>
+            <li><strong>iOS</strong><span>安装包准备中，可以先用手机浏览器打开工作台。</span></li>
+          </ul>
+          <div class="download-links">
+            <a class="text-link" href="https://auto.yangtaoer.com.cn/mobile/">打开手机工作台</a>
+            <details class="checksum">
+              <summary>查看文件校验值</summary>
+              <div class="checksum-body">
+                <span>SHA-256</span>
+                <code id="apk-checksum">79d85c8178ebad0022a0c0848dba893d9533c5c9f912b1b9c59a9a878ee032b2</code>
+                <button type="button" id="copy-checksum">复制校验值</button>
+                <span class="copy-status" id="copy-status" role="status"></span>
+              </div>
+            </details>
+          </div>
+        </div>
+        <figure class="device-image" data-reveal>
+          <img src="./assets/mobile-copper.webp" width="1672" height="941" loading="lazy" decoding="async"
+               alt="深石墨台座上的手机，铜色光线勾勒机身边缘">
+        </figure>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <a class="wordmark" href="#top" aria-label="AutoDev 官网首页">
+        <img src="./assets/mark.png" alt="" width="28" height="28">
+        <span>AutoDev</span>
+      </a>
+      <nav aria-label="页脚导航">
+        <a href="https://auto.yangtaoer.com.cn/">桌面工作台</a>
+        <a href="https://auto.yangtaoer.com.cn/mobile/">手机工作台</a>
+        <a href="https://github.com/yangtaoer/auto-dev">项目源码</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

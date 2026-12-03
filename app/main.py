@@ -9,6 +9,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta, timezone
+from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -90,7 +91,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.47",
+    version="1.0-Beta.48",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -100,6 +101,8 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_ho
 app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="static")
 templates = Jinja2Templates(directory=ROOT / "app" / "templates")
 templates.env.globals.update(ui_media_url=ui_media.url, ui_media_bundle=ui_media.bundle)
+OFFICIAL_SITE = ROOT / "app" / "official_site"
+OFFICIAL_APP_RELEASE = json.loads((OFFICIAL_SITE / "downloads" / "release.json").read_text(encoding="utf-8"))
 
 
 @app.middleware("http")
@@ -109,6 +112,13 @@ async def measure_read(request: Request, call_next):
     path = request.url.path
     if path.startswith("/api/mobile/"):
         response.headers["Cache-Control"] = "no-store"
+    if path.startswith("/official/"):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; "
+            "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        )
     if request.method == "GET" and (path.startswith("/api/") or path == "/"):
         timing = f"app;dur={(time.perf_counter()-started)*1000:.2f}"
         cache = response.headers.get("X-AutoDev-Cache")
@@ -3056,6 +3066,30 @@ def download_artifact(
         return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, no-store",
                                                                   "X-Content-Type-Options": "nosniff"})
     return FileResponse(path, filename=artifact["name"])
+
+
+@app.get("/official/downloads/{filename}", include_in_schema=False)
+def official_app_download(filename: str) -> Response:
+    release = OFFICIAL_APP_RELEASE
+    if filename != release["file"]:
+        raise HTTPException(status_code=404, detail="安装包不存在")
+    package = settings.data_dir / "public-downloads" / release["file"]
+    try:
+        with package.open("rb") as stream:
+            content = stream.read(release["bytes"] + 1)
+    except OSError as exc:
+        raise HTTPException(status_code=404, detail="安装包暂不可用") from exc
+    if len(content) != release["bytes"] or sha256(content).hexdigest() != release["sha256"]:
+        raise HTTPException(status_code=503, detail="安装包校验失败")
+    return Response(
+        content,
+        media_type="application/vnd.android.package-archive",
+        headers={"Content-Disposition": f'attachment; filename="{release["file"]}"',
+                 "Cache-Control": "public, max-age=3600"},
+    )
+
+
+app.mount("/official", StaticFiles(directory=OFFICIAL_SITE, html=True), name="official_site")
 
 
 @app.get("/mobile/", response_class=HTMLResponse)
