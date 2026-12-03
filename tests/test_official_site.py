@@ -26,30 +26,50 @@ class Links(HTMLParser):
         super().__init__()
         self.files = set()
         self.assets = set()
+        self.direct_files = set()
+        self.visible_copy = []
+        self.in_details = False
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag == "details":
+            self.in_details = "open" not in attrs
         href = attrs.get("href", "")
         src = attrs.get("src", "")
         if tag == "a" and href.startswith("./downloads/"):
-            self.files.add(href.rsplit("/", 1)[1])
+            name = href.rsplit("/", 1)[1]
+            self.files.add(name)
+            if not self.in_details:
+                self.direct_files.add(name)
         if tag == "img" and src.startswith("./assets/"):
             self.assets.add(src[1:])
+
+    def handle_endtag(self, tag):
+        if tag == "details":
+            self.in_details = False
+
+    def handle_data(self, text):
+        if not self.in_details:
+            self.visible_copy.append(text)
 
 target = main.settings.data_dir / "public-downloads"
 target.mkdir(parents=True)
 (target / "private-file.apk").write_bytes(b"unlisted download")
 with TestClient(main.app) as client:
     page = client.get("/official/")
-    assert page.status_code == 200 and "可验收的交付" in page.text
+    assert page.status_code == 200 and "自主研发交付平台" in page.text
     assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
     links = Links()
     links.feed(page.text)
     profile_name = "AutoDev-iOS-Web-App.mobileconfig"
     catalog = client.get("/official/releases.json").json()["packages"]
     assert links.files == {*catalog, profile_name}
+    assert links.direct_files == {name for name in catalog if name.endswith(".apk")}
     assert {"apk", "hap", "zip"} == {name.rsplit(".", 1)[1] for name in catalog}
     assert "原生 IPA 尚未发布" in page.text
+    preview = " ".join(links.visible_copy)
+    assert all(term not in preview for term in ("尚未发布", "未签名", "描述文件"))
+    assert "font-src 'self'" in page.headers["Content-Security-Policy"]
     for path in links.assets | {"/assets/tour-board.webp", "/assets/tour-admin.webp", "/assets/tour-delivery.webp"}:
         asset = client.get("/official" + path)
         assert asset.status_code == 200, path

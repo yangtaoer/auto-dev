@@ -3,103 +3,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#131411">
-  <meta name="description" content="看 AutoDev 如何把 TFS 需求变成交付。体验任务工作台，获取鸿蒙、Android 与 iOS 移动端。">
-  <meta property="og:title" content="AutoDev · 自主研发交付平台">
-  <meta property="og:description" content="从需求，到可验收的交付。">
-  <meta property="og:image" content="https://auto.yangtaoer.com.cn/official/assets/hero-copper.webp">
+  <meta name="theme-color" content="#111214">
+  <meta name="description" content="AutoDev 自主研发交付平台。提交 TFS 需求，跟踪代码审查与构建，在桌面和手机查看交付结果。">
   <meta property="og:type" content="website">
+  <meta property="og:title" content="AutoDev · 自主研发交付平台">
+  <meta property="og:description" content="从需求提交到代码审查、构建与交付。">
+  <meta property="og:image" content="https://auto.yangtaoer.com.cn/official/assets/loop-studio.webp">
   <link rel="canonical" href="https://auto.yangtaoer.com.cn/official/">
-  <link rel="icon" type="image/png" href="./assets/mark.png">
-  <link rel="preload" as="image" href="./assets/hero-copper.webp" fetchpriority="high">
-  <link rel="stylesheet" href="./style.css?v=49">
-  <script src="./site.js?v=49" defer></script>
+  <link rel="icon" type="image/png" sizes="512x512" href="/static/brand/autodev-app-icon.png">
+  <link rel="preload" as="image" href="./assets/loop-studio.webp" fetchpriority="high">
+  <link rel="preload" as="font" type="font/woff2" href="./assets/instrument-sans-latin.woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css?v=50">
+  <script src="./site.js?v=50" defer></script>
   <title>AutoDev · 自主研发交付平台</title>
 </head>
 <body id="top">
   <a class="skip" href="#main">跳到正文</a>
   <header class="masthead">
     <div class="frame masthead-inner">
-      <a class="brand" href="#top"><img src="./assets/mark.png" width="30" height="30" alt="">AutoDev</a>
-      <nav aria-label="官网导航"><a href="#workflow">产品演示</a><a href="#platform">执行架构</a><a href="#download">App 下载</a></nav>
-      <a class="workspace-link" href="/">进入工作台 <span aria-hidden="true">↗</span></a>
+      <a href="#top" class="brand" aria-label="AutoDev 首页"><img src="./assets/mark.png" width="160" height="64" alt=""><span>AutoDev</span></a>
+      <nav aria-label="主导航"><a href="#workflow">研发工作台</a><a href="#platform">执行架构</a></nav>
+      <a class="header-download" href="#download">获取 App <i class="icon down" aria-hidden="true"></i></a>
     </div>
   </header>
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-art"><img src="./assets/hero-copper.webp" width="1914" height="822" alt="" fetchpriority="high"></div>
-      <div class="frame hero-copy">
-        <p class="kicker"><i aria-hidden="true"></i>自主研发交付平台</p>
-        <h1 id="hero-title">从需求，到<br><em>可验收的交付。</em></h1>
-        <p class="hero-description">提交一个 TFS 编号，跟踪研发进度，查收交付物。</p>
-        <div class="hero-actions">
-          <a class="btn primary" href="#download">下载 App <span aria-hidden="true">↓</span></a>
-          <a class="btn outline" href="#workflow" id="watch-demo"><span class="play-glyph" aria-hidden="true"></span>看产品演示</a>
-        </div>
+      <div class="hero-art" aria-hidden="true"><img src="./assets/loop-studio.webp" width="1900" height="792" alt="" fetchpriority="high"></div>
+      <div class="frame hero-inner">
+        <h1 id="hero-title"><span class="hero-name" lang="en">AutoDev</span><span class="hero-name-cn">自主研发交付平台</span></h1>
+        <p>提交 TFS 需求，跟踪代码审查与构建，查收交付产物。</p>
+        <div class="hero-actions"><a class="button button-light" href="/">进入工作台 <i class="icon outward" aria-hidden="true"></i></a><a class="text-link hero-link" href="#workflow">浏览产品 <i class="icon down" aria-hidden="true"></i></a></div>
       </div>
     </section>
 
-    <section class="product section" id="workflow" aria-labelledby="tour-title">
+    <section class="product section" id="workflow" aria-labelledby="product-title">
       <div class="frame">
-        <div class="section-top">
-          <div><p class="kicker"><i aria-hidden="true"></i>产品演示</p><h2 id="tour-title">看一条需求怎样交付。</h2></div>
-          <p class="specimen"><span class="signal" aria-hidden="true"></span>示例需求 <b>#2048</b><br>交付清单导出</p>
-        </div>
-        <div class="exhibit" id="tour">
-          <div class="tour-nav">
-            <div class="tour-steps" role="tablist" aria-label="演示步骤" aria-orientation="vertical">
-              <button id="tour-tab-0" type="button" role="tab" aria-selected="true" aria-controls="tour-view" data-stage="0">
-                <span class="step-num">01</span><span><strong>提交需求</strong><small>输入编号，勾选交付内容。</small></span><span class="step-progress" aria-hidden="true"></span>
-              </button>
-              <button id="tour-tab-1" type="button" role="tab" aria-selected="false" aria-controls="tour-view" data-stage="1">
-                <span class="step-num">02</span><span><strong>跟踪任务</strong><small>切换角色，查看各自的看板。</small></span><span class="step-progress" aria-hidden="true"></span>
-              </button>
-              <button id="tour-tab-2" type="button" role="tab" aria-selected="false" aria-controls="tour-view" data-stage="2">
-                <span class="step-num">03</span><span><strong>查收交付</strong><small>打开详情，核对执行结果。</small></span><span class="step-progress" aria-hidden="true"></span>
-              </button>
+        <div class="section-intro"><h2 id="product-title">研发工作台</h2><p>项目经理跟进自己的需求，管理员查看团队任务。</p></div>
+        <div class="gallery">
+          <figure class="console-card">
+            <figcaption class="figure-head"><h3>任务总览</h3><a class="round-control" data-enlarge="desktop" href="./assets/tour-desktop.webp" aria-label="放大桌面任务总览"><i class="icon expand" aria-hidden="true"></i></a></figcaption>
+            <div class="console-stage"><a class="console-screen" data-enlarge="desktop" href="./assets/tour-desktop.webp" aria-label="查看桌面任务总览原图"><img src="./assets/tour-desktop.webp" width="2040" height="1260" loading="lazy" alt="桌面任务总览中，任务卡展示需求编号、最新进展和当前研发阶段"></a></div>
+          </figure>
+          <figure class="mobile-card" id="tour">
+            <figcaption class="figure-head"><h3>需求 <span class="ticket">#2048</span></h3><span class="sample-name">交付清单导出</span><button id="tour-play" class="round-control" type="button" aria-label="暂停轮播" hidden><i class="icon transport" aria-hidden="true"></i></button></figcaption>
+            <div class="phone-stage" id="tour-view" role="tabpanel" aria-labelledby="tour-tab-0">
+              <a class="handset" data-enlarge="phone" href="./assets/tour-submit.webp" aria-label="放大当前任务界面"><img id="tour-image" src="./assets/tour-submit.webp" width="780" height="1560" alt="提交任务，TFS 需求编号 2048" loading="lazy"></a>
+              <div id="roles" class="role-switch" role="group" aria-label="看板角色" hidden><button type="button" data-role="user" aria-pressed="true">项目经理</button><button type="button" data-role="admin" aria-pressed="false">管理员</button></div>
             </div>
-            <button id="tour-play" type="button" class="play-control" hidden><span class="transport-icon" aria-hidden="true"></span><span id="tour-play-label">播放演示</span></button>
-          </div>
-          <div class="tour-view" id="tour-view" role="tabpanel" aria-labelledby="tour-tab-0" tabindex="0">
-            <div class="stage-surface">
-              <div class="screen-stack">
-                <button class="desktop-display" type="button" data-enlarge="desktop" aria-label="放大桌面工作台实拍">
-                  <span class="screen-bar"><span class="window-dots" aria-hidden="true">● ● ●</span>AutoDev / 桌面工作台</span>
-                  <img src="./assets/tour-desktop.webp" width="1320" height="850" loading="lazy" alt="AutoDev 的桌面任务工作台，含演示项目数据">
-                </button>
-                <button class="handset" type="button" data-enlarge="phone" aria-label="放大当前手机界面">
-                  <img id="tour-image" src="./assets/tour-submit.webp" width="390" height="780" loading="lazy" alt="提交任务实拍，TFS 编号为 2048">
-                </button>
-              </div>
-              <div class="stage-tools">
-                <div class="role-switch" id="roles" aria-label="看板角色" role="group" hidden>
-                  <button type="button" data-role="user" aria-pressed="true">项目经理</button><button type="button" data-role="admin" aria-pressed="false">管理员</button>
-                </div>
-                <button type="button" class="enlarge" data-enlarge="phone"><span aria-hidden="true">⤢</span> 放大实拍</button>
-              </div>
+            <div class="tour-steps" role="tablist" aria-label="需求交付过程">
+              <a id="tour-tab-0" data-stage="0" role="tab" aria-selected="true" aria-controls="tour-view" href="./assets/tour-submit.webp">提交任务</a>
+              <a id="tour-tab-1" data-stage="1" role="tab" aria-selected="false" aria-controls="tour-view" href="./assets/tour-board.webp">任务进度</a>
+              <a id="tour-tab-2" data-stage="2" role="tab" aria-selected="false" aria-controls="tour-view" href="./assets/tour-delivery.webp">交付结果</a>
             </div>
-          </div>
+          </figure>
         </div>
-        <noscript><div class="fallback-shots"><a href="./assets/tour-board.webp">查看任务看板实拍</a><a href="./assets/tour-delivery.webp">查看交付详情实拍</a><a href="./assets/tour-admin.webp">查看管理员实拍</a></div></noscript>
       </div>
     </section>
 
     <section class="architecture section" id="platform" aria-labelledby="architecture-title">
-      <div class="frame">
-        <div class="section-top">
-          <div><p class="kicker"><i aria-hidden="true"></i>执行架构</p><h2 id="architecture-title">云端派单，本机执行。</h2></div>
-          <button class="replay" id="relay-replay" type="button" hidden><span aria-hidden="true">↻</span> 重播任务流</button>
-        </div>
+      <div class="frame architecture-layout">
+        <div class="architecture-copy"><h2 id="architecture-title">执行架构</h2><p>云端分派需求，本地 DevCore 执行研发与构建，交付结果回到工作台。</p></div>
         <figure class="relay" id="relay">
           <div class="relay-model">
-            <img src="./assets/relay-studio.webp" width="1600" height="680" loading="lazy" alt="两台精密金属模块由铜线相连，示意本机执行环境与云端工作台之间的任务往返">
-            <div class="relay-pin pin-local" aria-hidden="true"><i></i>本机 DevCore</div>
-            <div class="relay-pin pin-cloud" aria-hidden="true"><i></i>云端工作台</div>
+            <img src="./assets/relay-studio.webp" width="1740" height="712" loading="lazy" alt="左侧的本机 DevCore 与右侧的云端工作台通过铜线相连，表示需求与结果双向传递">
+            <span class="pin pin-local">本机 DevCore</span><span class="pin pin-cloud">云端工作台</span>
           </div>
-          <figcaption class="relay-track" aria-label="任务从云端发往本机，完成后将结果送回">
-            <span class="relay-stop" data-stop="0"><i></i>派发需求</span><span class="rail" aria-hidden="true"><i></i></span>
-            <span class="relay-stop" data-stop="1"><i></i>研发与构建</span><span class="rail" aria-hidden="true"><i></i></span>
-            <span class="relay-stop" data-stop="2"><i></i>回传交付物</span>
+          <figcaption class="relay-track">
+            <span class="relay-stop" data-stop="0">需求派发</span><i class="rail" aria-hidden="true"></i><span class="relay-stop" data-stop="1">本地构建</span><i class="rail" aria-hidden="true"></i><span class="relay-stop" data-stop="2">结果回传</span>
+            <button id="relay-replay" class="round-control" type="button" aria-label="重播任务流" hidden><i class="icon replay" aria-hidden="true"></i></button>
           </figcaption>
         </figure>
       </div>
@@ -107,33 +78,35 @@
 
     <section class="downloads section" id="download" aria-labelledby="download-title">
       <div class="frame">
-        <div class="section-top"><div><p class="kicker"><i aria-hidden="true"></i>移动工作台</p><h2 id="download-title">下载 AutoDev。</h2></div><p class="download-note">项目经理和管理员使用同一个 App。</p></div>
-        <div class="packages">
-          <article class="package" aria-labelledby="os-harmony">
-            <div class="package-heading"><h3 id="os-harmony">HarmonyOS</h3><span class="format">HAP</span></div>
-            <div class="package-spec"><strong>鸿蒙 5.0 及以上</strong><p>原生 HAP 已编译，需签名后安装。</p></div>
-            <a class="package-btn" href="./downloads/AutoDev-1.0-Beta.49-HarmonyOS-unsigned.hap" download>下载未签名 HAP <span aria-hidden="true">↓</span></a>
-            <a class="package-alt" href="./downloads/AutoDev-1.0-Beta.49-Android-debug.apk" download>鸿蒙 4.2 · 下载兼容 APK <span aria-hidden="true">↓</span></a>
-          </article>
-          <article class="package" aria-labelledby="os-android">
-            <div class="package-heading"><h3 id="os-android">Android</h3><span class="format">APK</span></div>
-            <div class="package-spec"><strong>Android 7.0 及以上</strong><p>Beta.49 已签名测试包，可以直接安装。</p></div>
-            <a class="package-btn" id="download-apk" href="./downloads/AutoDev-1.0-Beta.49-Android-debug.apk" download>下载 Android APK <span aria-hidden="true">↓</span></a>
-            <details class="package-detail"><summary>查看 APK 校验值</summary><p>SHA-256</p><code>b77a38fe7d22f2af689c3753dd85a85ec576a25000967c720f8101e163a83459</code></details>
-          </article>
-          <article class="package" aria-labelledby="os-ios">
-            <div class="package-heading"><h3 id="os-ios">iOS</h3><span class="format">Web App</span></div>
-            <div class="package-spec"><strong>iPhone 主屏幕网页版</strong><p>描述文件添加工作台图标。原生 IPA 尚未发布。</p></div>
-            <a class="package-btn" href="./downloads/AutoDev-iOS-Web-App.mobileconfig">下载主屏幕描述文件 <span aria-hidden="true">↓</span></a>
-            <a class="package-alt" href="./downloads/AutoDev-1.0-Beta.49-iOS-Source.zip" download>下载原生 Xcode 工程 ZIP <span aria-hidden="true">↓</span></a>
-            <details class="package-detail"><summary>iPhone 安装方法</summary><p>下载描述文件后，在「设置 → 已下载描述文件」点安装。也可用 Safari 打开工作台，点「分享 → 添加到主屏幕」。</p><a href="/mobile/">打开手机工作台 ↗</a></details>
-          </article>
+        <div class="download-spread">
+          <div class="download-art" aria-hidden="true"><img src="./assets/mobile-edge.webp" width="1640" height="656" alt="" loading="lazy"></div>
+          <div class="download-copy"><h2 id="download-title">移动工作台</h2><p>在手机上提交需求，查看进度与交付记录。</p></div>
         </div>
-        <div class="download-bottom"><a href="/mobile/">直接打开手机工作台 <span aria-hidden="true">↗</span></a><a href="./releases.json">文件与校验值 <span aria-hidden="true">↗</span></a></div>
+        <div class="platform-list" aria-label="按系统获取 AutoDev">
+          <details class="platform-option">
+            <summary aria-label="获取 HarmonyOS 版">HarmonyOS <i class="icon outward" aria-hidden="true"></i></summary>
+            <div class="platform-content">
+              <h3>HarmonyOS 版</h3>
+              <div class="release-choice"><h4>HarmonyOS 4.2</h4><p>使用兼容 APK 安装 AutoDev。</p><a class="button button-dark" href="./downloads/AutoDev-1.0-Beta.49-Android-debug.apk" download>下载兼容 APK <i class="icon down" aria-hidden="true"></i></a></div>
+              <div class="release-choice"><h4>HarmonyOS 5.0 及以上</h4><p>原生版暂未开放直接安装。可先使用手机工作台，开发者可获取未签名 HAP。</p><div class="sheet-links"><a href="/mobile/">打开手机工作台</a><a href="./downloads/AutoDev-1.0-Beta.49-HarmonyOS-unsigned.hap" download>下载开发包 HAP</a></div></div>
+            </div>
+          </details>
+          <a class="platform-option platform-direct" id="download-apk" href="./downloads/AutoDev-1.0-Beta.49-Android-debug.apk" download aria-label="下载 Android 版 APK">Android <i class="icon down" aria-hidden="true"></i></a>
+          <details class="platform-option">
+            <summary aria-label="获取 iOS 版">iOS <i class="icon outward" aria-hidden="true"></i></summary>
+            <div class="platform-content">
+              <h3>iOS 版</h3>
+              <div class="release-choice"><p>原生 IPA 尚未发布。用 Safari 打开手机工作台，选择「分享 → 添加到主屏幕」，即可从主屏幕使用 AutoDev。</p><a class="button button-dark" href="/mobile/">打开手机工作台 <i class="icon outward" aria-hidden="true"></i></a></div>
+              <div class="sheet-links"><a href="./downloads/AutoDev-iOS-Web-App.mobileconfig">下载主屏幕描述文件</a><a href="./downloads/AutoDev-1.0-Beta.49-iOS-Source.zip" download>下载 Xcode 工程</a></div>
+            </div>
+          </details>
+        </div>
       </div>
     </section>
   </main>
-  <footer><div class="frame footer-inner"><a class="brand" href="#top"><img src="./assets/mark.png" alt="" width="25" height="25">AutoDev</a><a href="https://github.com/yangtaoer/auto-dev">项目源码 ↗</a><a href="#top">返回顶部 ↑</a></div></footer>
-  <dialog id="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-inner"><header><strong id="lightbox-title">界面实拍</strong><button id="lightbox-close" type="button" aria-label="关闭实拍">×</button></header><img id="lightbox-image" alt=""></div></dialog>
+  <footer><div class="frame footer-inner"><a class="brand" href="#top" aria-label="AutoDev 首页"><img src="./assets/mark.png" width="160" height="64" alt=""><span>AutoDev</span></a><a href="https://github.com/yangtaoer/auto-dev">GitHub <i class="icon outward" aria-hidden="true"></i></a><a href="#top" class="top-link" aria-label="返回顶部"><i class="icon up" aria-hidden="true"></i></a></div></footer>
+
+  <dialog id="lightbox" class="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-inner"><header><strong id="lightbox-title">任务界面</strong><a id="original-image" href="./assets/tour-desktop.webp" target="_blank" rel="noopener">打开原图</a><button class="round-control close-control" aria-label="关闭大图" type="button"><i class="icon close" aria-hidden="true"></i></button></header><img id="lightbox-image" alt=""></div></dialog>
+  <dialog id="download-sheet" class="download-sheet" aria-label="平台下载"><div class="sheet-inner"><button class="round-control close-control" type="button" aria-label="关闭下载选项"><i class="icon close" aria-hidden="true"></i></button><div id="sheet-body"></div></div></dialog>
 </body>
 </html>

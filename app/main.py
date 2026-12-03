@@ -92,7 +92,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.49",
+    version="1.0-Beta.50",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -118,7 +118,7 @@ async def measure_read(request: Request, call_next):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; "
+            "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; "
             "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
         )
     if request.method == "GET" and (path.startswith("/api/") or path == "/"):
