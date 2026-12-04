@@ -69,17 +69,21 @@ class LocalMonitorServer:
         try:
             if parsed.path == "/healthz":
                 current_ids = self.worker.current_request_ids
+                workshop_count = getattr(self.worker, "workshop_active_count", 0)
+                qa_count = int(bool(getattr(self.worker, "project_qa_active", False)))
+                active_count = len(current_ids) + workshop_count + qa_count
                 self._send(
                     handler,
                     {
                         "status": "ok",
                         "runner_id": settings.runner_id,
                         "version": settings.runner_version,
-                        "state": "working" if current_ids or getattr(self.worker,'workshop_active_count',0) else "idle",
+                        "state": "working" if active_count else "idle",
                         "current_request_id": current_ids[0] if current_ids else None,
                         "current_request_ids": current_ids,
-                        "active_count": len(current_ids) + getattr(self.worker,'workshop_active_count',0),
-                        "workshop_active_count": getattr(self.worker,'workshop_active_count',0),
+                        "active_count": active_count,
+                        "workshop_active_count": workshop_count,
+                        "project_qa_active_count": qa_count,
                         "max_concurrency": None,
                         "devcore_usage": self.usage_provider(),
                         "pid": os.getpid(),

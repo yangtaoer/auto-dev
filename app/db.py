@@ -405,7 +405,8 @@ CREATE TABLE IF NOT EXISTS release_members (
 
 
 from .services.workshop_schema import SCHEMA as WORKSHOP_SCHEMA
-SCHEMA += WORKSHOP_SCHEMA
+from .services.project_qa_schema import SCHEMA as PROJECT_QA_SCHEMA
+SCHEMA += WORKSHOP_SCHEMA + PROJECT_QA_SCHEMA
 
 
 def init_db() -> None:

@@ -40,12 +40,13 @@
       <nav>
         <button class="nav-item active" data-view="dashboard"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#home"/></svg><span class="nav-index">01</span><span>任务总览</span></button>
         <button class="nav-item" data-view="requests"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#clipboard"/></svg><span class="nav-index">02</span><span>交付记录</span></button>
-        {% if user.role == 'admin' %}<button class="nav-item" data-view="projects"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg><span class="nav-index">03</span><span>自主项目</span></button>
-        <button class="nav-item" data-view="analytics"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#chart"/></svg><span class="nav-index">04</span><span>统计看板</span></button>
-        <button class="nav-item" data-view="users"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#user"/></svg><span class="nav-index">05</span><span>账号管理</span></button>
-        <button class="nav-item" data-view="experiences"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#book"/></svg><span class="nav-index">06</span><span>项目经验</span></button>
-        <button class="nav-item" data-view="models"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg><span class="nav-index">07</span><span>研发设置</span></button>{% endif %}
-        <button class="nav-item" data-view="workshop"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg><span class="nav-index">{{ '08' if user.role=='admin' else '03' }}</span><span>创意工坊</span></button>
+        <a class="nav-item qa-nav-link" href="/project-qa"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#message"/></svg><span class="nav-index" aria-hidden="true">03</span><span>项目问答</span></a>
+        {% if user.role == 'admin' %}<button class="nav-item" data-view="projects"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg><span class="nav-index">04</span><span>自主项目</span></button>
+        <button class="nav-item" data-view="analytics"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#chart"/></svg><span class="nav-index">05</span><span>统计看板</span></button>
+        <button class="nav-item" data-view="users"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#user"/></svg><span class="nav-index">06</span><span>账号管理</span></button>
+        <button class="nav-item" data-view="experiences"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#book"/></svg><span class="nav-index">07</span><span>项目经验</span></button>
+        <button class="nav-item" data-view="models"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg><span class="nav-index">08</span><span>研发设置</span></button>{% endif %}
+        <button class="nav-item" data-view="workshop"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg><span class="nav-index">{{ '09' if user.role=='admin' else '04' }}</span><span>创意工坊</span></button>
       </nav>
       <div class="sidebar-character-stage" data-scene="editorial">
         <div id="sidebar-orb-character" class="autodev-orb" role="button" tabindex="0" aria-label="AutoDev 动态角色">

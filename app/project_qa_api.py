@@ -1,0 +1,184 @@
+"""HTTP entry points for project Q&A and its authenticated runner."""
+
+from __future__ import annotations
+
+import re
+from typing import Annotated, Literal
+from urllib.parse import quote, urlencode
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+
+from .config import settings
+from .db import get_session_user, public_user
+from .main import current_user, learning_call, runner_auth, templates
+from .services import project_qa, project_qa_material as material, ui_preferences
+
+
+router = APIRouter()
+Actor = Annotated[dict, Depends(current_user)]
+PRIVATE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+
+
+def return_query(request: Request) -> str:
+    """Allow only the chat's project key and conversation UUID in login links."""
+    params = {}
+    project = request.query_params.get("project", "")
+    if re.fullmatch(r"[\w.-]{1,96}", project):
+        params["project"] = project
+    conversation = request.query_params.get("conversation", "")
+    if conversation:
+        try:
+            params["conversation"] = str(UUID(conversation))
+        except ValueError:
+            pass
+    return urlencode(params)
+
+
+class CreateConversation(BaseModel, extra="forbid"):
+    id: UUID
+    project_key: str = Field(default="", max_length=96)
+
+
+class SendTurn(BaseModel, extra="forbid"):
+    id: UUID
+    question: str = Field(default="", max_length=12_000)
+    project_key: str = Field(default="", max_length=96)
+    assets: list[UUID] = Field(default_factory=list, max_length=material.MAX_INPUTS)
+    imagegen: bool = False
+
+
+class TurnAction(BaseModel, extra="forbid"):
+    action: Literal["stop", "retry"]
+    attempt: int = Field(ge=1)
+
+
+class RunnerIdentity(BaseModel, extra="forbid"):
+    runner_id: str = Field(min_length=1, max_length=100)
+
+
+class RunnerUpdate(RunnerIdentity):
+    claim_token: str = Field(min_length=1, max_length=100)
+    status: Literal["running", "completed", "failed", "stopped"] = "running"
+    progress: str = Field(default="", max_length=240)
+    answer: str | None = Field(default=None, max_length=32_000)
+    error: str = Field(default="", max_length=400)
+
+
+@router.get("/project-qa", response_class=HTMLResponse)
+def page(request: Request):
+    user = get_session_user(request.cookies.get("autodev_session"))
+    if not user:
+        query = return_query(request)
+        return RedirectResponse("/login?project_qa=1" + ("&" + query if query else ""), status_code=303)
+    appearance = ui_preferences.get(user["id"])
+    theme_id = appearance["theme_id"]
+    return templates.TemplateResponse(
+        request, "project-qa.html",
+        {
+            "user": public_user(user), "app_version": settings.runner_version,
+            "appearance": appearance, "appearance_style": ui_preferences.style(theme_id, user["id"]),
+            "appearance_theme": ui_preferences.theme(theme_id, user["id"]),
+            "max_files": material.MAX_INPUTS, "max_bytes": material.MAX_FILE_BYTES,
+            "image_accept": ",".join(material.IMAGE_TYPES),
+            "document_accept": ",".join([".pdf", *material.OFFICE_TYPES, *sorted(material.TEXT_TYPES)]),
+        },
+        headers=PRIVATE,
+    )
+
+
+@router.get("/api/project-qa/conversations")
+def conversations(actor: Actor, response: Response,
+                  search: Annotated[str, Query(max_length=140)] = "",
+                  offset: Annotated[int, Query(ge=0)] = 0):
+    response.headers.update(PRIVATE)
+    return project_qa.list_conversations(actor, search, offset)
+
+
+@router.post("/api/project-qa/conversations", status_code=201)
+def create(payload: CreateConversation, actor: Actor):
+    return {"conversation": learning_call(project_qa.create_conversation, str(payload.id), actor, payload.project_key)}
+
+
+@router.get("/api/project-qa/conversations/{identifier}")
+def detail(identifier: UUID, actor: Actor, response: Response):
+    response.headers.update(PRIVATE)
+    return learning_call(project_qa.conversation_detail, str(identifier), actor)
+
+
+@router.post("/api/project-qa/conversations/{identifier}/turns", status_code=201)
+def send(identifier: UUID, payload: SendTurn, actor: Actor):
+    return {"turn": learning_call(
+        project_qa.queue, str(identifier), actor, identifier=str(payload.id), question=payload.question,
+        project_key=payload.project_key, asset_ids=[str(asset) for asset in payload.assets], imagegen=payload.imagegen,
+    )}
+
+
+@router.post("/api/project-qa/conversations/{identifier}/turns/{turn_id}/actions")
+def action(identifier: UUID, turn_id: UUID, payload: TurnAction, actor: Actor):
+    return {"turn": learning_call(
+        project_qa.action, str(identifier), actor, str(turn_id), payload.action, payload.attempt,
+    )}
+
+
+@router.put("/api/project-qa/conversations/{identifier}/assets/{asset_id}", status_code=201)
+async def upload(identifier: UUID, asset_id: UUID, file: Annotated[UploadFile, File()], actor: Actor):
+    raw = await file.read(material.MAX_FILE_BYTES + 1)
+    return {"asset": await run_in_threadpool(
+        learning_call, project_qa.upload, str(identifier), actor, str(asset_id), raw, file.filename or "",
+    )}
+
+
+@router.delete("/api/project-qa/conversations/{identifier}/assets/{asset_id}", status_code=204)
+def remove(identifier: UUID, asset_id: UUID, actor: Actor):
+    learning_call(project_qa.remove_upload, str(identifier), actor, str(asset_id))
+    return Response(status_code=204)
+
+
+@router.get("/api/project-qa/conversations/{identifier}/assets/{asset_id}/preview")
+def preview(identifier: UUID, asset_id: UUID, actor: Actor, response: Response):
+    response.headers.update(PRIVATE)
+    asset = learning_call(project_qa.user_asset, str(identifier), actor, str(asset_id))
+    return {"text": asset["preview"], "note": asset["preview_note"]}
+
+
+@router.get("/api/project-qa/conversations/{identifier}/assets/{asset_id}")
+def media(identifier: UUID, asset_id: UUID, actor: Actor, download: bool = False):
+    asset = learning_call(project_qa.user_asset, str(identifier), actor, str(asset_id), content=True)
+    disposition = "inline" if not download and asset["mime"] in material.IMAGE_TYPES.values() else "attachment"
+    return Response(asset["content"], media_type=asset["mime"], headers={
+        **PRIVATE, "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(asset['filename'], safe='')}",
+    })
+
+
+@router.post("/api/runner/project-qa/claim", dependencies=[Depends(runner_auth)])
+def claim(payload: RunnerIdentity):
+    return {"job": learning_call(project_qa.claim, payload.runner_id)}
+
+
+@router.patch("/api/runner/project-qa/{turn_id}", dependencies=[Depends(runner_auth)])
+def update(turn_id: UUID, payload: RunnerUpdate):
+    return learning_call(
+        project_qa.runner_update, str(turn_id), payload.runner_id, payload.claim_token,
+        status=payload.status, progress=payload.progress, answer=payload.answer, error=payload.error,
+    )
+
+
+@router.get("/api/runner/project-qa/{turn_id}/assets/{asset_id}", dependencies=[Depends(runner_auth)])
+def runner_image(turn_id: UUID, asset_id: UUID, runner_id: str, claim_token: str):
+    asset = learning_call(project_qa.runner_asset, str(turn_id), runner_id, claim_token, str(asset_id))
+    return Response(asset["content"], media_type=asset["mime"], headers=PRIVATE)
+
+
+@router.post("/api/runner/project-qa/{turn_id}/complete-image", dependencies=[Depends(runner_auth)])
+async def complete_image(turn_id: UUID, runner_id: Annotated[str, Form(max_length=100)],
+                         claim_token: Annotated[str, Form(max_length=100)],
+                         answer: Annotated[str, Form(max_length=32_000)], file: Annotated[UploadFile, File()]):
+    raw = await file.read(material.MAX_FILE_BYTES + 1)
+    return await run_in_threadpool(
+        learning_call, project_qa.runner_update, str(turn_id), runner_id, claim_token,
+        status="completed", answer=answer, image=raw,
+    )

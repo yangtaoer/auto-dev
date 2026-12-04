@@ -72,6 +72,7 @@ class Worker:
         self._active_lock = threading.RLock()
         self._active_request_ids: set[str] = set()
         self.workshop_active_count = 0
+        self.project_qa_active = False
         public_base_url = settings.cloud_url or settings.public_base_url if self.store.remote else settings.public_base_url
         self.artifacts = ArtifactService(
             recorder=self.store.add_artifact,
@@ -212,7 +213,37 @@ class Worker:
         if waiting:
             logger.info("检查 PR 合并状态 request_id=%s", waiting)
             self._dispatch_request(waiting, self.poll_merge, background=background)
-        return bool(routed or controlled or followup or workshop or queued or waiting)
+        project_qa = self._process_project_qa(background=background)
+        return bool(routed or controlled or followup or workshop or queued or waiting or project_qa)
+
+    def _process_project_qa(self, *, background: bool = False) -> bool:
+        claim = getattr(self.store, "claim_project_qa", None)
+        if not callable(claim):
+            return False
+        with self._active_lock:
+            if self.project_qa_active:
+                return False
+            self.project_qa_active = True
+        try:
+            job = claim()
+        except Exception:
+            with self._active_lock:
+                self.project_qa_active = False
+            raise
+        if not job:
+            with self._active_lock:
+                self.project_qa_active = False
+            return False
+        self._dispatch(self._run_project_qa, job, background=background)
+        return True
+
+    def _run_project_qa(self, job: dict) -> None:
+        try:
+            from .services.project_qa_runner import process_turn
+            process_turn(self.store, job, self.stop_event)
+        finally:
+            with self._active_lock:
+                self.project_qa_active = False
 
     def _process_workshop(self, *, background: bool = False) -> bool:
         with self._active_lock:

@@ -106,6 +106,16 @@
           ? '/?request=' + encodeURIComponent(requestedTask) + (linkParams.get('acceptance') === '1' ? '&acceptance=1' : '') : '/';
         for(const key of ['intake','workshop','workshop-public']){const id=linkParams.get(key)||'';
           if(destination==='/'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))destination='/?'+key+'='+encodeURIComponent(id);}
+        if (linkParams.get('project_qa') === '1') {
+          const chat = new URL('/project-qa', location.origin);
+          const project = linkParams.get('project') || '';
+          const conversation = linkParams.get('conversation') || '';
+          if (/^[\w.-]{1,96}$/.test(project)) chat.searchParams.set('project', project);
+          if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conversation)) {
+            chat.searchParams.set('conversation', conversation);
+          }
+          destination = chat.pathname + chat.search;
+        }
         setTimeout(() => { location.href = destination; }, 350);
       } catch (failure) {
         error.textContent = failure.name === 'AbortError' ? '连接超时，请稍后重试。' : (failure.message || '暂时无法连接，请重试。');

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="{{ 'workshop-custom' if appearance_theme.is_custom|default(false) else appearance.theme_id }}" data-appearance-theme="{{ appearance.theme_id }}" data-theme-mode="{{ appearance_theme.mode }}" data-font-size="{{ appearance.font_size }}" data-density="{{ appearance.density }}" data-motion="{{ appearance.motion }}" style="{{ appearance_style }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="{{ appearance_theme.tokens['skin-bg'] }}">
+  <title>项目问答 · AutoDev</title>
+  <link rel="icon" href="/static/brand/favicon.ico?v={{ app_version }}" sizes="any">
+  <link rel="stylesheet" href="/static/styles.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/themes.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/theme-components.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/project-qa.css?v={{ app_version }}">
+  {% include 'media-head.html' %}
+</head>
+<body class="mint-ui qa-workspace">
+  <svg class="qa-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="qa-panel-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+    <symbol id="qa-image-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 17 5-5 4 4 3-3 5 5"/><circle cx="15" cy="9" r="1.2"/></symbol>
+    <symbol id="qa-file-icon" viewBox="0 0 24 24"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10zM13 3v7h7M8 14h8m-8 3h6"/></symbol>
+    <symbol id="qa-upload-icon" viewBox="0 0 24 24"><path d="M12 20V4m-6 6 6-6 6 6"/></symbol>
+    <symbol id="qa-download-icon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="qa-close-icon" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="qa-stop-icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  </svg>
+  {% macro icon(name, local=false) -%}
+    <svg class="qa-icon" aria-hidden="true"><use href="{{ '#qa-' ~ name ~ '-icon' if local else '/static/editorial-icons.svg#' ~ name }}"></use></svg>
+  {%- endmacro %}
+  <div id="qa-shell" class="qa-shell" data-max-files="{{ max_files }}" data-max-bytes="{{ max_bytes }}">
+    <div class="qa-scrim" id="qa-scrim" hidden></div>
+    <aside class="qa-history" id="qa-history" aria-label="对话历史">
+      <a class="qa-brand" href="/" title="返回 AutoDev 工作台">
+        <img src="{{ ui_media_url('/static/brand/autodev-sidebar-mark.png') }}" alt="">
+        <span>AutoDev</span>
+      </a>
+      <button class="qa-control qa-new" type="button" id="qa-new">{{ icon('plus') }} 新对话</button>
+      <label class="qa-search">
+        {{ icon('search') }}
+        <input type="search" id="qa-search" placeholder="搜索对话" aria-label="搜索对话标题或项目" maxlength="140">
+      </label>
+      <h2 class="qa-history-label">最近对话</h2>
+      <div id="qa-history-list" class="qa-history-list" aria-label="对话列表"></div>
+      <a href="/" class="qa-return">{{ icon('arrow-right') }} 返回工作台</a>
+    </aside>
+    <div class="qa-stage">
+      <header class="qa-top">
+        <div class="qa-top-title">
+          <button class="qa-control qa-icon-only" type="button" id="qa-toggle-history" aria-expanded="true" aria-controls="qa-history" aria-label="收起历史对话" title="历史对话">{{ icon('panel', true) }}</button>
+          <h1>项目问答</h1>
+        </div>
+        <div class="qa-top-controls">
+          <label class="qa-scope">
+            {{ icon('cube') }}
+            <select id="qa-scope" aria-label="项目范围"><option value="">全部可访问项目</option></select>
+          </label>
+          <button type="button" class="qa-control appearance-trigger" id="open-appearance" aria-label="选择个人主题">
+            <span aria-hidden="true" class="qa-appearance-icon">◐</span>
+            <span id="appearance-current-name">{{ appearance_theme.name }}</span>
+          </button>
+        </div>
+      </header>
+      <div class="qa-layout">
+        <main class="qa-chat is-empty" id="qa-chat">
+          <div id="qa-thread" class="qa-thread" tabindex="0" aria-label="对话内容">
+            <div class="qa-welcome" id="qa-welcome">
+              <span class="qa-orb" aria-hidden="true"></span>
+              <h2>你想问什么？</h2>
+            </div>
+            <div class="qa-turns qa-reading" id="qa-turns"></div>
+          </div>
+          <div class="qa-composer-area qa-reading">
+            <div class="qa-alert" id="qa-alert" role="alert" hidden></div>
+            <form class="qa-composer" id="qa-form" aria-label="发送项目问题">
+              <label class="sr-only" for="qa-question">项目问题</label>
+              <textarea id="qa-question" rows="2" maxlength="12000" placeholder="输入问题，或描述你想生成的图…"></textarea>
+              <div id="qa-draft-assets" class="qa-attachment-row" hidden></div>
+              <p id="qa-attachment-hint" class="qa-hint" hidden></p>
+              <div class="qa-compose-actions">
+                <div class="qa-attach-actions">
+                  <button class="qa-control" type="button" id="qa-attach" aria-controls="qa-attachment-menu" aria-expanded="false">{{ icon('plus') }} 附件</button>
+                  <div class="qa-attachment-menu" id="qa-attachment-menu" hidden>
+                    <button class="qa-control" type="button" id="qa-pick-image">{{ icon('image', true) }} 上传图片</button>
+                    <button class="qa-control" type="button" id="qa-pick-file">{{ icon('file', true) }} 上传文件</button>
+                    <small>也可拖入文件或粘贴截图，每个文件最多 {{ max_bytes // (1024 * 1024) }} MB。</small>
+                  </div>
+                  <input id="qa-image-input" type="file" accept="{{ image_accept }}" multiple hidden>
+                  <input id="qa-file-input" type="file" accept="{{ document_accept }}" multiple hidden>
+                </div>
+                <button class="qa-control qa-imagegen" type="button" id="qa-imagegen" aria-pressed="false" title="用 ImageGen 生成或修改图片">{{ icon('image', true) }} ImageGen</button>
+                <button class="qa-control qa-primary" type="submit" id="qa-send" disabled>{{ icon('upload', true) }} 发送</button>
+              </div>
+            </form>
+          </div>
+        </main>
+        <aside class="qa-preview" id="qa-preview" aria-labelledby="qa-preview-title" hidden>
+          <header class="qa-preview-head">
+            <h2 id="qa-preview-title"></h2>
+            <div class="qa-preview-actions">
+              <select id="qa-zoom" class="qa-control" aria-label="图像缩放" hidden>
+                <option value="fit">适合窗口</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option>
+              </select>
+              <a class="qa-control" id="qa-download" hidden>{{ icon('download', true) }} 下载</a>
+              <button class="qa-control qa-icon-only" id="qa-close-preview" type="button" aria-label="关闭预览" title="关闭预览">{{ icon('close', true) }}</button>
+            </div>
+          </header>
+          <div id="qa-preview-body" class="qa-preview-body" tabindex="0"></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+  <div id="qa-live" class="sr-only" role="status" aria-live="polite"></div>
+  <script>window.__USER__={{ user|tojson }};window.__APPEARANCE__={{ appearance|tojson }};window.__THEME__={{ appearance_theme|tojson }};</script>
+  <script type="module" src="/static/appearance-ui.js?v={{ app_version }}"></script>
+  <script defer src="/static/vendor/markdown/marked.umd.js?v={{ app_version }}"></script>
+  <script defer src="/static/vendor/markdown/purify.min.js?v={{ app_version }}"></script>
+  <script defer src="/static/project-qa.js?v={{ app_version }}"></script>
+</body>
+</html>

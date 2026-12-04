@@ -106,7 +106,7 @@ def main() -> None:
                 current_ids = worker.current_request_ids
                 current = current_ids[0] if current_ids else None
                 store.heartbeat(
-                    "working" if current_ids or worker.workshop_active_count else "idle",
+                    "working" if current_ids or worker.workshop_active_count or worker.project_qa_active else "idle",
                     current,
                     get_codex_usage(),
                     current_request_ids=current_ids,

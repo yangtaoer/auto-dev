@@ -427,6 +427,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .project-guide-list::-webkit-scrollbar-thumb { background: var(--editorial-orange); border-color: #ded8cc; }
 .project-guide-item { border-color: #d3ccbe !important; background: #f4f0e7 !important; }
 .project-guide-item > span, .guide-aliases code { color: var(--editorial-orange-ink) !important; }
+.qa-nav-link { text-decoration: none; }
+.qa-guide-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 5px; color: var(--skin-success); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.qa-guide-link .ui-icon { width: 14px; height: 14px; }
 .guide-aliases code { border-color: #c9b9ad !important; background: #fffaf1 !important; }
 
 .control-strip { gap: 12px; margin-bottom: 34px; }

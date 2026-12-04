@@ -22,7 +22,7 @@ class ImagegenCapabilities(BaseModel):
 
 
 def generate_native_images(*, cwd, prompt, execution, schema, required, progress, cancelled,
-                           state, service_name, developer_instructions, references=()):
+                           state, service_name, developer_instructions, references=(), config_overrides=()):
     from openai_codex import ApprovalMode, Codex, CodexConfig, LocalImageInput, Sandbox, SkillInput, TextInput
     runtime = resolve_codex_runtime(model=execution["model"])
     outputs, calls = state["outputs"], state["calls"]
@@ -35,7 +35,7 @@ def generate_native_images(*, cwd, prompt, execution, schema, required, progress
     final = None
     success = False
     with Codex(CodexConfig(codex_bin=runtime["path"], cwd=str(cwd), env=sanitized_process_env(),
-                           config_overrides=("mcp_servers={}", "features.image_generation=true"))) as codex:
+                           config_overrides=("mcp_servers={}", "features.image_generation=true", *config_overrides))) as codex:
         caps = codex._client.request("modelProvider/capabilities/read", {},
                                      response_model=ImagegenCapabilities)
         if not caps.image_generation:

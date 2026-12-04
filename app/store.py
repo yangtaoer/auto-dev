@@ -73,6 +73,22 @@ class LocalStore:
     def followup_update(self, item, **fields):
         from .services import request_followups
         return request_followups.update(item['id'], settings.runner_id, item['claim_token'], **fields)
+
+    def claim_project_qa(self):
+        from .services import project_qa
+        return project_qa.claim(settings.runner_id)
+
+    def project_qa_update(self, job, **fields):
+        from .services import project_qa
+        return project_qa.runner_update(job["id"], settings.runner_id, job["claim_token"], **fields)
+
+    def project_qa_asset(self, job, asset_id):
+        from .services import project_qa
+        return project_qa.runner_asset(job["id"], settings.runner_id, job["claim_token"], asset_id)["content"]
+
+    def project_qa_complete_image(self, job, answer, raw):
+        return self.project_qa_update(job, status="completed", answer=answer, image=raw)
+
     remote = False
 
     model_config = staticmethod(model_settings.for_request)
@@ -227,6 +243,27 @@ class RemoteStore:
         return self._json(self._request('PATCH', f"/api/runner/followups/{item['id']}", json={
             'runner_id': self.runner_id, 'claim_token': item['claim_token'], **fields,
         }))['item']
+
+    def claim_project_qa(self):
+        response = self._request("POST", "/api/runner/project-qa/claim", json={"runner_id": self.runner_id})
+        return None if response.status_code == 404 else self._json(response).get("job")
+
+    def project_qa_update(self, job, **fields):
+        return self._json(self._request("PATCH", f"/api/runner/project-qa/{job['id']}", json={
+            "runner_id": self.runner_id, "claim_token": job["claim_token"], **fields,
+        }, timeout=12.0))
+
+    def project_qa_asset(self, job, asset_id):
+        response = self._request("GET", f"/api/runner/project-qa/{job['id']}/assets/{asset_id}", params={
+            "runner_id": self.runner_id, "claim_token": job["claim_token"],
+        })
+        response.raise_for_status()
+        return response.content
+
+    def project_qa_complete_image(self, job, answer, raw):
+        return self._json(self._request("POST", f"/api/runner/project-qa/{job['id']}/complete-image", data={
+            "runner_id": self.runner_id, "claim_token": job["claim_token"], "answer": answer,
+        }, files={"file": ("project-design.png", raw, "application/octet-stream")}))
 
     def claim_control(self, active_ids):
         return self._json(self._request('POST', '/api/runner/controls/claim', json={

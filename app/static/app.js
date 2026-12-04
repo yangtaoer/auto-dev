@@ -608,7 +608,7 @@ function renderProjectGuide(){
   state.projectGuideSignature=signature;
   list.innerHTML=projects.length?projects.map((p,index)=>{
     const aliases=(p.routing_title_keywords||[]).map(value=>String(value).trim()).filter(Boolean);
-    return `<article class="project-guide-item"><span>${String(index+1).padStart(2,'0')}</span><div><strong>${escapeHtml(p.name)}</strong><div class="guide-aliases">${(aliases.length?aliases:[p.name]).map(alias=>`<code>【${escapeHtml(alias)}】</code>`).join('')}</div></div></article>`;
+    return `<article class="project-guide-item"><span>${String(index+1).padStart(2,'0')}</span><div><strong>${escapeHtml(p.name)}</strong><div class="guide-aliases">${(aliases.length?aliases:[p.name]).map(alias=>`<code>【${escapeHtml(alias)}】</code>`).join('')}</div><a class="qa-guide-link" href="/project-qa?project=${encodeURIComponent(p.project_key)}">${editorialIcon('message')} 问这个项目</a></div></article>`;
   }).join(''):'<div class="project-guide-empty">项目目录正在等待本机执行器同步</div>';
 }
 function renderAnalytics(){
@@ -1228,7 +1228,7 @@ function openUser(user=null){const form=document.querySelector('#user-form');for
 async function toggleUser(user){if(!user||user.id===USER.id)return;if(user.active&&!confirm(`确认禁用账号“${user.display_name}”？禁用后该账号会立即退出登录。`))return;try{await api(`/api/users/${user.id}`,{method:'PUT',body:JSON.stringify({username:user.username,display_name:user.display_name,emails:user.emails||[user.email],role:user.role,active:!user.active})});toast(user.active?'账号已禁用':'账号已启用');await refresh()}catch(err){toast(err.message)}}
 function closeModals(){document.querySelectorAll('.modal-backdrop').forEach(x=>x.hidden=true)}
 
-document.querySelectorAll('.nav-item').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.view));
+document.querySelectorAll('.nav-item[data-view]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.view));
 document.querySelectorAll('[data-view-link]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.viewLink));
 document.querySelector('#orb-activity-console').addEventListener('click',toggleSidebarTasks);
 document.querySelector('#close-sidebar-tasks').addEventListener('click',()=>closeSidebarTasks());

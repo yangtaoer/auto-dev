@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from io import BytesIO
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from PIL import Image
+
+
+class ProjectQaTests(unittest.TestCase):
+    def setUp(self):
+        from fastapi.testclient import TestClient
+        from app import db, main
+        from app.services import project_qa
+
+        self.db, self.service = db, project_qa
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        settings = main.settings
+        changes = {
+            "data_dir": folder, "worker_enabled": False, "seed_demo": True,
+            "environment": "development", "runner_token": "project-qa-test-token", "redis_url": "",
+        }
+        old = {key: getattr(settings, key) for key in changes}
+        for key, value in changes.items():
+            object.__setattr__(settings, key, value)
+        self.addCleanup(lambda: [object.__setattr__(settings, key, value) for key, value in old.items()])
+        db.init_db()
+        self.actor = db.row("SELECT * FROM users WHERE role='pm'")
+        self.admin = db.row("SELECT * FROM users WHERE role='admin'")
+        self.project = db.row("SELECT * FROM projects ORDER BY id LIMIT 1")
+        self.client = self.enterContext(TestClient(main.app))
+        session, _ = db.create_session(self.actor["id"])
+        self.client.cookies.set("autodev_session", session)
+        self.headers = {"Authorization": "Bearer project-qa-test-token"}
+        self.conversation_id = str(uuid4())
+        self.conversations = "/api/project-qa/conversations"
+        self.path = f"{self.conversations}/{self.conversation_id}"
+        self.runner_path = "/api/runner/project-qa"
+        self.create()
+
+    @staticmethod
+    def png():
+        data = BytesIO()
+        with Image.new("RGB", (120, 72), "#f5f7f0") as image:
+            image.save(data, "PNG")
+        return data.getvalue()
+
+    def create(self, project_key=""):
+        response = self.client.post(self.conversations, json={"id": self.conversation_id, "project_key": project_key})
+        self.assertEqual(response.status_code, 201, response.text)
+        return response.json()["conversation"]
+
+    def add_record(self, actor, number, title, project=None):
+        project = project or self.project
+        identifier = self.db.create_delivery_request(project, actor["id"], number, project["delivery_mode"], [])
+        self.db.update_request(identifier, status="delivered", title=title, requirement_summary="回执按要求核对。",
+                               result_summary="已交付回执模块。", completed_at=self.db.utc_now())
+        return identifier
+
+    def send(self, question, **fields):
+        response = self.client.post(self.path + "/turns", json={"id": str(uuid4()), "question": question, **fields})
+        self.assertEqual(response.status_code, 201, response.text)
+        return response.json()["turn"]
+
+    def upload(self, filename, body, asset_id=None):
+        asset_id = asset_id or str(uuid4())
+        response = self.client.put(self.path + "/assets/" + asset_id, files={"file": (filename, body)})
+        self.assertEqual(response.status_code, 201, response.text)
+        return response.json()["asset"]
+
+    def claim(self):
+        response = self.client.post(self.runner_path + "/claim", headers=self.headers,
+                                    json={"runner_id": self.project["runner_id"]})
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()["job"]
+
+    def update(self, job, **fields):
+        return self.client.patch(self.runner_path + "/" + job["id"], headers=self.headers, json={
+            "runner_id": self.project["runner_id"], "claim_token": job["claim_token"], **fields,
+        })
+
+    def complete_image(self, job, body):
+        return self.client.post(self.runner_path + "/" + job["id"] + "/complete-image", headers=self.headers,
+                                data={"runner_id": self.project["runner_id"], "claim_token": job["claim_token"],
+                                      "answer": "流程图已生成。"}, files={"file": ("diagram.png", body, "image/png")})
+
+    def detail(self):
+        response = self.client.get(self.path)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def test_read_only_evidence_obeys_task_visibility_and_survives_migration(self):
+        visible = self.add_record(self.actor, 1701234, "回执验收")
+        hidden = self.add_record(self.admin, 1701235, "其他账号的交付")
+        turn = self.send("TFS #1701234 交付了什么？", project_key=self.project["project_key"])
+        self.assertEqual(turn["status"], "queued")
+        self.assertEqual(self.client.post(self.runner_path + "/claim", json={
+            "runner_id": self.project["runner_id"],
+        }).status_code, 401)
+        job = self.claim()
+        self.assertEqual({source["request_id"] for source in job["sources"]}, {visible})
+        citation = next(source for source in job["sources"] if source["kind"] == "delivery")
+        self.assertEqual(self.update(job, status="completed", answer=f"已交付回执模块。[{citation['number']}]").status_code, 200)
+        self.db.init_db()
+        data = self.detail()["turns"][0]
+        self.assertEqual(data["sources"][0]["href"], f"/?request={visible}")
+        self.assertNotIn("claim_token", data)
+        self.assertEqual(self.db.request_detail(hidden)["status"], "delivered")
+
+    def test_attachment_idempotency_preview_and_account_isolation(self):
+        asset = self.upload("验收说明.txt", "验收须核对回执。".encode())
+        self.assertEqual(self.upload("验收说明.txt", "验收须核对回执。".encode(), asset["id"]), asset)
+        asset_path = self.path + "/assets/" + asset["id"]
+        self.assertIn("核对回执", self.client.get(asset_path + "/preview").json()["text"])
+        self.assertEqual(self.client.get(asset_path).headers["cache-control"], "no-store")
+        invalid = self.client.put(self.path + "/assets/" + str(uuid4()), files={"file": ("invalid.png", b"<svg/>")})
+        self.assertEqual(invalid.status_code, 422)
+        self.send("", assets=[asset["id"]])
+        self.assertEqual(self.detail()["draft_assets"], [])
+        self.assertEqual(self.client.delete(asset_path).status_code, 204)
+        self.assertEqual(self.client.get(asset_path).status_code, 200)
+        admin_session, _ = self.db.create_session(self.admin["id"])
+        self.client.cookies.set("autodev_session", admin_session)
+        self.assertEqual(self.client.get(self.path).status_code, 404)
+        self.assertEqual(self.client.get(asset_path).status_code, 404)
+        self.assertEqual(self.client.get(self.conversations).json()["conversations"], [])
+
+    def test_image_queue_native_result_and_generated_reference(self):
+        original = self.upload("回执.png", self.png())
+        turn = self.send("参考截图，用 ImageGen 优化回执详情页。", assets=[original["id"]])
+        self.assertEqual(turn["mode"], "image")
+        job = self.claim()
+        file_path = f"{self.runner_path}/{job['id']}/assets/{original['id']}"
+        params = {"runner_id": self.project["runner_id"], "claim_token": job["claim_token"]}
+        self.assertEqual(self.client.get(file_path, headers=self.headers, params=params).content, self.png())
+        unrelated = self.upload("另一个文件.png", self.png())
+        self.assertEqual(self.client.get(
+            file_path.replace(original["id"], unrelated["id"]), headers=self.headers, params=params,
+        ).status_code, 404)
+        self.assertEqual(self.complete_image(job, b"fake").status_code, 422)
+        self.assertEqual(self.complete_image(job, self.png()).json(), {"status": "completed"})
+        self.complete_image(job, self.png())  # Safe after a lost response.
+        assets = self.detail()["turns"][0]["assets"]
+        self.assertEqual(len(assets), 1)
+        generated = assets[0]
+        self.assertEqual(self.client.get(self.path + "/assets/" + generated["id"]).content, self.png())
+        self.send("把上一张图补上异常分支。", assets=[generated["id"]], imagegen=True)
+        self.assertEqual([image["id"] for image in self.claim()["images"]], [generated["id"]])
+
+    def test_idempotent_send_and_runner_stop_retry_are_attempt_scoped(self):
+        key = str(uuid4())
+        payload = {"id": key, "question": "最近交付了什么？"}
+        for _ in range(2):
+            self.assertEqual(self.client.post(self.path + "/turns", json=payload).status_code, 201)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            claimed = list(pool.map(lambda _: self.service.claim(self.project["runner_id"]), range(2)))
+        job = next(item for item in claimed if item)
+        self.assertEqual(sum(bool(item) for item in claimed), 1)
+        self.assertEqual(self.update(job, progress="正在回答", answer="阶段性结果").status_code, 200)
+        path = self.path + f"/turns/{key}/actions"
+        self.assertEqual(self.client.post(path, json={"action": "stop", "attempt": 1}).json()["turn"]["status"], "stopping")
+        self.assertEqual(self.update(job, status="stopped").json()["status"], "stopped")
+        self.assertEqual(self.detail()["turns"][0]["answer"], "阶段性结果")
+        for _ in range(2):
+            self.assertEqual(self.client.post(path, json={"action": "retry", "attempt": 1}).json()["turn"]["attempt"], 2)
+        resumed = self.claim()
+        self.assertNotEqual(job["claim_token"], resumed["claim_token"])
+        self.assertEqual(self.update(job, status="completed", answer="过时结果").status_code, 403)
+        self.assertEqual(self.update(resumed, status="completed", answer="本轮回复完成").status_code, 200)
+        self.assertEqual(len(self.detail()["turns"]), 1)
+
+    def test_expired_turn_and_older_history_keep_their_own_inputs(self):
+        upload = self.upload("流程.txt", "步骤一打开回执，步骤二核对。".encode())
+        self.send("这份流程如何验收？", assets=[upload["id"]])
+        job = self.claim()
+        self.update(job, status="completed", answer="检查回执。[1]")
+        turn = self.send("再说明异常处理。")
+        claimed = self.claim()
+        self.assertEqual(claimed["sources"][0]["asset_id"], upload["id"])
+        self.assertEqual(claimed["history"][0]["answer"], "检查回执。[1]")
+        past = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()
+        with self.db.transaction() as conn:
+            conn.execute("UPDATE project_qa_turns SET updated_at=? WHERE id=?", (past, turn["id"]))
+        self.assertEqual(self.detail()["turns"][-1]["status"], "failed")
+        self.assertEqual(self.update(claimed, status="completed", answer="已断开").json()["status"], "failed")
+
+    def test_worker_dispatches_multimodal_job_without_delivery_changes(self):
+        from app.orchestrator import Worker
+        from app.store import LocalStore
+        self.send("画一张测试流程图。")
+        with patch("app.services.project_qa_runner.imagegen", return_value=("已生成流程图。", self.png())) as imagegen:
+            self.assertTrue(Worker(store=LocalStore())._process_project_qa())
+        self.assertEqual(imagegen.call_count, 1)
+        self.assertEqual(self.detail()["turns"][0]["status"], "completed")
+        self.assertFalse(self.db.rows("SELECT id FROM delivery_requests"))
+
+    def test_page_inherits_account_theme_and_returns_through_login(self):
+        appearance = {"theme_id": "orbital-station", "font_size": "large", "density": "comfortable", "motion": "reduced"}
+        self.assertEqual(self.client.put("/api/me/appearance", json=appearance).status_code, 200)
+        page = self.client.get("/project-qa")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('data-theme-mode="dark"', page.text)
+        self.assertIn('data-font-size="large"', page.text)
+        self.assertIn('href="/project-qa"', self.client.get("/").text)
+        self.client.cookies.clear()
+        route = "/project-qa?conversation=" + self.conversation_id + "&return=https://example.invalid"
+        redirected = self.client.get(route, follow_redirects=False)
+        self.assertEqual(redirected.headers["location"], "/login?project_qa=1&conversation=" + self.conversation_id)
+
+
+if __name__ == "__main__":
+    unittest.main()

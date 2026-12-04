@@ -92,7 +92,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.54",
+    version="1.0-Beta.55",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -886,6 +886,10 @@ def login_brand_media() -> dict[str, str]:
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
     if get_session_user(request.cookies.get("autodev_session")):
+        if request.query_params.get("project_qa") == "1":
+            from .project_qa_api import return_query
+            query = return_query(request)
+            return RedirectResponse("/project-qa" + ("?" + query if query else ""), status_code=303)
         return RedirectResponse("/" + request_deep_link(request), status_code=303)
     login_theme = ui_preferences.theme(request.cookies.get("autodev_theme"))
     return templates.TemplateResponse(
@@ -3239,6 +3243,8 @@ from .workshop_api import router as workshop_router
 from .business_logic_api import router as business_logic_router
 app.include_router(workshop_router)
 app.include_router(business_logic_router)
+from .project_qa_api import router as project_qa_router
+app.include_router(project_qa_router)
 
 
 if __name__ == "__main__":
