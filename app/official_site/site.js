@@ -1,18 +1,20 @@
-import { createMotionScenes } from "./motion.js?v=52";
+import { createMotionScenes } from "./motion.js?v=53";
+import { createDeliveryStory } from "./story.js?v=53";
 
 const byId = (id) => document.getElementById(id);
 const asset = (frame) => "./assets/" + frame.file + ".webp";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const effects = createMotionScenes();
+const story = createDeliveryStory(byId("workflow"));
 const toggle = byId("motion-toggle");
 const lightbox = byId("lightbox");
 const sheet = byId("download-sheet");
 const preferenceKey = "autodev-official-motion";
 
 const desktopFrames = [
-  { file: "tour-desktop", title: "任务总览", caption: "团队看板汇总任务状态与最新进展。", alt: "团队任务总览，需求卡片显示任务编号、当前进展和执行阶段" },
-  { file: "desk-execution", title: "执行进展", caption: "查看研发验证耗时与清单校验记录。", alt: "需求 2048 正在研发验证，详情页列出执行阶段、耗时和回复" },
-  { file: "desk-delivery", title: "交付记录", caption: "查收导出组件、索引 SQL、配置文件与交付回执。", alt: "需求 2048 的交付详情，含组件 ZIP、索引 SQL、配置 YML 和回执" },
+  { file: "tour-desktop", title: "任务总览", alt: "团队任务总览，需求卡片显示任务编号、当前进展和执行阶段" },
+  { file: "desk-execution", title: "研发验证", alt: "需求 2048 正在研发验证，详情页列出执行阶段、耗时和回复" },
+  { file: "desk-delivery", title: "交付回执", alt: "需求 2048 的交付详情，含组件 ZIP、索引 SQL、配置 YML 和回执" },
 ];
 const mobileFrames = [
   { file: "tour-submit", title: "提交任务", alt: "手机提交任务，TFS 需求编号为 2048" },
@@ -135,15 +137,6 @@ function showScreen(root, image, panel, tabs, index, frame) {
   panel.setAttribute("aria-labelledby", tabs[index].id);
 }
 
-const deskRoot = byId("workflow");
-const deskTabs = [...deskRoot.querySelectorAll("[data-tab]")];
-const desk = register(deskRoot, "桌面", desktopFrames.length, 7600, (index) => {
-  const frame = desktopFrames[index];
-  byId("desk-caption").textContent = frame.caption;
-  showScreen(deskRoot, byId("desk-image"), byId("desk-view"), deskTabs, index, frame);
-});
-bindTabs(deskTabs, desk);
-
 const engineRoot = byId("platform");
 const phaseInputs = [...engineRoot.querySelectorAll('input[name="engine-phase"]')];
 const engine = register(engineRoot, "环节", phaseInputs.length, 6200, (index) => {
@@ -231,11 +224,12 @@ function showSlide(index) {
 document.querySelectorAll("[data-enlarge]").forEach((link) => {
   link.addEventListener("click", (event) => {
     if (typeof lightbox.showModal !== "function" || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
     const isDesk = link.dataset.enlarge === "desk";
+    const current = isDesk ? desktopFrames.find((frame) => new URL(asset(frame), document.baseURI).href === link.href) : currentPhone(phone.index);
+    if (!current) return;
+    event.preventDefault();
     lightbox.dataset.gallery = isDesk ? "desk" : "phone";
     slides = isDesk ? desktopFrames : mobileGallery;
-    const current = isDesk ? desktopFrames[desk.index] : currentPhone(phone.index);
     thumbnails.replaceChildren(...slides.map((frame, index) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -316,6 +310,7 @@ function syncPageMotion() {
   toggle.setAttribute("aria-label", toggle.title);
   reels.forEach(paintControl);
   effects.setActive(pageActive);
+  story.sync(enabled, document.hidden || lightbox.open || sheet.open);
   syncClock();
 }
 toggle.addEventListener("click", () => {
@@ -333,5 +328,6 @@ window.addEventListener("pageshow", syncPageMotion);
 window.addEventListener("pagehide", () => {
   pageActive = false;
   effects.setActive(false);
+  story.sync(!paused && !reduced.matches, true);
   syncClock();
 });

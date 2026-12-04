@@ -36,7 +36,6 @@ export function createMotionScenes() {
   const hero = document.querySelector(".hero");
   const art = hero.querySelector(".hero-art");
   const product = document.getElementById("workflow");
-  const desk = product.querySelector(".desk-crop");
   const architecture = document.getElementById("platform");
   const relay = document.getElementById("relay");
   const downloads = document.getElementById("download");
@@ -73,7 +72,6 @@ export function createMotionScenes() {
     const distance = root.scrollHeight - height;
     const header = masthead.offsetHeight;
     const heroBox = hero.getBoundingClientRect();
-    const deskBox = desk.getBoundingClientRect();
     const relayBox = relay.getBoundingClientRect();
     const phoneBox = phone.getBoundingClientRect();
     if (!observed) {
@@ -88,7 +86,6 @@ export function createMotionScenes() {
     exit = clamp((header - heroBox.top) / Math.max(1, heroBox.height));
     root.style.setProperty("--page-read", distance > 0 ? clamp(window.scrollY / distance) : 0);
     hero.style.setProperty("--hero-lift", (exit * 38).toFixed(1) + "px");
-    product.style.setProperty("--desk-travel", ((travel(deskBox) - .5) * Math.min(17, deskBox.height * .025)).toFixed(1) + "px");
     architecture.style.setProperty("--engine-zoom", (.973 + arrival * .027).toFixed(4));
     architecture.style.setProperty("--engine-lift", ((1 - arrival) * 12).toFixed(1) + "px");
     downloads.style.setProperty("--metal-travel", ((travel(phoneBox) - .5) * Math.min(18, phoneBox.height * .025)).toFixed(1) + "px");

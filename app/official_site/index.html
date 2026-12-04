@@ -14,8 +14,9 @@
   <link rel="preload" as="image" href="./assets/loop-studio.webp" fetchpriority="high">
   <link rel="preload" as="font" type="font/woff2" href="./assets/instrument-sans-latin.woff2" crossorigin>
   <link rel="stylesheet" href="./style.css?v=52">
-  <link rel="stylesheet" href="./exhibits.css?v=52">
-  <script type="module" src="./site.js?v=52"></script>
+  <link rel="stylesheet" href="./exhibits.css?v=53">
+  <link rel="stylesheet" href="./story.css?v=53">
+  <script type="module" src="./site.js?v=53"></script>
   <title>AutoDev · 自主研发交付平台</title>
 </head>
 <body id="top">
@@ -45,32 +46,66 @@
       </div>
     </section>
 
-    <section class="product section" id="workflow" aria-labelledby="product-title" data-reel>
-      <div class="desk-scene">
-        <div class="desk-crop">
-          <div class="desk-rig gallery" id="desk-view" role="tabpanel" aria-labelledby="desk-tab-0">
-            <img class="studio-photo" src="./assets/desk-atelier.webp" width="1860" height="807" loading="lazy" alt="">
-            <a class="desk-display" data-enlarge="desk" href="./assets/tour-desktop.webp" aria-label="放大任务总览">
-              <img id="desk-image" class="actual-screen" src="./assets/tour-desktop.webp" width="2040" height="1260" loading="lazy" alt="桌面任务总览，展示团队任务的最新进展与执行阶段">
-            </a>
-          </div>
-        </div>
-        <div class="frame desk-layout">
-          <div class="desk-copy">
-            <h2 id="product-title">研发工作台</h2>
-            <p class="case-ref"><span>#2048</span> 交付清单导出</p>
-            <p id="desk-caption" class="scene-note">团队看板汇总任务状态与最新进展。</p>
-            <a class="detail-link" data-enlarge="desk" href="./assets/tour-desktop.webp"><i class="icon expand" aria-hidden="true"></i> 放大界面</a>
-          </div>
-        </div>
+    <section class="product section story" id="workflow" aria-labelledby="product-title">
+      <div class="frame story-heading">
+        <div><p class="case-line">研发工作台 <i aria-hidden="true"></i> 示例需求 <span>#2048</span></p><h2 id="product-title">交付清单导出</h2></div>
+        <a class="story-skip" href="#platform">跳至执行架构 <i class="icon down" aria-hidden="true"></i></a>
       </div>
-      <div class="frame contact-tray">
-        <div class="contact-list" role="tablist" aria-label="桌面工作台视图">
-          <a id="desk-tab-0" class="contact-tab" data-tab="0" role="tab" aria-selected="true" aria-controls="desk-view" href="./assets/tour-desktop.webp"><img src="./assets/tour-desktop.webp" width="2040" height="1260" loading="lazy" alt=""><span>任务总览</span></a>
-          <a id="desk-tab-1" class="contact-tab" data-tab="1" role="tab" aria-selected="false" aria-controls="desk-view" href="./assets/desk-execution.webp"><img src="./assets/desk-execution.webp" width="2040" height="1260" loading="lazy" alt=""><span>执行进展</span></a>
-          <a id="desk-tab-2" class="contact-tab" data-tab="2" role="tab" aria-selected="false" aria-controls="desk-view" href="./assets/desk-delivery.webp"><img src="./assets/desk-delivery.webp" width="2040" height="1260" loading="lazy" alt=""><span>交付记录</span></a>
+      <div class="frame story-track">
+        <aside class="story-aside" aria-label="需求交付画面与章节">
+          <div class="story-frame" id="desk-view">
+            <div class="story-camera" aria-hidden="true">
+              <div class="story-studio">
+                <img class="plate-photo" src="./assets/desk-atelier.webp" width="1860" height="807" loading="lazy" alt="">
+                <div class="story-monitor">
+                  <img id="desk-image" src="./assets/tour-desktop.webp" width="2040" height="1260" loading="lazy" alt="">
+                  <img class="verify-screen" src="./assets/desk-execution.webp" width="2040" height="1260" loading="lazy" alt="">
+                </div>
+              </div>
+            </div>
+            <div class="story-archive" aria-hidden="true">
+              <div class="story-receipt-rig">
+                <img class="plate-photo" src="./assets/receipt-studio.webp" width="1536" height="1024" loading="lazy" alt="">
+                <div class="receipt-screen"><img src="./assets/desk-delivery.webp" width="2040" height="1260" loading="lazy" alt=""></div>
+                <span class="file-stamp stamp-zip">ZIP</span><span class="file-stamp stamp-sql">SQL</span><span class="file-stamp stamp-yml">YML</span>
+              </div>
+            </div>
+            <a class="story-open" data-enlarge="desk" href="./assets/tour-desktop.webp" aria-label="放大任务总览" title="放大任务总览"><i class="icon expand" aria-hidden="true"></i></a>
+          </div>
+          <nav class="story-nav" aria-label="交付故事章节">
+            <div class="story-rail" aria-hidden="true"><i></i></div>
+            <a href="#story-intake">任务总览</a><a href="#story-validation">研发验证</a><a href="#story-receipt">交付回执</a>
+          </nav>
+        </aside>
+        <div class="story-chapters">
+          <article class="story-chapter" id="story-intake" aria-labelledby="intake-title">
+            <div class="story-copy">
+              <h3 id="intake-title">需求进入看板</h3>
+              <p>项目经理提交「交付清单导出」后，#2048 出现在团队看板上，进入研发验证。</p>
+              <div class="story-fact"><span>任务类型</span><b>自主研发</b></div>
+              <a class="story-detail" data-enlarge="desk" href="./assets/tour-desktop.webp">查看任务总览 <i class="icon outward" aria-hidden="true"></i></a>
+            </div>
+            <a class="story-inline" data-enlarge="desk" href="./assets/tour-desktop.webp" aria-label="放大任务总览"><img src="./assets/tour-desktop.webp" width="2040" height="1260" loading="lazy" alt="团队看板中，交付清单导出已进入研发阶段"></a>
+          </article>
+          <article class="story-chapter" id="story-validation" aria-labelledby="validation-title">
+            <div class="story-copy">
+              <h3 id="validation-title">逐项核对清单</h3>
+              <p>DevCore 按归档目录和文件名排序，记录每份产物的版本与校验值，核对导出结果。</p>
+              <div class="story-fact"><span>校验算法</span><b lang="en">SHA-256</b></div>
+              <a class="story-detail" data-enlarge="desk" href="./assets/desk-execution.webp">查看验证记录 <i class="icon outward" aria-hidden="true"></i></a>
+            </div>
+            <a class="story-inline" data-enlarge="desk" href="./assets/desk-execution.webp" aria-label="放大研发验证记录"><img src="./assets/desk-execution.webp" width="2040" height="1260" loading="lazy" alt="研发验证记录展示清单排序、版本和 SHA-256 校验"></a>
+          </article>
+          <article class="story-chapter" id="story-receipt" aria-labelledby="receipt-title">
+            <div class="story-copy">
+              <h3 id="receipt-title">三份产物归档</h3>
+              <p>导出组件、索引脚本和配置文件回到同一张交付单，提交人收到回执。</p>
+              <ul class="receipt-files" aria-label="已归档的交付产物"><li><span>ZIP</span>交付清单导出组件</li><li><span>SQL</span>清单归档索引</li><li><span>YML</span>清单导出配置</li></ul>
+              <a class="story-detail" data-enlarge="desk" href="./assets/desk-delivery.webp">查看交付回执 <i class="icon outward" aria-hidden="true"></i></a>
+            </div>
+            <a class="story-inline" data-enlarge="desk" href="./assets/desk-delivery.webp" aria-label="放大交付回执"><img src="./assets/desk-delivery.webp" width="2040" height="1260" loading="lazy" alt="交付结果列出组件 ZIP、索引 SQL、配置 YML 和回执"></a>
+          </article>
         </div>
-        <button class="round-control exhibit-play" type="button" data-play aria-label="暂停桌面轮播" hidden><i class="icon transport" aria-hidden="true"></i></button>
       </div>
     </section>
 

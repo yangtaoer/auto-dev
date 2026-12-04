@@ -29,12 +29,18 @@ class Links(HTMLParser):
         self.direct_files = set()
         self.visible_copy = []
         self.in_details = False
+        self.chapters = []
+        self.chapter_links = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "details":
             self.in_details = "open" not in attrs
         href = attrs.get("href", "")
+        if tag == "article" and attrs.get("class") == "story-chapter":
+            self.chapters.append(attrs["id"])
+        if tag == "a" and href.startswith("#story-"):
+            self.chapter_links.append(href[1:])
         src = attrs.get("src", "")
         if tag == "a" and href.startswith("./downloads/"):
             name = href.rsplit("/", 1)[1]
@@ -61,6 +67,7 @@ with TestClient(main.app) as client:
     assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
     links = Links()
     links.feed(page.text)
+    assert links.chapter_links == links.chapters == ["story-intake", "story-validation", "story-receipt"]
     profile_name = "AutoDev-iOS-Web-App.mobileconfig"
     catalog = client.get("/official/releases.json").json()["packages"]
     assert links.files == {*catalog, profile_name}
