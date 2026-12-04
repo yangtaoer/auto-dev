@@ -1,9 +1,9 @@
 /* The orange character and its physically connected miniature garden. */
 import * as THREE from './vendor/three/three.module.js';
-import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.53';
-import {GardenDirector} from './garden-motion.js?v=1.0-Beta.53';
-import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.53';
-import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.53';
+import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.54';
+import {GardenDirector} from './garden-motion.js?v=1.0-Beta.54';
+import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.54';
+import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.54';
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const instanceSeed = () => {

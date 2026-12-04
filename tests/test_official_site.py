@@ -64,6 +64,11 @@ target.mkdir(parents=True)
 with TestClient(main.app) as client:
     page = client.get("/official/")
     assert page.status_code == 200 and "自主研发交付平台" in page.text
+    for path in ("/official/", "/official/index.html", "/official/releases.json"):
+        fresh = client.get(path)
+        assert fresh.status_code == 200 and fresh.headers["cache-control"] == "no-cache", path
+        revalidated = client.get(path, headers={"If-None-Match": fresh.headers["etag"]})
+        assert revalidated.status_code == 304 and revalidated.headers["cache-control"] == "no-cache", path
     assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
     links = Links()
     links.feed(page.text)

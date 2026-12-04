@@ -1,5 +1,5 @@
 import { createMotionScenes } from "./motion.js?v=53";
-import { createDeliveryStory } from "./story.js?v=53";
+import { createDeliveryStory } from "./story.js?v=54";
 
 const byId = (id) => document.getElementById(id);
 const asset = (frame) => "./assets/" + frame.file + ".webp";
@@ -310,7 +310,7 @@ function syncPageMotion() {
   toggle.setAttribute("aria-label", toggle.title);
   reels.forEach(paintControl);
   effects.setActive(pageActive);
-  story.sync(enabled, document.hidden || lightbox.open || sheet.open);
+  story?.sync(enabled, document.hidden || lightbox.open || sheet.open);
   syncClock();
 }
 toggle.addEventListener("click", () => {
@@ -328,6 +328,6 @@ window.addEventListener("pageshow", syncPageMotion);
 window.addEventListener("pagehide", () => {
   pageActive = false;
   effects.setActive(false);
-  story.sync(!paused && !reduced.matches, true);
+  story?.sync(!paused && !reduced.matches, true);
   syncClock();
 });

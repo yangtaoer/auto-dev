@@ -16,7 +16,8 @@ export function chapterPosition(stops, readingPoint) {
 }
 
 export function createDeliveryStory(root) {
-  const track = root.querySelector(".story-track");
+  const track = root?.querySelector(".story-track");
+  if (!track) return null;
   const aside = root.querySelector(".story-aside");
   const open = root.querySelector(".story-open");
   const chapters = [...root.querySelectorAll(".story-chapter")];
@@ -24,7 +25,7 @@ export function createDeliveryStory(root) {
   const links = [...root.querySelectorAll(".story-nav a")];
   const compact = matchMedia("(max-width: 780px)");
   const roomy = matchMedia("(min-height: 560px) and (min-width: 300px)");
-  const canPin = CSS.supports("position", "sticky") && CSS.supports("clip-path", "inset(0)");
+  const canPin = window.CSS?.supports?.("position", "sticky") && CSS.supports("clip-path", "inset(0)");
   const initialTarget = chapters.find((chapter) => "#" + chapter.id === location.hash);
   let mode = "";
   let enabled = false;
@@ -187,6 +188,22 @@ export function createDeliveryStory(root) {
   compact.addEventListener("change", configure);
   roomy.addEventListener("change", configure);
   document.fonts?.ready.then(invalidate);
+
+  root.addEventListener("focusin", (event) => {
+    const target = event.target;
+    const chapter = target.closest(".story-chapter");
+    if (!chapter || !target.matches(":focus-visible") || root.dataset.storyLayout !== "pinned") return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== target || suspended) return;
+      const rect = target.getBoundingClientRect();
+      const top = compact.matches ? aside.getBoundingClientRect().bottom : parseFloat(getComputedStyle(aside).top);
+      if (rect.top >= top + 3 && rect.bottom <= document.documentElement.clientHeight - 3) return;
+      // A keyboard focus scroll can leave a chapter link underneath the sticky stage.
+      if (dirty) measure();
+      chapter.scrollIntoView({ block: "start", behavior: "instant" });
+      queue();
+    });
+  });
 
   links.forEach((link, index) => {
     link.addEventListener("click", (event) => {

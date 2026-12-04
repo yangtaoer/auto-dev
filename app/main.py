@@ -92,7 +92,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.53",
+    version="1.0-Beta.54",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -115,6 +115,9 @@ async def measure_read(request: Request, call_next):
     if path.startswith("/api/mobile/"):
         response.headers["Cache-Control"] = "no-store"
     if path.startswith("/official/"):
+        if path in {"/official/", "/official/index.html", "/official/releases.json"}:
+            # Revalidate the entry document before selecting its versioned front-end modules.
+            response.headers["Cache-Control"] = "no-cache"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
