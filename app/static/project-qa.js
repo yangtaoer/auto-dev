@@ -7,7 +7,6 @@
   const thread = $('qa-thread');
   const turns = $('qa-turns');
   const question = $('qa-question');
-  const scope = $('qa-scope');
   const overlay = matchMedia('(max-width: 750px)');
   const appUrl = shell.dataset.baseUrl || '/project-qa';
   const apiUrl = '/api/project-qa/conversations';
@@ -30,7 +29,6 @@
   const maxBytes = Number(shell.dataset.maxBytes);
   const maxFiles = Number(shell.dataset.maxFiles);
   const draftsInMemory = new Map();
-  let projects = [];
   let view;
   let pollTimer;
   let historyTimer;
@@ -145,22 +143,13 @@
     $('qa-history').inert = !open;
   }
 
-  function setScope(target) {
-    scope.replaceChildren(new Option('全部可访问项目', ''));
-    for (const project of projects) scope.add(new Option(project.name, project.project_key));
-    if (target.project && !projects.some(project => project.project_key === target.project)) {
-      scope.add(new Option('此前选择的项目', target.project));
-    }
-    scope.value = target.project;
-  }
-
   function activate(id, isSaved = false, project = '', push = false) {
     clearTimeout(pollTimer);
     closePreview(false);
     setAlert('');
     const saved = readStorage().drafts[id] || {};
     const target = draftsInMemory.get(id) || {
-      id, project: saved.project ?? project, scopeTouched: saved.project != null || Boolean(project),
+      id, project: saved.project ?? project,
       text: saved.text || '', imagegen: Boolean(saved.imagegen), sendKey: saved.sendKey || null,
       files: new Map((saved.references || []).map(asset => [asset.id, {
         id: asset.id, filename: asset.filename, status: 'ready', reference: true, asset,
@@ -173,7 +162,6 @@
     target.nodes.clear();
     thread.scrollTop = 0;
     question.value = target.text;
-    setScope(target);
     address(target, push);
     renderTurns(target, true);
     renderDraft(target);
@@ -258,8 +246,7 @@
         target.sendKey = null;
         target.imagegen = false;
       }
-      if (!target.scopeTouched) target.project = data.conversation.project_key;
-      setScope(target);
+      target.project = data.conversation.project_key;
       const drafts = new Map(data.draft_assets.map(asset => [asset.id, asset]));
       for (const [id, file] of target.files) {
         if (!file.reference && file.status === 'ready' && !drafts.has(id) && !target.sending) target.files.delete(id);
@@ -705,15 +692,19 @@
   function openSources(target, sources, number, trigger) {
     showPreview('回答依据', trigger);
     const body = $('qa-preview-body');
-    const kinds = {attachment: '会话附件', requirement: 'TFS 需求', delivery: '交付记录'};
+    const kinds = {
+      attachment: '会话附件', requirement: 'TFS 需求', delivery: '交付记录',
+      codex: '本机 Codex 会话', file: '本机代码与文件', skill: '本机技能资料', database: '达梦数据库',
+    };
     let selected;
     for (const source of sources) {
       const card = element('article', 'qa-source' + (source.number === number ? ' is-selected' : ''));
       card.append(
         element('h3', '', '[' + source.number + '] ' + source.title),
         element('small', '', [kinds[source.kind], source.project_name].filter(Boolean).join(' · ')),
-        element('p', '', source.excerpt),
       );
+      if (source.locator) card.append(element('small', 'qa-source-locator', source.locator));
+      card.append(element('p', '', source.excerpt));
       if (source.asset_id) {
         const asset = [...target.files.values()].map(file => file.asset).concat(
           target.turns.flatMap(turn => [...turn.inputs, ...turn.assets]),
@@ -755,19 +746,12 @@
   $('qa-toggle-history').addEventListener('click', () => setHistory(shell.dataset.history !== 'open'));
   $('qa-scrim').addEventListener('click', () => setHistory(false));
   $('qa-new').addEventListener('click', () => {
-    activate(uuid(), false, view.project, true);
+    activate(uuid(), false, '', true);
     question.focus();
   });
   overlay.addEventListener('change', event => {
     setHistory(!event.matches);
     chat.inert = event.matches && !$('qa-preview').hidden;
-  });
-  scope.addEventListener('change', () => {
-    view.project = scope.value;
-    view.scopeTouched = true;
-    view.sendKey = null;
-    saveDraft(view);
-    if (!view.saved) address(view);
   });
   $('qa-form').addEventListener('submit', send);
   question.addEventListener('input', () => {
@@ -863,8 +847,4 @@
   updateAccent();
   openFromUrl(true);
   loadHistory();
-  request('/api/projects').then(data => {
-    projects = data.projects;
-    setScope(view);
-  }).catch(error => setAlert(error.message));
 })();

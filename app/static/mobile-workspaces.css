@@ -25,6 +25,23 @@
   line-height: 1.25;
   text-decoration: none;
 }
+.mobile-version-notice {
+  position: fixed;
+  z-index: 20;
+  top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 8px 12px;
+  border: 1px solid var(--app-tab-line, #d6e0dd);
+  border-radius: 12px;
+  background: var(--app-tab-bg, #f9fcfa);
+  color: var(--app-tab-active, #152a2a);
+  font-size: 13px;
+  box-shadow: 0 4px 16px #10221b24;
+  pointer-events: none;
+}
 .app-tabbar a[aria-current="page"] {
   color: var(--app-tab-active, #085742);
   background: var(--app-tab-fill, #e0efe7);
@@ -55,8 +72,7 @@
 .qa-mobile .qa-shell { flex: 1 1 0; height: auto; }
 .qa-mobile .app-tabbar { position: relative; z-index: 1; flex: 0 0 auto; width: min(100%, 640px); }
 .qa-mobile .qa-top h1 { white-space: nowrap; }
-.qa-mobile .qa-top-controls, .qa-mobile .qa-scope { min-width: 0; }
-.qa-mobile .qa-scope select { text-overflow: ellipsis; }
+.qa-mobile .qa-top-controls { min-width: 0; }
 .qa-mobile .qa-composer textarea { font-size: 16px; }
 .qa-mobile .qa-history { padding-top: max(12px, env(safe-area-inset-top)); }
 .qa-mobile .qa-top { padding-top: max(8px, env(safe-area-inset-top)); }
@@ -68,7 +84,6 @@
   .qa-mobile .qa-top h1 { font-size: 15px; }
   .qa-mobile .qa-top-controls { gap: 5px; }
   .qa-mobile #appearance-current-name { display: none; }
-  .qa-mobile .qa-scope select { max-width: min(35vw, 144px); }
   .qa-mobile .qa-composer-area { padding-bottom: 8px; }
 }
 .release-mobile {

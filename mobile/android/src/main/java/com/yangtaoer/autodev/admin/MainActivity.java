@@ -36,7 +36,7 @@ import android.widget.Toast;
 import java.util.regex.Pattern;
 
 public final class MainActivity extends Activity {
-    private static final String WORKSPACE_HOST = "auto.yangtaoer.com.cn";
+    static final String WORKSPACE_HOST = "auto.yangtaoer.com.cn";
     private static final String WORKSPACE_PATH = "/mobile/";
     private static final String WORKSPACE_URL = "https://" + WORKSPACE_HOST + WORKSPACE_PATH;
     private static final int OPEN_ATTACHMENT = 2101;
@@ -71,6 +71,34 @@ public final class MainActivity extends Activity {
                 if (!isDestroyed()) openWorkspace();
             }
         });
+        MobileUpdates.schedule(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        MobileUpdates.check(this, null);
+        acceptUpdate(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        acceptUpdate(intent);
+    }
+
+    private void acceptUpdate(Intent intent) {
+        if (intent != null && MobileUpdates.INSTALL_ACTION.equals(intent.getAction())) {
+            intent.setAction(null);
+            MobileUpdates.install(this, true);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(request, permissions, grants);
+        if (request == MobileUpdates.NOTIFICATIONS_REQUEST) MobileUpdates.check(this, null);
     }
 
     private void configureWebView() {
@@ -221,6 +249,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == MobileUpdates.INSTALL_SOURCES_REQUEST) {
+            MobileUpdates.install(this, false);
+            return;
+        }
         if (request != OPEN_ATTACHMENT || attachmentPicker == null) return;
         ValueCallback<Uri[]> callback = attachmentPicker;
         attachmentPicker = null;
@@ -299,6 +331,7 @@ public final class MainActivity extends Activity {
                 deviceSession.save();
                 CookieManager.getInstance().flush();
                 connectionPanel.setVisibility(View.GONE);
+                MobileUpdates.requestNotifications(MainActivity.this);
             }
         }
 

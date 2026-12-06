@@ -1225,7 +1225,33 @@ function closeDevCoreStream() {
 function closeDetail(){window.RequestFollowups?.stop();state.routingGeneration+=1;detailGeneration+=1;detailPending=false;LoadingUI.cancel('#detail-content');state.selectedIntake=null;state.selectedRequest=null;state.selectedTerminal=false;closeDevCoreStream();document.querySelector('#detail-backdrop').hidden=true;document.querySelector('#detail-drawer').classList.remove('open');document.querySelector('#detail-drawer').setAttribute('aria-hidden','true');TaskDialog.close()}
 
 function addEmailRow(value=''){const editor=document.querySelector('#user-email-editor'),row=document.createElement('div');row.className='email-row';row.innerHTML=`<span class="email-order">${String(editor.children.length+1).padStart(2,'0')}</span><input type="email" class="user-email-input" value="${escapeHtml(value)}" placeholder="name@example.com" required><button type="button" title="移除邮箱">×</button>`;row.querySelector('button').onclick=()=>{if(editor.children.length===1){row.querySelector('input').value='';return}row.remove();[...editor.children].forEach((item,index)=>item.querySelector('.email-order').textContent=String(index+1).padStart(2,'0'))};editor.appendChild(row)}
-function openUser(user=null){const form=document.querySelector('#user-form');form.reset();form.elements.id.value=user?.id||'';form.elements.username.value=user?.username||'';form.elements.display_name.value=user?.display_name||'';form.elements.role.value=user?.role||'pm';form.elements.active.checked=user?.active??true;form.elements.password.required=!user;form.elements.password.value='';form.elements.role.disabled=user?.id===USER.id;form.elements.active.disabled=user?.id===USER.id;document.querySelector('#user-modal-title').textContent=user?'编辑账号':'新建内部账号';document.querySelector('#password-label').textContent=user?'重置密码（留空不修改）':'初始密码';document.querySelector('#save-user').textContent=user?'保存修改':'创建账号';document.querySelector('#user-email-editor').innerHTML='';(user?.emails||['']).forEach(addEmailRow);document.querySelector('#user-error').hidden=true;const modal=document.querySelector('#user-modal');modal.dataset.mode=user?'edit':'create';modal.hidden=false}
+function syncQaAccess(form) {
+  form.elements.qa_local_access.disabled = form.elements.role.value === 'admin';
+}
+function openUser(user = null) {
+  const form = document.querySelector('#user-form');
+  form.reset();
+  form.elements.id.value = user?.id || '';
+  form.elements.username.value = user?.username || '';
+  form.elements.display_name.value = user?.display_name || '';
+  form.elements.role.value = user?.role || 'pm';
+  form.elements.active.checked = user?.active ?? true;
+  form.elements.qa_local_access.checked = user?.qa_local_access ?? false;
+  form.elements.password.required = !user;
+  form.elements.password.value = '';
+  form.elements.role.disabled = user?.id === USER.id;
+  form.elements.active.disabled = user?.id === USER.id;
+  syncQaAccess(form);
+  document.querySelector('#user-modal-title').textContent = user ? '编辑账号' : '新建内部账号';
+  document.querySelector('#password-label').textContent = user ? '重置密码（留空不修改）' : '初始密码';
+  document.querySelector('#save-user').textContent = user ? '保存修改' : '创建账号';
+  document.querySelector('#user-email-editor').replaceChildren();
+  (user?.emails || ['']).forEach(addEmailRow);
+  document.querySelector('#user-error').hidden = true;
+  const modal = document.querySelector('#user-modal');
+  modal.dataset.mode = user ? 'edit' : 'create';
+  modal.hidden = false;
+}
 async function toggleUser(user){if(!user||user.id===USER.id)return;if(user.active&&!confirm(`确认禁用账号“${user.display_name}”？禁用后该账号会立即退出登录。`))return;try{await api(`/api/users/${user.id}`,{method:'PUT',body:JSON.stringify({username:user.username,display_name:user.display_name,emails:user.emails||[user.email],role:user.role,active:!user.active})});toast(user.active?'账号已禁用':'账号已启用');await refresh()}catch(err){toast(err.message)}}
 function closeModals(){document.querySelectorAll('.modal-backdrop').forEach(x=>x.hidden=true)}
 
@@ -1288,7 +1314,37 @@ document.querySelector('#new-user')?.addEventListener('click',()=>openUser());
 document.querySelector('#add-user-email')?.addEventListener('click',()=>addEmailRow());
 
 document.querySelector('#request-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,error=document.querySelector('#request-error'),button=form.querySelector('button[type="submit"]');error.hidden=true;const taskType=form.elements.task_type.value,data={work_item_id:Number(form.elements.work_item_id.value),task_type:taskType,notification_emails:[...new Set([...form.querySelectorAll('[name="notification_emails"]:checked')].map(input=>input.value))],delivery_options:taskType==='analysis'?[]:[...new Set([...form.querySelectorAll('[name="delivery_options"]:checked')].map(input=>input.value))]};if(!data.notification_emails.length){error.textContent='请至少选择一个通知邮箱';error.hidden=false;return}if(taskType==='development'&&!data.delivery_options.length){error.textContent='请至少选择一种交付产物';error.hidden=false;return}button.disabled=true;try{const result=await api('/api/requests',{method:'POST',body:JSON.stringify(data)});closeModals();form.reset();if(result.routing){addOptimisticIntake(result.id,data.work_item_id,result.runner_online!==false,data.delivery_options,taskType);toast(result.message||'提交成功，任务已进入运行看板');openRoutingDetail(result.id,data.work_item_id,result.status,taskType)}else{toast(result.message||(taskType==='analysis'?'问题分析任务已进入队列':'研发任务已进入队列'));await refresh();await openDetail(result.id)}}catch(err){form.elements.work_item_id.value=data.work_item_id;setRequestTaskType(taskType);document.querySelector('#request-modal').hidden=false;error.textContent=err.message;error.hidden=false}finally{button.disabled=false}});
-document.querySelector('#user-form')?.addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,error=document.querySelector('#user-error');error.hidden=true;const id=Number(form.elements.id.value)||null;const emails=[...form.querySelectorAll('.user-email-input')].map(input=>input.value.trim()).filter(Boolean);const data={username:form.elements.username.value.trim(),display_name:form.elements.display_name.value.trim(),emails,password:form.elements.password.value,role:form.elements.role.value,active:form.elements.active.checked};if(!data.password)delete data.password;try{const result=await api(id?`/api/users/${id}`:'/api/users',{method:id?'PUT':'POST',body:JSON.stringify(data)});if(result.user.id===USER.id)Object.assign(USER,result.user);closeModals();form.reset();toast(id?'账号已更新':'账号已创建');await refresh()}catch(err){error.textContent=err.message;error.hidden=false}});
+document.querySelector('#user-form [name="role"]')?.addEventListener('change', event => syncQaAccess(event.currentTarget.form));
+document.querySelector('#user-form')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const error = document.querySelector('#user-error');
+  const id = Number(form.elements.id.value) || null;
+  const emails = [...form.querySelectorAll('.user-email-input')].map(input => input.value.trim()).filter(Boolean);
+  error.hidden = true;
+  const data = {
+    username: form.elements.username.value.trim(),
+    display_name: form.elements.display_name.value.trim(),
+    emails,
+    role: form.elements.role.value,
+    active: form.elements.active.checked,
+    qa_local_access: !form.elements.qa_local_access.disabled && form.elements.qa_local_access.checked,
+  };
+  if (form.elements.password.value) data.password = form.elements.password.value;
+  try {
+    const result = await api(id ? `/api/users/${id}` : '/api/users', {
+      method: id ? 'PUT' : 'POST', body: JSON.stringify(data),
+    });
+    if (result.user.id === USER.id) Object.assign(USER, result.user);
+    closeModals();
+    form.reset();
+    toast(id ? '账号已更新' : '账号已创建');
+    await refresh();
+  } catch (err) {
+    error.textContent = err.message;
+    error.hidden = false;
+  }
+});
 
 const clockFormat=new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'medium',hour12:false});
 setInterval(()=>{if(!document.hidden)document.querySelector('#clock').textContent=clockFormat.format(new Date())},1000);

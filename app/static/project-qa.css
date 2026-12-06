@@ -72,9 +72,6 @@ html[data-density=comfortable] .qa-workspace { --qa-gap: 30px; }
 .qa-top-title, .qa-top-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
 .qa-top h1 { margin: 0; font-size: 1.4em; line-height: 1.25; letter-spacing: -.04em; }
 .qa-icon-only { width: 36px; padding: 6px; }
-.qa-scope { display: flex; gap: 6px; align-items: center; padding: 0 7px 0 9px; border: 1px solid var(--qa-line); border-radius: var(--qa-radius); background: var(--qa-surface); min-width: 0; }
-.qa-scope select { max-width: min(45vw,250px); min-height: 34px; }
-.qa-workspace .qa-scope #qa-scope { border: 0; background: transparent; color: var(--qa-ink); border-radius: 0; padding: 2px; box-shadow: none; font-size: .88em; }
 .qa-top .appearance-trigger { display: inline-flex; gap: 7px; }
 .qa-top .appearance-trigger #appearance-current-name { display: inline-block; max-width: 15ch; overflow: hidden; text-overflow: ellipsis; }
 .qa-appearance-icon { color: var(--qa-focus); font-size: 1.22em; line-height: 1; }
@@ -86,6 +83,7 @@ html[data-density=comfortable] .qa-workspace { --qa-gap: 30px; }
 .qa-thread:focus-visible { outline-offset: -3px; }
 .qa-welcome { display: grid; justify-items: center; padding: var(--qa-gap) 10px 22px; }
 .qa-welcome h2 { margin: 13px 0 0; font-size: clamp(1.7em,3.1vw,2.5em); line-height: 1.22; letter-spacing: -.05em; }
+.qa-welcome-hint { margin: 8px 8px 0; color: var(--qa-muted); font-size: .91em; text-align: center; }
 .qa-chat.is-empty { justify-content: center; overflow: auto; padding-block: 12px clamp(24px,8dvh,108px); }
 .qa-chat.is-empty .qa-thread { flex: 0 0 auto; overflow: visible; }
 .qa-chat.is-empty:has(.qa-attachment-row:not([hidden])) .qa-composer { max-height: none; }
@@ -171,6 +169,7 @@ html[data-density=comfortable] .qa-workspace { --qa-gap: 30px; }
 .qa-source h3, .qa-source p { margin: 0; overflow-wrap: anywhere; }
 .qa-source h3 { font-size: .95em; }
 .qa-source small { color: var(--qa-muted); }
+.qa-source-locator { overflow-wrap: anywhere; }
 .qa-source .qa-control { justify-self: start; }
 .qa-source.is-selected { border-color: var(--qa-focus); }
 .qa-scrim { display: none; }

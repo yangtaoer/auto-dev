@@ -1,19 +1,19 @@
 {
-  "version": "1.0-Beta.59",
+  "version": "1.0-Beta.60",
   "packages": {
-    "AutoDev-1.0-Beta.59-Android-debug.apk": {
-      "bytes": 86503,
-      "sha256": "6f3295054e3b00b8a490e6c13924e20aef8a27e7633a047d7675a9036b1e87a5",
+    "AutoDev-1.0-Beta.60-Android-debug.apk": {
+      "bytes": 94695,
+      "sha256": "785eb00fccf0e952f3e99e15d1210a9bb87ed66bb004d97241f28cfb369dd10c",
       "media_type": "application/vnd.android.package-archive"
     },
-    "AutoDev-1.0-Beta.59-HarmonyOS-unsigned.hap": {
+    "AutoDev-1.0-Beta.60-HarmonyOS-unsigned.hap": {
       "bytes": 115373,
-      "sha256": "e23002ff9d4cb93a10791afdaedc7e6745bdeb57cc3be36956a3a48f076618a3",
+      "sha256": "e4f71e1b54588c0ff829fe643a7585a5d6301994b26db448717488371d08c827",
       "media_type": "application/octet-stream"
     },
-    "AutoDev-1.0-Beta.59-iOS-Source.zip": {
-      "bytes": 175340,
-      "sha256": "0df85d1daebe4729fadf86b4e5f3fb033fc1ad37719b2dd6a9e5d43a94d777ac",
+    "AutoDev-1.0-Beta.60-iOS-Source.zip": {
+      "bytes": 175264,
+      "sha256": "73ca4f297e65d4a34043bb0e1f8844f1da5d06aa8cfd3c5f88ac576e1911a7f9",
       "media_type": "application/zip"
     }
   },
@@ -61,6 +61,21 @@
     "AutoDev-1.0-Beta.58-iOS-Source.zip": {
       "bytes": 175302,
       "sha256": "3fb706a89f016d0d0fce9948e424cca2597015fadcd36464e05f1c2be470d7aa",
+      "media_type": "application/zip"
+    },
+    "AutoDev-1.0-Beta.59-Android-debug.apk": {
+      "bytes": 86503,
+      "sha256": "6f3295054e3b00b8a490e6c13924e20aef8a27e7633a047d7675a9036b1e87a5",
+      "media_type": "application/vnd.android.package-archive"
+    },
+    "AutoDev-1.0-Beta.59-HarmonyOS-unsigned.hap": {
+      "bytes": 115373,
+      "sha256": "e23002ff9d4cb93a10791afdaedc7e6745bdeb57cc3be36956a3a48f076618a3",
+      "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.59-iOS-Source.zip": {
+      "bytes": 175340,
+      "sha256": "0df85d1daebe4729fadf86b4e5f3fb033fc1ad37719b2dd6a9e5d43a94d777ac",
       "media_type": "application/zip"
     }
   }

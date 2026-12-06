@@ -42,7 +42,7 @@
         <button class="nav-item active" data-view="dashboard"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#home"/></svg><span class="nav-index">01</span><span>任务总览</span></button>
         <button class="nav-item" data-view="requests"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#clipboard"/></svg><span class="nav-index">02</span><span>交付记录</span></button>
         {% if user.role in ('pm', 'admin') %}<button class="nav-item" data-view="system-releases"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg><span class="nav-index" aria-hidden="true">03</span><span>系统发版</span></button>{% endif %}
-        <a class="nav-item qa-nav-link" href="/project-qa"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#message"/></svg><span class="nav-index" aria-hidden="true">04</span><span>项目问答</span></a>
+        <a class="nav-item qa-nav-link" href="/project-qa"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#message"/></svg><span class="nav-index" aria-hidden="true">04</span><span>系统问答</span></a>
         {% if user.role == 'admin' %}<button class="nav-item" data-view="projects"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg><span class="nav-index">05</span><span>自主项目</span></button>
         <button class="nav-item" data-view="analytics"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#chart"/></svg><span class="nav-index">06</span><span>统计看板</span></button>
         <button class="nav-item" data-view="users"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#user"/></svg><span class="nav-index">07</span><span>账号管理</span></button>
@@ -255,6 +255,7 @@
         <div class="span-2 field-block"><div class="field-label">通知邮箱 <small>第一个邮箱作为主邮箱</small></div><div class="email-editor" id="user-email-editor"></div><button type="button" class="add-email" id="add-user-email">＋ 添加邮箱</button></div>
         <label><span id="password-label">初始密码</span><input name="password" type="password" minlength="8" autocomplete="new-password"></label><label><span>角色</span><select name="role"><option value="pm">项目经理</option><option value="admin">管理员</option></select></label>
         <label class="toggle-line span-2"><input type="checkbox" name="active" checked><span>启用账号</span></label>
+        <label class="toggle-line span-2"><input type="checkbox" name="qa_local_access"><span>系统问答可查本机资料和 DM7 数据</span></label>
         <p class="form-error span-2" id="user-error" hidden></p>
         <div class="modal-actions span-2"><button type="button" class="btn btn-ghost" data-close>取消</button><button type="submit" class="btn btn-primary" id="save-user">创建账号</button></div>
       </form>

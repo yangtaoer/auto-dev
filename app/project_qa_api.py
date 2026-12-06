@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Annotated, Literal
 from urllib.parse import quote, urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from .config import settings
 from .db import get_session_user, public_user
 from .main import current_user, learning_call, runner_auth, templates
-from .services import project_qa, project_qa_material as material, ui_preferences
+from .services import project_qa, project_qa_evidence, project_qa_material as material, ui_preferences
 
 
 router = APIRouter()
@@ -60,12 +61,24 @@ class RunnerIdentity(BaseModel, extra="forbid"):
     runner_id: str = Field(min_length=1, max_length=100)
 
 
+class LocalSource(BaseModel, extra="forbid"):
+    number: int = Field(ge=1, le=99)
+    kind: Literal["codex", "file", "skill", "database"]
+    title: str = Field(min_length=1, max_length=240)
+    locator: str = Field(default="", max_length=520)
+    body: str = Field(max_length=3200)
+
+
+LocalSources = Annotated[list[LocalSource], Field(max_length=24)]
+
+
 class RunnerUpdate(RunnerIdentity):
     claim_token: str = Field(min_length=1, max_length=100)
     status: Literal["running", "completed", "failed", "stopped"] = "running"
     progress: str = Field(default="", max_length=240)
     answer: str | None = Field(default=None, max_length=32_000)
     error: str = Field(default="", max_length=400)
+    local_sources: LocalSources | None = None
 
 
 @router.get("/project-qa", response_class=HTMLResponse)
@@ -85,6 +98,7 @@ def render_workspace(request: Request, user: dict, *, mobile: bool = False):
         {
             "user": public_user(user), "app_version": settings.runner_version,
             "mobile_workspace": "qa" if mobile else "",
+            "local_knowledge": project_qa_evidence.may_use_local(user),
             "appearance": appearance, "appearance_style": ui_preferences.style(theme_id, user["id"]),
             "appearance_theme": ui_preferences.theme(theme_id, user["id"]),
             "max_files": material.MAX_INPUTS, "max_bytes": material.MAX_FILE_BYTES,
@@ -169,6 +183,7 @@ def update(turn_id: UUID, payload: RunnerUpdate):
     return learning_call(
         project_qa.runner_update, str(turn_id), payload.runner_id, payload.claim_token,
         status=payload.status, progress=payload.progress, answer=payload.answer, error=payload.error,
+        local_sources=[item.model_dump() for item in payload.local_sources] if payload.local_sources else None,
     )
 
 
@@ -181,9 +196,14 @@ def runner_image(turn_id: UUID, asset_id: UUID, runner_id: str, claim_token: str
 @router.post("/api/runner/project-qa/{turn_id}/complete-image", dependencies=[Depends(runner_auth)])
 async def complete_image(turn_id: UUID, runner_id: Annotated[str, Form(max_length=100)],
                          claim_token: Annotated[str, Form(max_length=100)],
-                         answer: Annotated[str, Form(max_length=32_000)], file: Annotated[UploadFile, File()]):
+                         answer: Annotated[str, Form(max_length=32_000)], file: Annotated[UploadFile, File()],
+                         local_sources: Annotated[str, Form(max_length=115_000)] = ""):
     raw = await file.read(material.MAX_FILE_BYTES + 1)
+    try:
+        sources = TypeAdapter(LocalSources).validate_python(json.loads(local_sources)) if local_sources else []
+    except (ValueError, ValidationError) as exc:
+        raise HTTPException(status_code=422, detail="本机资料引用无效。") from exc
     return await run_in_threadpool(
         learning_call, project_qa.runner_update, str(turn_id), runner_id, claim_token,
-        status="completed", answer=answer, image=raw,
+        status="completed", answer=answer, image=raw, local_sources=[item.model_dump() for item in sources],
     )

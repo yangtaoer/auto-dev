@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="{{ appearance_theme.tokens['skin-bg'] }}">
-  <title>{{ '系统问答' if mobile_workspace else '项目问答' }} · AutoDev</title>
+  {% if mobile_workspace %}<meta name="autodev-version" content="{{ app_version }}">{% endif %}
+  <title>系统问答 · AutoDev</title>
   <link rel="icon" href="/static/brand/favicon.ico?v={{ app_version }}" sizes="any">
   <link rel="stylesheet" href="/static/styles.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/themes.css?v={{ app_version }}">
@@ -47,13 +48,9 @@
       <header class="qa-top">
         <div class="qa-top-title">
           <button class="qa-control qa-icon-only" type="button" id="qa-toggle-history" aria-expanded="true" aria-controls="qa-history" aria-label="收起历史对话" title="历史对话">{{ icon('panel', true) }}</button>
-          <h1>{{ '系统问答' if mobile_workspace else '项目问答' }}</h1>
+          <h1>系统问答</h1>
         </div>
         <div class="qa-top-controls">
-          <label class="qa-scope">
-            {{ icon('cube') }}
-            <select id="qa-scope" aria-label="项目范围"><option value="">全部可访问项目</option></select>
-          </label>
           <button type="button" class="qa-control appearance-trigger" id="open-appearance" aria-label="选择个人主题">
             <span aria-hidden="true" class="qa-appearance-icon">◐</span>
             <span id="appearance-current-name">{{ appearance_theme.name }}</span>
@@ -66,13 +63,14 @@
             <div class="qa-welcome" id="qa-welcome">
               <span class="qa-orb" aria-hidden="true"></span>
               <h2>你想问什么？</h2>
+              <p class="qa-welcome-hint">{% if local_knowledge %}可以查 Codex 会话、代码、文件和数据库。{% else %}可以直接提问，也可以附上资料一起问。{% endif %}</p>
             </div>
             <div class="qa-turns qa-reading" id="qa-turns"></div>
           </div>
           <div class="qa-composer-area qa-reading">
             <div class="qa-alert" id="qa-alert" role="alert" hidden></div>
-            <form class="qa-composer" id="qa-form" aria-label="发送项目问题">
-              <label class="sr-only" for="qa-question">项目问题</label>
+            <form class="qa-composer" id="qa-form" aria-label="发送问题">
+              <label class="sr-only" for="qa-question">问题</label>
               <textarea id="qa-question" rows="2" maxlength="12000" placeholder="输入问题，或描述你想生成的图…"></textarea>
               <div id="qa-draft-assets" class="qa-attachment-row" hidden></div>
               <p id="qa-attachment-hint" class="qa-hint" hidden></p>
@@ -116,5 +114,6 @@
   <script defer src="/static/vendor/markdown/marked.umd.js?v={{ app_version }}"></script>
   <script defer src="/static/vendor/markdown/purify.min.js?v={{ app_version }}"></script>
   <script defer src="/static/project-qa.js?v={{ app_version }}"></script>
+  {% if mobile_workspace %}<script defer src="/static/mobile-update.js?v={{ app_version }}"></script>{% endif %}
 </body>
 </html>

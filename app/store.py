@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import socket
 import time
@@ -86,8 +87,8 @@ class LocalStore:
         from .services import project_qa
         return project_qa.runner_asset(job["id"], settings.runner_id, job["claim_token"], asset_id)["content"]
 
-    def project_qa_complete_image(self, job, answer, raw):
-        return self.project_qa_update(job, status="completed", answer=answer, image=raw)
+    def project_qa_complete_image(self, job, answer, raw, *, local_sources=None):
+        return self.project_qa_update(job, status="completed", answer=answer, image=raw, local_sources=local_sources)
 
     def claim_system_release(self):
         return system_release.claim(settings.runner_id, str(uuid.uuid4()))
@@ -266,10 +267,14 @@ class RemoteStore:
         response.raise_for_status()
         return response.content
 
-    def project_qa_complete_image(self, job, answer, raw):
-        return self._json(self._request("POST", f"/api/runner/project-qa/{job['id']}/complete-image", data={
+    def project_qa_complete_image(self, job, answer, raw, *, local_sources=None):
+        data = {
             "runner_id": self.runner_id, "claim_token": job["claim_token"], "answer": answer,
-        }, files={"file": ("project-design.png", raw, "application/octet-stream")}))
+        }
+        if local_sources:
+            data["local_sources"] = json.dumps(local_sources, ensure_ascii=False)
+        return self._json(self._request("POST", f"/api/runner/project-qa/{job['id']}/complete-image", data=data,
+                                        files={"file": ("project-design.png", raw, "application/octet-stream")}))
 
     def claim_system_release(self):
         response = self._request("POST", "/api/runner/system-releases/claim", json={

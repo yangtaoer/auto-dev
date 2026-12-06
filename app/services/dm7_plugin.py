@@ -13,6 +13,7 @@ class Dm7PluginCapability:
     launcher_path: Path | None = None
     config_overrides: tuple[str, ...] = ()
     message: str = ""
+    launch_command: tuple[str, ...] = ()
 
 
 def discover_dm7_plugin() -> Dm7PluginCapability:
@@ -48,11 +49,9 @@ def discover_dm7_plugin() -> Dm7PluginCapability:
             message="DM7 插件已安装，但没有找到 Windows PowerShell，无法启动数据库工具服务。",
         )
 
-    command = json.dumps(str(powershell), ensure_ascii=False)
-    args = json.dumps(
-        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher_path)],
-        ensure_ascii=False,
-    )
+    launch = (str(powershell), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher_path))
+    command = json.dumps(launch[0], ensure_ascii=False)
+    args = json.dumps(launch[1:], ensure_ascii=False)
     overrides = (
         f"mcp_servers.dm7_autodev.command={command}",
         f"mcp_servers.dm7_autodev.args={args}",
@@ -67,4 +66,5 @@ def discover_dm7_plugin() -> Dm7PluginCapability:
         launcher_path=launcher_path,
         config_overrides=overrides,
         message="DM7 数据库插件已挂载，本轮可自主检查本地开发库结构与数据。",
+        launch_command=launch,
     )

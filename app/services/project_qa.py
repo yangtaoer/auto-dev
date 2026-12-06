@@ -68,7 +68,7 @@ def _inputs(conn, turn_id: str, *, include_inherited: bool = True) -> list[dict]
 
 
 def _public_turn(conn, turn: dict, actor: dict) -> dict:
-    sources, visible = evidence.visible_citations(conn, actor, turn["answer"], json_value(turn["sources"], []))
+    sources, visible = _citations(conn, turn, actor)
     assets = [
         _public_asset(dict(row)) for row in conn.execute(
             f"SELECT {ASSET_COLUMNS} FROM project_qa_assets WHERE generated_by=?", (turn["id"],),
@@ -81,11 +81,17 @@ def _public_turn(conn, turn: dict, actor: dict) -> dict:
             "attempt", "created_at", "updated_at",
         )},
         "project_keys": keys,
-        "answer": turn["answer"] if visible else "这条回答引用了当前账号已无法访问的项目资料。",
+        "answer": turn["answer"] if visible else "这条回答使用了当前账号已无法访问的资料。",
         "inputs": [_public_asset(asset) for asset in _inputs(conn, turn["id"], include_inherited=False)],
         "assets": assets if visible else [],
         "sources": sources,
     }
+
+
+def _citations(conn, turn: dict, actor: dict) -> tuple[list[dict], bool]:
+    if turn["local_context"] and not evidence.may_use_local(actor):
+        return [], False
+    return evidence.visible_citations(conn, actor, turn["answer"], json_value(turn["sources"], []))
 
 
 def _expire(conn, *, conversation_id: str = "", runner_id: str = "") -> None:
@@ -121,8 +127,6 @@ def create_conversation(identifier: str, actor: dict, project_key: str) -> dict:
     with transaction() as conn:
         present = _one(conn, "SELECT id FROM project_qa_conversations WHERE id=?", (identifier,))
         if not present:
-            if project_key and not any(project["project_key"] == project_key for project in _catalog(conn)):
-                raise ValueError("请选择当前可访问的项目。")
             conn.execute(
                 "INSERT INTO project_qa_conversations(id,owner_id,project_key,created_at,updated_at) VALUES(?,?,?,?,?)",
                 (identifier, actor["id"], project_key, now, now),
@@ -207,36 +211,25 @@ def user_asset(conversation_id: str, actor: dict, identifier: str, *, content: b
         if not asset:
             raise LookupError("附件不存在。")
         if asset["generated_by"]:
-            turn = _one(conn, "SELECT answer,sources FROM project_qa_turns WHERE id=?", (asset["generated_by"],))
-            if turn is not None and not evidence.visible_citations(
-                conn, actor, turn["answer"], json_value(turn["sources"], []),
-            )[1]:
-                raise PermissionError("当前账号无法访问此图片使用的项目资料。")
+            turn = _one(conn, "SELECT answer,sources,local_context FROM project_qa_turns WHERE id=?",
+                        (asset["generated_by"],))
+            if turn is not None and not _citations(conn, turn, actor)[1]:
+                raise PermissionError("当前账号无法访问此图片使用的资料。")
         return asset
 
 
-def _scope(conn, catalog: list[dict], conversation_id: str, project_key: str, question: str):
+def _scope(catalog: list[dict], project_key: str, question: str) -> list[str]:
+    """Rank the platform records by the question. A legacy project link is a hint."""
     by_key = {project["project_key"]: project for project in catalog}
-    if project_key:
-        if project_key not in by_key:
-            raise ValueError("请选择当前可访问的项目。")
-        return [project_key], ""
     try:
         named = matching_project_terms(question, catalog, min_length=2)
     except RuntimeError:
-        return [], "这个项目名称或别名指向多个项目。请选择顶部的项目，或用完整项目名再问一次。"
+        named = {}
     if named:
-        return list(named), ""
-    if re.search(r"全部项目|所有项目|跨项目|各项目|各个项目", question):
-        return list(by_key), ""
-    previous = _one(conn, """SELECT project_keys FROM project_qa_turns
-                            WHERE conversation_id=? AND status='completed' AND project_keys<>'[]'
-                            ORDER BY created_at DESC,id DESC LIMIT 1""", (conversation_id,))
-    previous_keys = json_value(previous["project_keys"], []) if previous else []
-    active_keys = [key for key in previous_keys if key in by_key]
-    if len(active_keys or by_key) > 1 and re.search(r"这个项目|该项目|本项目|那个项目", question):
-        return [], "你指的是哪个项目？可以通过顶部的项目范围选择，也可以在问题里写出完整项目名。"
-    return active_keys or list(by_key), ""
+        return list(named)
+    if project_key in by_key and re.search(r"这个项目|该项目|本项目|那个项目", question):
+        return [project_key]
+    return list(by_key)
 
 
 def _mode(question: str, imagegen: bool) -> str:
@@ -249,11 +242,11 @@ def _mode(question: str, imagegen: bool) -> str:
     ) else "answer"
 
 
-def _carried_inputs(conn, conversation_id: str, keys: list[str], *, image_edit: bool) -> list[str]:
+def _carried_inputs(conn, conversation_id: str, *, image_edit: bool) -> list[str]:
     prior = [dict(row) for row in conn.execute(
-        """SELECT id,project_keys FROM project_qa_turns WHERE conversation_id=? AND status='completed'
+        """SELECT id FROM project_qa_turns WHERE conversation_id=? AND status='completed'
            ORDER BY created_at DESC,id DESC LIMIT 12""", (conversation_id,),
-    ) if set(json_value(row["project_keys"], [])) == set(keys)]
+    )]
     carried = []
     if image_edit:
         generated = next((asset for turn in prior if (asset := _one(
@@ -293,10 +286,8 @@ def queue(conversation_id: str, actor: dict, *, identifier: str, question: str,
                         "('queued','running','stopping')", (conversation_id,)).fetchone():
             raise RuntimeError("请等待当前回复完成，或先停止当前回复。")
         catalog = _catalog(conn)
-        keys, clarification = _scope(conn, catalog, conversation_id, project_key, question)
-        projects = [project for project in catalog if project["project_key"] in keys]
-        runners = {project["runner_id"] for project in projects}
-        runner_id = next(iter(runners)) if len(runners) == 1 else settings.runner_id
+        keys = _scope(catalog, project_key, question)
+        runner_id = settings.runner_id
         assets = []
         for asset_id in asset_ids:
             asset = _one(conn, f"SELECT {ASSET_COLUMNS} FROM project_qa_assets WHERE id=? AND conversation_id=?",
@@ -304,9 +295,9 @@ def queue(conversation_id: str, actor: dict, *, identifier: str, question: str,
             if not asset:
                 raise ValueError("有附件尚未上传完成或已被移除。")
             assets.append(asset)
-        answer = clarification if question else "已收到附件。你想了解什么，或希望根据材料生成什么？"
+        answer = "" if question else "已收到附件。你想了解什么，或希望根据材料生成什么？"
         inherited = [] if asset_ids or answer else _carried_inputs(
-            conn, conversation_id, keys, image_edit=mode == "image" and bool(IMAGE_EDIT.search(question)),
+            conn, conversation_id, image_edit=mode == "image" and bool(IMAGE_EDIT.search(question)),
         )
         conn.execute(
             """INSERT INTO project_qa_turns(id,conversation_id,runner_id,project_key,project_keys,question,
@@ -352,13 +343,13 @@ def action(conversation_id: str, actor: dict, turn_id: str, operation: str, atte
                             "('queued','running','stopping')", (conversation_id,)).fetchone():
                 raise RuntimeError("请等待当前回复完成，或先停止当前回复。")
             conn.execute(
-                """UPDATE project_qa_turns SET status='queued',progress='等待执行器接收',answer='',sources='[]',
+                """UPDATE project_qa_turns SET status='queued',progress='等待执行器接收',answer='',sources='[]',local_context=0,
                    error_message='',claim_token='',attempt=attempt+1,updated_at=? WHERE id=?""", (now, turn_id),
             )
         return _public_turn(conn, _one(conn, "SELECT * FROM project_qa_turns WHERE id=?", (turn_id,)), actor)
 
 
-def _history(conn, turn: dict, actor: dict, keys: list[str]) -> list[dict]:
+def _history(conn, turn: dict, actor: dict) -> list[dict]:
     recent = [dict(row) for row in conn.execute(
         """SELECT * FROM project_qa_turns WHERE conversation_id=? AND status='completed' AND created_at<?
            ORDER BY created_at DESC,id DESC LIMIT 8""", (turn["conversation_id"], turn["created_at"]),
@@ -366,8 +357,7 @@ def _history(conn, turn: dict, actor: dict, keys: list[str]) -> list[dict]:
     return [
         {"question": item["question"], "answer": item["answer"][:2200]}
         for item in reversed(recent)
-        if set(json_value(item["project_keys"], [])) <= set(keys)
-        and evidence.visible_citations(conn, actor, item["answer"], json_value(item["sources"], []))[1]
+        if _citations(conn, item, actor)[1]
     ]
 
 
@@ -379,7 +369,7 @@ def claim(runner_id: str) -> dict | None:
                             ORDER BY updated_at,id LIMIT 1""", (runner_id,))
         if not turn:
             return None
-        actor = _one(conn, """SELECT u.id,u.role FROM users u JOIN project_qa_conversations c ON c.owner_id=u.id
+        actor = _one(conn, """SELECT u.id,u.role,u.qa_local_access FROM users u JOIN project_qa_conversations c ON c.owner_id=u.id
                               WHERE c.id=? AND u.active=1""", (turn["conversation_id"],))
         if not actor:
             conn.execute("UPDATE project_qa_turns SET status='stopped',progress='',updated_at=? WHERE id=?",
@@ -392,23 +382,23 @@ def claim(runner_id: str) -> dict | None:
         # A generated input may have referenced a record whose acceptance
         # assignment was removed since the image was created.
         for asset in assets:
-            original = _one(conn, "SELECT answer,sources FROM project_qa_turns WHERE id=?", (asset["generated_by"],))
-            if original and not evidence.visible_citations(
-                conn, actor, original["answer"], json_value(original["sources"], []),
-            )[1]:
+            original = _one(conn, "SELECT answer,sources,local_context FROM project_qa_turns WHERE id=?",
+                            (asset["generated_by"],))
+            if original and not _citations(conn, original, actor)[1]:
                 conn.execute("""UPDATE project_qa_turns SET status='failed',progress='',
                                 error_message='引用图片所用的项目资料已不可访问。',updated_at=? WHERE id=?""",
                              (utc_now(), turn["id"]))
                 return None
         sources = evidence.collect(conn, actor, keys, turn["question"], assets)
+        local_access = evidence.may_use_local(actor)
         token = uuid.uuid4().hex
-        conn.execute("""UPDATE project_qa_turns SET status='running',progress='正在整理项目资料',claim_token=?,
-                        project_keys=?,sources=?,updated_at=? WHERE id=?""",
-                     (token, _json(keys), _json(sources), utc_now(), turn["id"]))
+        conn.execute("""UPDATE project_qa_turns SET status='running',progress='正在识别问题范围',claim_token=?,
+                        project_keys=?,sources=?,local_context=?,updated_at=? WHERE id=?""",
+                     (token, _json(keys), _json(sources), int(local_access), utc_now(), turn["id"]))
         return {
             "id": turn["id"], "claim_token": token, "mode": turn["mode"], "question": turn["question"],
             "sources": sources, "projects": [project["name"] for project in projects],
-            "history": _history(conn, turn, actor, keys),
+            "history": _history(conn, turn, actor), "local_knowledge": local_access,
             "model_config": json_value(turn["model_config"], {}),
             "images": [_public_asset(asset) for asset in assets if asset["mime"].startswith("image/")],
         }
@@ -436,19 +426,39 @@ def runner_asset(turn_id: str, runner_id: str, token: str, identifier: str) -> d
 
 
 def runner_update(turn_id: str, runner_id: str, token: str, *, status: str = "running",
-                  progress: str = "", answer: str | None = None, error: str = "", image: bytes | None = None) -> dict:
+                  progress: str = "", answer: str | None = None, error: str = "", image: bytes | None = None,
+                  local_sources: list[dict] | None = None) -> dict:
     with transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")
         turn = _claimed(conn, turn_id, runner_id, token)
         prior = turn["status"]
         if prior not in {"running", "stopping"}:
             return {"status": prior}
+        if turn["local_context"]:
+            owner = _one(conn, """SELECT u.role,u.qa_local_access,u.active FROM users u
+                                  JOIN project_qa_conversations c ON c.owner_id=u.id WHERE c.id=?""",
+                         (turn["conversation_id"],))
+            if not owner or not owner["active"] or not evidence.may_use_local(owner):
+                conn.execute("UPDATE project_qa_turns SET status='stopped',progress='',updated_at=? WHERE id=?",
+                             (utc_now(), turn_id))
+                return {"status": "stopped"}
         if prior == "stopping":
             if status == "running":
                 return {"status": "stopping"}
             status, image, error = "stopped", None, ""
         if status == "completed" and not (answer or "").strip():
             raise ValueError("回复内容为空。")
+        sources = json_value(turn["sources"], [])
+        if local_sources:
+            if not turn["local_context"]:
+                raise PermissionError("本轮没有本机资料访问权限。")
+            base = [source for source in sources if source["kind"] not in evidence.LOCAL_KINDS]
+            if len(local_sources) > 24 or any(
+                source["kind"] not in evidence.LOCAL_KINDS or source["number"] != len(base) + index
+                for index, source in enumerate(local_sources, 1)
+            ):
+                raise ValueError("本机资料引用序号无效。")
+            sources = base + local_sources
         if image is not None and (status != "completed" or turn["mode"] != "image"):
             raise ValueError("该任务不能保存生成图片。")
         if status == "completed" and turn["mode"] == "image":
@@ -458,9 +468,9 @@ def runner_update(turn_id: str, runner_id: str, token: str, *, status: str = "ru
             _insert_asset(conn, str(uuid.uuid4()), turn["conversation_id"], image, file, generated_by=turn_id)
         now = utc_now()
         conn.execute(
-            """UPDATE project_qa_turns SET status=?,progress=?,answer=?,error_message=?,updated_at=? WHERE id=?""",
+            """UPDATE project_qa_turns SET status=?,progress=?,answer=?,error_message=?,sources=?,updated_at=? WHERE id=?""",
             (status, progress if status == "running" else "",
-             answer if answer is not None else turn["answer"], error if status == "failed" else "", now, turn_id),
+             answer if answer is not None else turn["answer"], error if status == "failed" else "", _json(sources), now, turn_id),
         )
         if status not in ACTIVE:
             conn.execute("UPDATE project_qa_conversations SET updated_at=? WHERE id=?",

@@ -11,7 +11,12 @@ from app.domain import status_label, visible_delivery_artifacts
 
 
 CITATION = re.compile(r"\[(\d{1,2})\]")
+LOCAL_KINDS = {"codex", "file", "skill", "database"}
 WORK_ITEM = re.compile(r"(?:#\s*|TFS\s*)?(?<!\d)(\d{4,9})(?!\d)", re.I)
+
+
+def may_use_local(actor: dict) -> bool:
+    return actor["role"] == "admin" or bool(actor.get("qa_local_access"))
 
 
 def _visible(actor: dict) -> tuple[str, tuple]:

@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS project_qa_turns (
     claim_token TEXT NOT NULL DEFAULT '',
     model_config TEXT NOT NULL,
     sources TEXT NOT NULL DEFAULT '[]',
+    local_context INTEGER NOT NULL DEFAULT 0,
     attempt INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL

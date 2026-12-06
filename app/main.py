@@ -14,7 +14,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.59",
+    version="1.0-Beta.60",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -156,6 +156,7 @@ class UserInput(BaseModel):
     password: str = Field(min_length=8, max_length=200)
     role: str = Field(pattern=r"^(admin|pm)$")
     active: bool = True
+    qa_local_access: bool = False
 
 
 class UserUpdateInput(BaseModel):
@@ -166,6 +167,7 @@ class UserUpdateInput(BaseModel):
     password: str | None = Field(default=None, min_length=8, max_length=200)
     role: str = Field(pattern=r"^(admin|pm)$")
     active: bool = True
+    qa_local_access: bool | None = None
 
 
 class ProjectInput(BaseModel):
@@ -1629,10 +1631,11 @@ def create_user(payload: UserInput, user: Annotated[dict, Depends(admin_user)]) 
     with transaction() as conn:
         try:
             cursor = conn.execute(
-                "INSERT INTO users(username,display_name,email,password_hash,role,active,created_at) VALUES(?,?,?,?,?,?,?)",
+                """INSERT INTO users(username,display_name,email,password_hash,role,active,created_at,qa_local_access)
+                   VALUES(?,?,?,?,?,?,?,?)""",
                 (
                     payload.username, payload.display_name, emails[0], hash_password(payload.password),
-                    payload.role, int(payload.active), now,
+                    payload.role, int(payload.active), now, int(payload.qa_local_access),
                 ),
             )
         except sqlite3.IntegrityError as exc:
@@ -1640,7 +1643,9 @@ def create_user(payload: UserInput, user: Annotated[dict, Depends(admin_user)]) 
         replace_user_emails(conn, int(cursor.lastrowid), emails)
         conn.execute(
             "INSERT INTO audit_logs(actor_id,action,target_type,target_id,detail,created_at) VALUES(?,?,?,?,?,?)",
-            (user["id"], "user.create", "user", str(cursor.lastrowid), json.dumps({"emails": emails, "role": payload.role}, ensure_ascii=False), now),
+            (user["id"], "user.create", "user", str(cursor.lastrowid), json.dumps({
+                "emails": emails, "role": payload.role, "qa_local_access": payload.qa_local_access,
+            }, ensure_ascii=False), now),
         )
     created = row("SELECT * FROM users WHERE id=?", (cursor.lastrowid,))
     return {"user": public_user(created)}
@@ -1674,6 +1679,8 @@ def update_user(user_id: int, payload: UserUpdateInput, actor: Annotated[dict, D
     }
     if payload.password:
         fields["password_hash"] = hash_password(payload.password)
+    if payload.qa_local_access is not None:
+        fields["qa_local_access"] = int(payload.qa_local_access)
     now = utc_now()
     with transaction() as conn:
         try:
@@ -1690,7 +1697,11 @@ def update_user(user_id: int, payload: UserUpdateInput, actor: Annotated[dict, D
             "INSERT INTO audit_logs(actor_id,action,target_type,target_id,detail,created_at) VALUES(?,?,?,?,?,?)",
             (
                 actor["id"], "user.update", "user", str(user_id),
-                json.dumps({"emails": emails, "role": payload.role, "active": payload.active, "password_changed": bool(payload.password)}, ensure_ascii=False),
+                json.dumps({
+                    "emails": emails, "role": payload.role, "active": payload.active,
+                    "password_changed": bool(payload.password),
+                    "qa_local_access": bool(fields.get("qa_local_access", existing["qa_local_access"])),
+                }, ensure_ascii=False),
                 now,
             ),
         )
@@ -3147,6 +3158,35 @@ def official_app_download(filename: str) -> Response:
         headers={"Content-Disposition": f'attachment; filename="{filename}"',
                  "Cache-Control": "public, max-age=3600"},
     )
+
+
+@app.get("/api/mobile/update", include_in_schema=False)
+def mobile_update(response: Response, platform: Literal["android", "web"] = "android",
+                  version_code: Annotated[int, Query(ge=0, le=2_100_000_000)] = 0) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    version = _official_catalog["version"]
+    match = re.fullmatch(r"(\d+)\.(\d{1,3})-Beta\.(\d{1,3})", version)
+    if not match:
+        return {"update": None}
+    major, minor, revision = map(int, match.groups())
+    code = major * 1_000_000 + minor * 1_000 + revision
+    if code <= version_code:
+        return {"update": None}
+    update = {"version": version, "version_code": code}
+    if platform == "web":
+        return {"update": update}
+    filename = f"AutoDev-{version}-Android-debug.apk"
+    package = _official_catalog["packages"].get(filename)
+    if not package:
+        return {"update": None}
+    try:
+        size = (settings.data_dir / "public-downloads" / filename).stat().st_size
+    except OSError:
+        return {"update": None}
+    if size != package["bytes"]:
+        return {"update": None}
+    return {"update": {**update, "download_path": f"/official/downloads/{filename}",
+                       "sha256": package["sha256"], "bytes": size}}
 
 
 app.mount("/official", StaticFiles(directory=OFFICIAL_SITE, html=True), name="official_site")

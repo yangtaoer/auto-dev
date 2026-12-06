@@ -212,6 +212,57 @@ class ProjectQaTests(unittest.TestCase):
         redirected = self.client.get(route, follow_redirects=False)
         self.assertEqual(redirected.headers["location"], "/login?project_qa=1&conversation=" + self.conversation_id)
 
+    def test_general_question_and_account_grant_for_local_sources(self):
+        from app.main import app
+
+        ordinary = self.send("解释一下这个项目的例外边界。", project_key="legacy-missing-project")
+        self.assertEqual(ordinary["status"], "queued")
+        job = self.claim()
+        self.assertFalse(job["local_knowledge"])
+        source = {"number": 1, "kind": "codex", "title": "归档讨论", "locator": "第 3 行", "body": "具体核对记录"}
+        self.assertEqual(self.update(job, status="completed", answer="只读。[1]", local_sources=[source]).status_code, 403)
+        self.assertEqual(self.update(job, status="completed", answer="可以根据资料进一步判断。").status_code, 200)
+
+        admin_session, _ = self.db.create_session(self.admin["id"])
+        pm_session, _ = self.db.create_session(self.actor["id"])
+        user_path = f"/api/users/{self.actor['id']}"
+        account = {key: self.actor[key] for key in ("username", "display_name", "role", "email")}
+        self.client.cookies.set("autodev_session", admin_session)
+        granted = self.client.put(user_path, json={**account, "qa_local_access": True})
+        self.assertEqual(granted.status_code, 200, granted.text)
+        self.client.cookies.set("autodev_session", pm_session)
+        self.assertNotIn('id="qa-scope"', self.client.get("/project-qa").text)
+        self.send("上次讨论过什么？")
+        claimed = self.claim()
+        self.assertTrue(claimed["local_knowledge"])
+        self.assertEqual(self.update(claimed, status="completed", answer="引用归档讨论。[1]", local_sources=[source]).status_code, 200)
+        self.assertEqual(self.detail()["turns"][-1]["sources"][0]["locator"], "第 3 行")
+        self.client.cookies.set("autodev_session", admin_session)
+        self.assertEqual(self.client.put(user_path, json={**account, "qa_local_access": False}).status_code, 200)
+        self.client.cookies.set("autodev_session", pm_session)
+        restricted = self.detail()["turns"][-1]
+        self.assertNotIn("归档讨论", restricted["answer"])
+        self.assertEqual(restricted["sources"], [])
+        self.assertIn(app.version, self.client.get("/project-qa").text)
+
+    def test_mobile_update_appears_only_for_a_new_available_package(self):
+        from app import main
+
+        filename = "AutoDev-1.0-Beta.60-Android-debug.apk"
+        catalog = {"version": "1.0-Beta.60", "packages": {filename: {"bytes": 3, "sha256": "a" * 64}}}
+        with patch.object(main, "_official_catalog", catalog):
+            path = "/api/mobile/update"
+            self.assertIsNone(self.client.get(path, params={"version_code": 1000059}).json()["update"])
+            folder = main.settings.data_dir / "public-downloads"
+            folder.mkdir()
+            (folder / filename).write_bytes(b"apk")
+            update = self.client.get(path, params={"version_code": 1000059})
+            self.assertEqual(update.json()["update"]["download_path"], "/official/downloads/" + filename)
+            self.assertEqual(update.headers["cache-control"], "no-store")
+            self.assertIsNone(self.client.get(path, params={"version_code": 1000060}).json()["update"])
+            web = self.client.get(path, params={"version_code": 1000059, "platform": "web"})
+            self.assertEqual(web.json()["update"], {"version": "1.0-Beta.60", "version_code": 1000060})
+
 
 if __name__ == "__main__":
     unittest.main()
