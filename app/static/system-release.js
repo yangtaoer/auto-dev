@@ -1,0 +1,231 @@
+(function () {
+  const view = document.querySelector('#view-system-releases');
+  if (!view) return;
+
+  const endpoint = '/api/system-releases';
+  const form = view.querySelector('#system-release-form');
+  const select = form.elements.project_id;
+  const submit = view.querySelector('#system-release-submit');
+  const notice = view.querySelector('#system-release-feedback');
+  const history = view.querySelector('#system-release-history');
+  const nav = document.querySelector('button[data-view="system-releases"]');
+  const dialog = view.querySelector('#system-release-detail');
+  const detailTitle = view.querySelector('#system-release-detail-title');
+  const detailContent = view.querySelector('#system-release-detail-content');
+
+  let data = {projects: [], releases: []};
+  let signature = '', historyMarkup = '', detailMarkup = '';
+  let pending = null, detailRead = null, detailId = null;
+  let timer = null, attempt = null, submitting = false;
+  let formMessage = '', loadError = '';
+
+  const active = () => document.body.dataset.view === 'system-releases';
+  const selected = () => data.projects.find(project => String(project.id) === select.value);
+  const branchList = record => record?.branches.join('、') || '—';
+  const statuses = {queued: '等待执行', succeeded: '发版成功', failed: '发版失败', interrupted: '待核对'};
+  const stages = {build: '构建中', verify: '校验中', deploy: '部署中'};
+  const isRunning = release => release.status === 'queued' || release.status === 'running';
+
+  function badge(release) {
+    const label = release.status === 'running' ? stages[release.stage] : statuses[release.status];
+    return `<span class="system-release-state" data-status="${escapeHtml(release.status)}">${escapeHtml(label || '执行中')}</span>`;
+  }
+
+  function newId() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  }
+
+  function renderSelection() {
+    const project = selected();
+    view.querySelector('#system-release-branches').textContent = branchList(project);
+    view.querySelector('#system-release-environment').textContent = project?.environment || '—';
+    view.querySelector('#system-release-deploy-step').hidden = Boolean(project && !project.has_deployment);
+    select.disabled = submitting || data.projects.length === 0;
+    submit.disabled = submitting || !project || project.active;
+    submit.querySelector('span').textContent = submitting ? '正在发起…' : '开始发版';
+    const message = formMessage || loadError || (project?.active ? '该系统已有发版任务。' : '');
+    notice.textContent = message;
+    notice.classList.toggle('system-release-error', Boolean(formMessage || loadError));
+    notice.hidden = !message;
+  }
+
+  function render() {
+    const options = JSON.stringify(data.projects.map(project => [project.id, project.name]));
+    if (options !== signature) {
+      const previous = select.value;
+      signature = options;
+      select.replaceChildren(
+        new Option(data.projects.length ? '请选择系统' : '暂无已配置发版的系统', ''),
+        ...data.projects.map(project => new Option(project.name, project.id)),
+      );
+      if (data.projects.some(project => String(project.id) === previous)) select.value = previous;
+    }
+    renderSelection();
+    const markup = data.releases.length ? data.releases.map(release => `
+      <tr>
+        <td>${escapeHtml(release.project_name)}</td>
+        <td>${escapeHtml(branchList(release))}</td>
+        <td><time datetime="${escapeHtml(release.created_at)}">${escapeHtml(fmt(release.created_at))}</time></td>
+        <td>${badge(release)}</td>
+        <td><button class="text-button" type="button" data-release-id="${escapeHtml(release.id)}"
+          aria-label="${escapeHtml(`查看 ${release.project_name} 发版详情`)}">查看详情</button></td>
+      </tr>`).join('') : '<tr><td colspan="5">暂无发版记录</td></tr>';
+    if (markup !== historyMarkup) {
+      const focusedId = document.activeElement?.dataset.releaseId;
+      historyMarkup = markup;
+      history.innerHTML = markup;
+      if (focusedId) history.querySelector(`[data-release-id="${CSS.escape(focusedId)}"]`)?.focus();
+    }
+  }
+
+  function link(value, label, title = '') {
+    if (!value) return '';
+    try {
+      const url = new URL(value);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
+      return `<a href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer"
+        ${title ? `title="${escapeHtml(title)}"` : ''}>${escapeHtml(label)}</a>`;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function renderDetail(release) {
+    detailTitle.textContent = `${release.project_name} · 发版详情`;
+    const builds = release.builds.map(build => {
+      const services = build.deployments.map(service => link(
+        service.url, service.environment ? `打开${service.environment}` : 'TFS 部署地址', service.notice,
+      )).join('');
+      return `<li>
+        <b>${escapeHtml(build.pipeline || '发版流水线')}</b> · Build #${escapeHtml(build.id)}
+        <div class="system-release-build-links">${link(build.results_url, '查看构建')}${link(build.artifacts_url, '查看产物')}${services}</div>
+      </li>`;
+    }).join('');
+    const output = release.output.map(entry => `<li>
+      <time datetime="${escapeHtml(entry.at)}">${escapeHtml(fmtStepTime(entry.at))}</time>${escapeHtml(entry.message)}
+    </li>`).join('');
+    const markup = `
+      <div class="system-release-summary">${badge(release)}
+        <span>${escapeHtml(branchList(release))}</span><span>${escapeHtml(release.environment)}</span>
+        <span>${escapeHtml(release.requester)} · ${escapeHtml(fmt(release.created_at))}</span>
+      </div>
+      ${release.error_message ? `<p class="system-release-message system-release-error">${escapeHtml(release.error_message)}</p>` : ''}
+      ${builds ? `<section><h3>流水线与产物</h3><ul class="system-release-builds">${builds}</ul></section>` : ''}
+      ${release.status === 'succeeded' && release.environment.includes('TFS 自动部署')
+        ? '<p class="system-release-message muted">TFS 部署由项目配置触发，进度以 TFS 为准。</p>' : ''}
+      ${output ? `<section><h3>执行进度</h3><ul class="system-release-output">${output}</ul></section>` : ''}`;
+    if (markup !== detailMarkup) {
+      detailMarkup = markup;
+      detailContent.innerHTML = markup;
+    }
+  }
+
+  function refreshDetail() {
+    const id = detailId;
+    if (!id || !dialog.open) return Promise.resolve();
+    if (detailRead?.id === id) return detailRead.promise;
+    const reading = {id, promise: null};
+    detailRead = reading;
+    reading.promise = api(`${endpoint}/${id}`).then(({release}) => {
+      if (detailRead === reading && detailId === id && dialog.open) renderDetail(release);
+    }).catch(error => {
+      if (detailRead === reading && detailId === id && !detailMarkup) detailContent.textContent = error.message;
+    }).finally(() => {
+      if (detailRead === reading) detailRead = null;
+    });
+    return reading.promise;
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (active() && !document.hidden) {
+      const busy = data.releases.some(isRunning) || data.projects.some(project => project.active);
+      timer = setTimeout(open, busy ? 3500 : 15000);
+    }
+  }
+
+  function open() {
+    if (pending) return pending;
+    pending = api(endpoint).then(result => {
+      data = result;
+      loadError = '';
+      render();
+    }).catch(error => {
+      loadError = error.message;
+      renderSelection();
+      if (!historyMarkup) history.innerHTML = '<tr><td colspan="5">发版记录暂时无法读取</td></tr>';
+    }).finally(() => {
+      pending = null;
+      schedule();
+    });
+    void refreshDetail();
+    return pending;
+  }
+
+  select.addEventListener('change', () => {
+    formMessage = '';
+    renderSelection();
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const project = selected();
+    if (!project || project.active || submitting) return;
+    if (!attempt || attempt.project_id !== project.id || attempt.plan_sha256 !== project.plan_sha256) {
+      attempt = {id: newId(), project_id: project.id, plan_sha256: project.plan_sha256};
+    }
+    submitting = true;
+    formMessage = '';
+    renderSelection();
+    try {
+      const {release} = await api(endpoint, {method: 'POST', body: JSON.stringify(attempt)});
+      attempt = null;
+      if (isRunning(release)) project.active = true;
+      data.releases = [release, ...data.releases.filter(item => item.id !== release.id)];
+      render();
+      toast('系统发版已提交');
+    } catch (error) {
+      formMessage = error.message;
+    } finally {
+      submitting = false;
+      renderSelection();
+      if (pending) await pending;
+      if (active()) void open();
+    }
+  });
+
+  history.addEventListener('click', event => {
+    const trigger = event.target.closest('[data-release-id]');
+    if (!trigger) return;
+    detailId = trigger.dataset.releaseId;
+    detailMarkup = '';
+    detailTitle.textContent = '发版详情';
+    detailContent.textContent = '正在读取发版详情…';
+    dialog.showModal();
+    void refreshDetail();
+  });
+  dialog.addEventListener('close', () => {
+    detailId = null;
+  });
+
+  document.addEventListener('autodev:view', () => {
+    if (active()) {
+      nav.setAttribute('aria-current', 'page');
+    } else {
+      nav.removeAttribute('aria-current');
+      clearTimeout(timer);
+      if (dialog.open) dialog.close();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (active() && !document.hidden) void open();
+    else clearTimeout(timer);
+  });
+  window.addEventListener('pagehide', () => clearTimeout(timer));
+  window.SystemRelease = {open};
+})();

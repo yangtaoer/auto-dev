@@ -16,7 +16,7 @@ from .db import (
     update_request, update_step, utc_now,
 )
 from .services.oss_storage import OssArtifactStorage, cleanup_local_deliveries
-from .services import project_learning, model_settings, release_coordination, task_controls
+from .services import project_learning, model_settings, release_coordination, system_release, task_controls
 from .services.command_logs import bounded_log
 
 
@@ -88,6 +88,12 @@ class LocalStore:
 
     def project_qa_complete_image(self, job, answer, raw):
         return self.project_qa_update(job, status="completed", answer=answer, image=raw)
+
+    def claim_system_release(self):
+        return system_release.claim(settings.runner_id, str(uuid.uuid4()))
+
+    def update_system_release(self, job, **fields):
+        return system_release.update(job["id"], settings.runner_id, job["claim_token"], **fields)
 
     remote = False
 
@@ -265,6 +271,17 @@ class RemoteStore:
             "runner_id": self.runner_id, "claim_token": job["claim_token"], "answer": answer,
         }, files={"file": ("project-design.png", raw, "application/octet-stream")}))
 
+    def claim_system_release(self):
+        response = self._request("POST", "/api/runner/system-releases/claim", json={
+            "runner_id": self.runner_id, "claim_token": str(uuid.uuid4()),
+        }, timeout=12.0)
+        return None if response.status_code == 404 else self._json(response).get("job")
+
+    def update_system_release(self, job, **fields):
+        return self._json(self._request("PATCH", f"/api/runner/system-releases/{job['id']}", json={
+            "runner_id": self.runner_id, "claim_token": job["claim_token"], **fields,
+        }, timeout=12.0))
+
     def claim_control(self, active_ids):
         return self._json(self._request('POST', '/api/runner/controls/claim', json={
             'runner_id': self.runner_id, 'active_ids': active_ids, 'supports_stage_recovery': True,
@@ -316,6 +333,7 @@ class RemoteStore:
         codex_usage: dict[str, Any] | None = None,
         current_request_ids: list[str] | None = None,
         max_concurrency: int | None = None,
+        system_release_targets: dict[str, dict] | None = None,
     ) -> None:
         self._json(
             self._request(
@@ -331,6 +349,7 @@ class RemoteStore:
                     "current_request_ids": current_request_ids or ([current_request_id] if current_request_id else []),
                     "max_concurrency": max_concurrency,
                     "codex_usage": codex_usage or {},
+                    "system_release_targets": system_release_targets or {},
                 },
             )
         )

@@ -73,6 +73,7 @@ class Worker:
         self._active_request_ids: set[str] = set()
         self.workshop_active_count = 0
         self.project_qa_active = False
+        self.system_release_active = False
         public_base_url = settings.cloud_url or settings.public_base_url if self.store.remote else settings.public_base_url
         self.artifacts = ArtifactService(
             recorder=self.store.add_artifact,
@@ -214,7 +215,26 @@ class Worker:
             logger.info("检查 PR 合并状态 request_id=%s", waiting)
             self._dispatch_request(waiting, self.poll_merge, background=background)
         project_qa = self._process_project_qa(background=background)
-        return bool(routed or controlled or followup or workshop or queued or waiting or project_qa)
+        system_release = self._process_system_release(background=background)
+        return bool(routed or controlled or followup or workshop or queued or waiting or project_qa or system_release)
+
+    def _process_system_release(self, *, background: bool = False) -> bool:
+        claim = getattr(self.store, "claim_system_release", None)
+        if not callable(claim) or self.system_release_active:
+            return False
+        job = claim()
+        if not job:
+            return False
+        self.system_release_active = True
+        self._dispatch(self._run_system_release, job, background=background)
+        return True
+
+    def _run_system_release(self, job: dict) -> None:
+        try:
+            from .services.system_release_runner import execute
+            execute(self.store, job, self.stop_event)
+        finally:
+            self.system_release_active = False
 
     def _process_project_qa(self, *, background: bool = False) -> bool:
         claim = getattr(self.store, "claim_project_qa", None)

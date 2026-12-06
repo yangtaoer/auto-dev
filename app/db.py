@@ -401,6 +401,29 @@ CREATE TABLE IF NOT EXISTS release_members (
     request_id TEXT PRIMARY KEY REFERENCES delivery_requests(id) ON DELETE CASCADE,
     scope TEXT NOT NULL, batch_id TEXT REFERENCES release_batches(id), created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS system_releases (
+    id TEXT PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    project_name TEXT NOT NULL,
+    requester_id INTEGER NOT NULL REFERENCES users(id),
+    runner_id TEXT NOT NULL,
+    simulation_mode INTEGER NOT NULL,
+    plan TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed','interrupted')),
+    stage TEXT NOT NULL DEFAULT '',
+    claim_token TEXT UNIQUE,
+    lease_until TEXT,
+    output TEXT NOT NULL DEFAULT '[]',
+    builds TEXT NOT NULL DEFAULT '[]',
+    error_message TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    completed_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_active_system_release_project
+ON system_releases(project_id) WHERE status IN ('queued','running');
+CREATE INDEX IF NOT EXISTS ix_system_release_runner ON system_releases(runner_id,status,created_at);
+CREATE INDEX IF NOT EXISTS ix_system_release_requester ON system_releases(requester_id,created_at DESC);
 """
 
 

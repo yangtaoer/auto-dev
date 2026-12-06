@@ -41,9 +41,10 @@ class TfsPipelineReleaseService:
         "malformed \\uxxxx encoding",
     )
 
-    def __init__(self, script_path=None, *, on_progress=None) -> None:
+    def __init__(self, script_path=None, *, on_progress=None, cancel_check=None) -> None:
         self.script_path = script_path or settings.tfs_pipeline_skill_script
         self.on_progress = on_progress
+        self.cancel_check = cancel_check
 
     def catalog_name(self, project_name: str) -> str:
         return self.PROJECT_NAME_OVERRIDES.get(project_name.strip(), project_name.strip())
@@ -59,7 +60,10 @@ class TfsPipelineReleaseService:
                     f"{p['pipelineName']} (ID {p['definitionId']})" for p in stage.get("pipelines", [])) for stage in stages)}
         return payload
 
-    def run(self, project_name: str, *, required_commits: dict | None = None, require_integrity: bool = False) -> dict[str, Any]:
+    def run(
+        self, project_name: str, *, required_commits: dict | None = None,
+        require_integrity: bool = False, expected_plan_sha256: str = "",
+    ) -> dict[str, Any]:
         if not settings.tfs_pat:
             raise TfsPipelineReleaseError("未配置 TFS_PAT，无法执行自动发版")
         retry_history: list[dict[str, Any]] = []
@@ -72,6 +76,8 @@ class TfsPipelineReleaseService:
                         "--timeout-seconds",
                         str(settings.tfs_pipeline_timeout_seconds),
                     ]
+                    if expected_plan_sha256:
+                        arguments.extend(["--expected-plan-sha256", expected_plan_sha256])
                     if required_commits is not None:
                         context = Path(directory) / "required-commits.json"
                         context.write_text(json.dumps({"commits": required_commits}), encoding="utf-8")
@@ -92,15 +98,18 @@ class TfsPipelineReleaseService:
         if payload is None:
             raise TfsPipelineReleaseError("自动发版未返回执行结果")
         result = self._delivery_result(payload)
-        if result.get("result") != "succeeded":
-            raise TfsPipelineReleaseError(
-                f"自动发版未成功：build {result.get('buildId', '—')} / {result.get('result', 'unknown')}"
-            )
-        if not result.get("expectedArtifactFound") or not result.get("artifactsUrl"):
-            raise TfsPipelineReleaseError("自动发版完成但未找到预期发布产物")
+        deliveries = (payload.get("deliveries") or [result]) if expected_plan_sha256 else [result]
         from .release_policy import verified
-        if require_integrity and not verified(result):
-            raise TfsPipelineReleaseError("发布包缺少本轮依赖与包内文件校验，不能标记为已交付")
+        for delivery in deliveries:
+            if delivery.get("result") != "succeeded":
+                raise TfsPipelineReleaseError(
+                    f"自动发版未成功：build {delivery.get('buildId', '—')} / {delivery.get('result', 'unknown')}",
+                    result=delivery,
+                )
+            if not delivery.get("expectedArtifactFound") or not delivery.get("artifactsUrl"):
+                raise TfsPipelineReleaseError("自动发版完成但未找到预期发布产物", result=delivery)
+            if require_integrity and not verified(delivery):
+                raise TfsPipelineReleaseError("发布包缺少本轮依赖与包内文件校验，不能标记为已交付", result=delivery)
         if retry_history:
             result = {
                 **result,
@@ -108,6 +117,8 @@ class TfsPipelineReleaseService:
                 "retryHistory": retry_history,
             }
         from .deployment_links import enrich_result
+        if expected_plan_sha256:
+            result = {**result, "deliveries": [enrich_result(delivery) for delivery in deliveries]}
         return enrich_result(result)
 
     def retry_deployment(self, project_name: str, *, definition_id: int, build_id: int) -> dict[str, Any]:
@@ -150,7 +161,10 @@ class TfsPipelineReleaseService:
         if require_pat:
             env["TFS_PAT"] = settings.tfs_pat
         if require_pat and self.on_progress:
-            completed = capture_progress(command, env=env, timeout=timeout, on_output=self.on_progress, stderr_only=True)
+            completed = capture_progress(
+                command, env=env, timeout=timeout, on_output=self.on_progress,
+                cancel_check=self.cancel_check, stderr_only=True,
+            )
         else:
             completed = subprocess.run(
                 command, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -178,6 +192,8 @@ class TfsPipelineReleaseService:
                     diagnostics or completed.stdout or "未知错误"
                 )
             build_label = f"Build #{result['buildId']}" if result.get("buildId") else "流水线"
+            if "--expected-plan-sha256" in arguments and payload:
+                result["builds"] = [build for stage in payload.get("stages", []) for build in stage["builds"]]
             raise TfsPipelineReleaseError(
                 f"自动发版失败：{build_label}；{reason}",
                 transient=not deployment_failure and self._is_transient_failure(diagnostics),

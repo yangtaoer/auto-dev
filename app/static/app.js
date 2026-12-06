@@ -159,7 +159,7 @@ function switchView(name){
   document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===(name==='project-detail'?'projects':name)));
   document.querySelector('#project-breadcrumb').hidden=name!=='project-detail';
   document.body.classList.toggle('ledger-lock',name==='requests'||name==='experiences');
-  const titles={dashboard:'任务总览',requests:'交付记录',projects:'自主项目',analytics:'统计看板',users:'账号管理',experiences:'项目经验',models:'研发设置',workshop:'创意工坊','project-detail':'项目详情'};
+  const titles={dashboard:'任务总览',requests:'交付记录','system-releases':'系统发版',projects:'自主项目',analytics:'统计看板',users:'账号管理',experiences:'项目经验',models:'研发设置',workshop:'创意工坊','project-detail':'项目详情'};
   document.querySelector('#view-title').textContent=titles[name];
   document.title=`${titles[name]} · AutoDev`;
   document.body.dataset.view=name;
@@ -224,6 +224,7 @@ function readWorkspaceView(name,force=false) {
     if(name==='experiences'){await readProjectCatalog();return window.ProjectLearning?.open();}
     if(name==='models')return window.ModelSettings?.open();
     if(name==='workshop')return window.CreativeWorkshop?.open();
+    if(name==='system-releases')return window.SystemRelease?.open();
     if(name==='requests'){
       const supportingReads=Promise.allSettled([readProjectCatalog(),readUsers()]);
       await loadDeliveryRecords();

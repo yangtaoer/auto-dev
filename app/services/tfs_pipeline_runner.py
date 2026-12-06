@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -201,6 +202,43 @@ def pipeline_plan(
         "deploymentAudit": pipeline.get("deploymentAudit"),
         "deploymentMonitoring": "not-included-in-build-monitoring",
     }
+
+
+def configured_plans(project, pipelines, base_url, source_branch=""):
+    plans = []
+    for pipeline in pipelines:
+        branch = normalize_branch(source_branch or str(pipeline.get("sourceBranch") or ""))
+        if not branch:
+            raise ValueError(f"pipeline {pipeline.get('definitionId')} has no source branch")
+        plans.append(pipeline_plan(project, pipeline, base_url, branch))
+    return plans
+
+
+def test_environment_targets(project, plans):
+    """Use the deployer's rules to preview automatic deployment without connecting."""
+    try:
+        from netorder_14 import read_config, target_for
+
+        config = read_config()
+    except (ImportError, KeyError, OSError, ValueError):
+        return {}
+    targets = {}
+    for plan in plans:
+        target, _ = target_for(project, plan, config)
+        if target:
+            targets[plan["definitionId"]] = target
+    return targets
+
+
+def workflow_fingerprint(project, plans, base_url, test_targets):
+    contract = {
+        "baseUrl": base_url.rstrip("/"),
+        "standardName": project["standardName"],
+        "releaseIntegrity": project.get("releaseIntegrity"),
+        "plans": plans,
+        "testTargets": test_targets,
+    }
+    return hashlib.sha256(json.dumps(contract, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def live_check(
@@ -493,6 +531,7 @@ def main() -> int:
     parser.add_argument("--artifact-cache", default=str(Path.home()/".codex/artifacts/netorder14"))
     parser.add_argument("--output-json", help="Write a credential-free build/deployment report")
     parser.add_argument("--required-commits", help="Internal JSON context containing required repository commits")
+    parser.add_argument("--expected-plan-sha256", help="Require the workflow selected in AutoDev's release preview")
     args = parser.parse_args()
 
     try:
@@ -576,18 +615,15 @@ def main() -> int:
                 "--source-branch requires --definition-id when the project has multiple pipelines"
             )
 
-        plans: list[dict[str, Any]] = []
-        for pipeline in selected_pipelines:
-            source_branch = normalize_branch(
-                args.source_branch or str(pipeline.get("sourceBranch") or "")
-            )
-            if not source_branch:
-                raise ValueError(
-                    f"pipeline {pipeline.get('definitionId')} has no source branch"
-                )
-            plans.append(
-                pipeline_plan(project, pipeline, args.base_url, source_branch)
-            )
+        plans = configured_plans(project, selected_pipelines, args.base_url, args.source_branch)
+        targets = {}
+        if args.expected_plan_sha256:
+            if (not args.confirm_run or args.definition_id is not None or args.source_branch
+                    or args.skip_deploy_14 or args.force_new or args.force_redeploy_14):
+                raise ValueError("系统发版必须按已确认的完整项目配置执行")
+            targets = test_environment_targets(project, plans)
+            if workflow_fingerprint(project, plans, args.base_url, targets) != args.expected_plan_sha256:
+                raise ValueError("发版配置已更新，请核对最新配置后重新发起")
 
         if args.force_new and not args.confirm_run:
             raise ValueError("--force-new requires --confirm-run")
@@ -706,6 +742,8 @@ def main() -> int:
                 completed = wait_for_build(
                     client, build_id, args.poll_seconds, args.timeout_seconds
                 )
+                if args.expected_plan_sha256 and plan["purpose"] == "delivery" and completed.get("result") == "succeeded":
+                    print(f"产物校验：正在校验 Build #{build_id}", file=sys.stderr, flush=True)
                 artifacts = client.get_artifacts(build_id)
                 result = completed_build_result(plan, args.base_url, queue_action, completed, artifacts)
                 if integrity and result["result"] == "succeeded":
@@ -743,6 +781,8 @@ def main() -> int:
         ]
         # Wait until the entire staged build workflow succeeds before any local deployment.
         for result in deliveries:
+            if args.expected_plan_sha256 and result["definitionId"] not in targets:
+                continue
             plan = next(p for p in plans if p["definitionId"] == result["definitionId"])
             client = clients[str(plan["tfsProject"])]
             completed = client.get_build(int(result["buildId"]))

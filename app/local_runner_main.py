@@ -13,6 +13,7 @@ from .orchestrator import Worker
 from .local_monitor import LocalMonitorServer
 from .project_catalog import load_project_presets
 from .services.codex_runner import CodexRunner
+from .services.system_release_catalog import build_targets
 from .store import RemoteStore
 
 
@@ -61,6 +62,7 @@ def main() -> None:
     worker = Worker(store=store)
     heartbeat_stop = threading.Event()
     last_catalog = ""
+    release_targets: dict[str, dict] = {}
     usage_lock = threading.RLock()
     codex_usage: dict = {"available": False, "message": "正在读取 Codex 套餐信息"}
     last_usage_check = 0.0
@@ -87,14 +89,14 @@ def main() -> None:
     monitor = LocalMonitorServer(worker, store, get_codex_usage)
 
     def sync_project_catalog() -> None:
-        nonlocal last_catalog
+        nonlocal last_catalog, release_targets
         projects = load_project_presets()
         fingerprint = json.dumps(projects, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        if fingerprint == last_catalog:
-            return
-        synced = store.sync_projects(projects)
-        last_catalog = fingerprint
-        logger.info("本机项目目录已同步 cloud_projects=%s preset_dir=%s", len(synced), settings.project_preset_dir)
+        if fingerprint != last_catalog:
+            synced = store.sync_projects(projects)
+            last_catalog = fingerprint
+            logger.info("本机项目目录已同步 cloud_projects=%s preset_dir=%s", len(synced), settings.project_preset_dir)
+        release_targets = build_targets(projects)
 
     def heartbeat_loop() -> None:
         while not heartbeat_stop.is_set():
@@ -106,10 +108,14 @@ def main() -> None:
                 current_ids = worker.current_request_ids
                 current = current_ids[0] if current_ids else None
                 store.heartbeat(
-                    "working" if current_ids or worker.workshop_active_count or worker.project_qa_active else "idle",
+                    "working" if (
+                        current_ids or worker.workshop_active_count or worker.project_qa_active
+                        or worker.system_release_active
+                    ) else "idle",
                     current,
                     get_codex_usage(),
                     current_request_ids=current_ids,
+                    system_release_targets=release_targets,
                 )
                 recovery = store.recover_interrupted()
                 if recovery.get('recovered') or recovery.get('interrupted'):
@@ -173,6 +179,7 @@ def main() -> None:
                 "stopping",
                 codex_usage=get_codex_usage(),
                 current_request_ids=[],
+                system_release_targets=release_targets,
             )
         except Exception:
             pass

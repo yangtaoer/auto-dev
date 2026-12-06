@@ -74,6 +74,7 @@ from .services.blocker_summary import summarize_blocker
 from .services import task_start_mail
 from .services.tfs import TfsClient, recoverable_preflight_failure
 from .services import business_logic_diagrams, project_learning, model_settings, release_coordination, stage_recovery, task_controls, task_workbench, request_followups, ui_preferences, ui_media
+from .services.system_release_catalog import ReleaseTarget
 
 
 @asynccontextmanager
@@ -92,7 +93,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.56",
+    version="1.0-Beta.57",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -330,6 +331,7 @@ class RunnerHeartbeat(RunnerIdentity):
     current_request_ids: list[str] = Field(default_factory=list)
     max_concurrency: int | None = Field(default=None, ge=1)
     codex_usage: dict[str, Any] = Field(default_factory=dict)
+    system_release_targets: dict[str, ReleaseTarget] = Field(default_factory=dict, max_length=200)
 
 
 class RunnerRequestUpdate(BaseModel):
@@ -2449,6 +2451,9 @@ def runner_heartbeat(payload: RunnerHeartbeat) -> dict:
                         "current_request_ids": list(dict.fromkeys(payload.current_request_ids)),
                         "max_concurrency": payload.max_concurrency,
                         "execution_session_id": payload.execution_session_id,
+                        "system_release_targets": {
+                            key: target.model_dump() for key, target in payload.system_release_targets.items()
+                        },
                     },
                     ensure_ascii=False,
                 ),
@@ -3245,6 +3250,8 @@ app.include_router(workshop_router)
 app.include_router(business_logic_router)
 from .project_qa_api import router as project_qa_router
 app.include_router(project_qa_router)
+from .system_release_api import router as system_release_router
+app.include_router(system_release_router)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import json
 import uuid
 
 from ..db import transaction, utc_now
+from .system_release import expire_claims
 
 
 def _scope(request: dict) -> str:
@@ -71,6 +72,9 @@ def claim(request_id: str, token: str | None = None) -> dict:
             return {"action": "wait", "message": "暂缓本次独立发版，等待同项目需求 " + "、".join(f"#{item['work_item_id']}" for item in active) + " 完成后统一发版", "pending": [item["id"] for item in active]}
         if conn.execute("SELECT 1 FROM release_batches WHERE project_id=? AND status='running'", (request["project_id"],)).fetchone():
             return {"action": "wait", "message": "同项目已有发版执行中，本轮稍后重新核验"}
+        expire_claims(conn)
+        if conn.execute("SELECT 1 FROM system_releases WHERE project_id=? AND status='running'", (request["project_id"],)).fetchone():
+            return {"action": "wait", "message": "同项目系统发版正在执行，完成后继续需求发版"}
         batch_id = str(uuid.uuid4())
         conn.execute("INSERT INTO release_batches(id,scope,project_id,owner_id,status,claim_token,created_at,updated_at) VALUES (?,?,?,?,'running',?,?,?)", (batch_id, scope, request["project_id"], request_id, token, now, now))
         conn.execute("""UPDATE release_members SET batch_id=? WHERE scope=? AND batch_id IS NULL
