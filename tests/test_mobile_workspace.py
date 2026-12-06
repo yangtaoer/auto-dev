@@ -36,6 +36,65 @@ def check(response, status):
             )
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
 
+    def test_mobile_login_persists_and_authenticates_the_shared_workspaces(self):
+        self.check('''
+            from unittest.mock import patch
+            from uuid import uuid4
+
+            with TestClient(app) as mobile, TestClient(app) as desktop, TestClient(app) as legacy:
+                for view in ("qa", "release"):
+                    page = mobile.get("/mobile/", params={"view": view})
+                    assert f'data-mobile-target="{view}"' in page.text
+                    assert 'id="login-form"' in page.text and 'id="system-release-form"' not in page.text
+                payload = {"username": "pm", "password": "mobile-fixture-pm"}
+                signed_in = mobile.post("/api/mobile/login", json=payload)
+                assert check(signed_in, 200)["expires_at"] is None
+                assert "Max-Age=34560000" in signed_in.headers["set-cookie"]
+                assert "HttpOnly" in signed_in.headers["set-cookie"]
+                web_login = desktop.post("/api/auth/login", json=payload)
+                assert check(web_login, 200)["expires_at"] and "Max-Age=43200" in web_login.headers["set-cookie"]
+                check(legacy.post("/api/auth/login", json=payload), 200)
+                upgraded = legacy.get("/api/mobile/session")
+                assert upgraded.status_code == 200 and "Max-Age=34560000" in upgraded.headers["set-cookie"]
+                with patch.object(db, "utc_now", return_value="2090-01-01T00:00:00+00:00"):
+                    check(desktop.get("/api/mobile/session"), 401)
+                    check(legacy.get("/api/mobile/session"), 200)
+                    assert check(mobile.get("/api/mobile/session"), 200)["user"]["role"] == "pm"
+                    qa = mobile.get("/mobile/?view=qa")
+                    assert 'id="qa-form"' in qa.text and 'data-base-url="/mobile/?view=qa"' in qa.text
+                    assert 'id="qa-imagegen"' in qa.text and 'id="qa-file-input"' in qa.text
+                    release = mobile.get("/mobile/?view=release")
+                    assert 'id="system-release-form"' in release.text and 'id="system-release-history"' in release.text
+                    assert qa.headers["cache-control"] == release.headers["cache-control"] == "no-store"
+                    conversation = str(uuid4())
+                    qa_api = "/api/project-qa/conversations"
+                    check(mobile.post(qa_api, json={"id": conversation}), 201)
+                    check(mobile.get(f"{qa_api}/{conversation}"), 200)
+                    check(mobile.get("/api/system-releases"), 200)
+                    token = mobile.cookies.get("autodev_session")
+                    check(mobile.post("/api/auth/logout"), 200)
+                    mobile.cookies.set("autodev_session", token)
+                    for path in ("/api/mobile/session", qa_api, "/api/system-releases"):
+                        check(mobile.get(path), 401)
+                previous = db.row("SELECT * FROM users WHERE username='pm'")
+                with TestClient(app) as admin:
+                    check(admin.post("/api/auth/login", json={
+                        "username": "admin", "password": "mobile-fixture-admin",
+                    }), 200)
+                    check(admin.put(f"/api/users/{previous['id']}", json={
+                        "username": "pm", "display_name": previous["display_name"],
+                        "email": previous["email"], "role": "pm", "active": True,
+                        "password": "mobile-fixture-reset",
+                    }), 200)
+                check(legacy.get("/api/mobile/session"), 401)
+                try:
+                    db.create_session(previous["id"], persistent=True, authenticated_hash=previous["password_hash"])
+                except PermissionError:
+                    pass
+                else:
+                    raise AssertionError("An old password created a session after reset")
+        ''')
+
     def test_mobile_requests_require_a_session(self):
         self.check('''
             with TestClient(app) as client:

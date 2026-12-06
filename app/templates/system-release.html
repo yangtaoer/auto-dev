@@ -1,3 +1,17 @@
+{% macro release_preview() %}
+    <aside class="system-release-card system-release-preview" aria-labelledby="system-release-preview-title">
+      <h2 id="system-release-preview-title">发版预览</h2>
+      <dl class="system-release-facts" aria-live="polite">
+        <div><dt>来源分支</dt><dd id="system-release-branches">—</dd></div>
+        <div><dt>部署环境</dt><dd id="system-release-environment">—</dd></div>
+      </dl>
+      <ol class="system-release-flow" aria-label="发版流程">
+        <li><span><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg></span>构建</li>
+        <li><span><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg></span>产物校验</li>
+        <li id="system-release-deploy-step"><span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 18-7-7 18-3-8-8-3Zm8 3 10-10"/></svg></span>部署</li>
+      </ol>
+    </aside>
+{% endmacro %}
 <section class="view system-release-view" id="view-system-releases" aria-labelledby="system-release-title">
   <header class="system-release-heading">
     <h1 id="system-release-title">系统发版</h1>
@@ -14,34 +28,24 @@
         </select>
         <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </div>
+      {% if mobile_workspace %}{{ release_preview() }}{% endif %}
       <div class="system-release-actions">
-        <button class="btn btn-primary" type="submit" id="system-release-submit" disabled>
+        <button class="btn btn-primary{% if mobile_workspace %} primary{% endif %}" type="submit" id="system-release-submit" disabled>
           <span>开始发版</span><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#arrow-right"/></svg>
         </button>
         <p class="system-release-feedback" id="system-release-feedback" role="status" hidden></p>
       </div>
     </form>
 
-    <aside class="system-release-card system-release-preview" aria-labelledby="system-release-preview-title">
-      <h2 id="system-release-preview-title">发版预览</h2>
-      <dl class="system-release-facts" aria-live="polite">
-        <div><dt>来源分支</dt><dd id="system-release-branches">—</dd></div>
-        <div><dt>部署环境</dt><dd id="system-release-environment">—</dd></div>
-      </dl>
-      <ol class="system-release-flow" aria-label="发版流程">
-        <li><span><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg></span>构建</li>
-        <li><span><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg></span>产物校验</li>
-        <li id="system-release-deploy-step"><span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 18-7-7 18-3-8-8-3Zm8 3 10-10"/></svg></span>部署</li>
-      </ol>
-    </aside>
+    {% if not mobile_workspace %}{{ release_preview() }}{% endif %}
   </div>
 
   <section class="system-release-history" aria-labelledby="system-release-history-title">
     <h2 id="system-release-history-title">最近发版</h2>
     <div class="system-release-table-wrap" tabindex="0" aria-label="最近发版记录">
-      <table class="system-release-table">
-        <thead><tr><th scope="col">系统</th><th scope="col">分支</th><th scope="col">发起时间</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
-        <tbody id="system-release-history"><tr><td colspan="5">正在读取发版记录…</td></tr></tbody>
+      <table class="system-release-table" role="table">
+        <thead role="rowgroup"><tr role="row"><th scope="col">系统</th><th scope="col">分支</th><th scope="col">发起时间</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+        <tbody id="system-release-history" role="rowgroup"><tr role="row"><td colspan="5">正在读取发版记录…</td></tr></tbody>
       </table>
     </div>
   </section>

@@ -4,15 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="{{ appearance_theme.tokens['skin-bg'] }}">
-  <title>项目问答 · AutoDev</title>
+  <title>{{ '系统问答' if mobile_workspace else '项目问答' }} · AutoDev</title>
   <link rel="icon" href="/static/brand/favicon.ico?v={{ app_version }}" sizes="any">
   <link rel="stylesheet" href="/static/styles.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/themes.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/theme-components.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/project-qa.css?v={{ app_version }}">
+  {% if mobile_workspace %}<link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">{% endif %}
   {% include 'media-head.html' %}
 </head>
-<body class="mint-ui qa-workspace">
+<body class="mint-ui qa-workspace{% if mobile_workspace %} qa-mobile{% endif %}">
   <svg class="qa-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="qa-panel-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
     <symbol id="qa-image-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 17 5-5 4 4 3-3 5 5"/><circle cx="15" cy="9" r="1.2"/></symbol>
@@ -25,10 +26,11 @@
   {% macro icon(name, local=false) -%}
     <svg class="qa-icon" aria-hidden="true"><use href="{{ '#qa-' ~ name ~ '-icon' if local else '/static/editorial-icons.svg#' ~ name }}"></use></svg>
   {%- endmacro %}
-  <div id="qa-shell" class="qa-shell" data-max-files="{{ max_files }}" data-max-bytes="{{ max_bytes }}">
+  {% set workspace_home = '/mobile/' if mobile_workspace else '/' %}
+  <div id="qa-shell" class="qa-shell" data-max-files="{{ max_files }}" data-max-bytes="{{ max_bytes }}" data-base-url="{{ '/mobile/?view=qa' if mobile_workspace else '/project-qa' }}">
     <div class="qa-scrim" id="qa-scrim" hidden></div>
     <aside class="qa-history" id="qa-history" aria-label="对话历史">
-      <a class="qa-brand" href="/" title="返回 AutoDev 工作台">
+      <a class="qa-brand" href="{{ workspace_home }}" title="返回 AutoDev 工作台">
         <img src="{{ ui_media_url('/static/brand/autodev-sidebar-mark.png') }}" alt="">
         <span>AutoDev</span>
       </a>
@@ -39,13 +41,13 @@
       </label>
       <h2 class="qa-history-label">最近对话</h2>
       <div id="qa-history-list" class="qa-history-list" aria-label="对话列表"></div>
-      <a href="/" class="qa-return">{{ icon('arrow-right') }} 返回工作台</a>
+      <a href="{{ workspace_home }}" class="qa-return">{{ icon('arrow-right') }} 返回工作台</a>
     </aside>
     <div class="qa-stage">
       <header class="qa-top">
         <div class="qa-top-title">
           <button class="qa-control qa-icon-only" type="button" id="qa-toggle-history" aria-expanded="true" aria-controls="qa-history" aria-label="收起历史对话" title="历史对话">{{ icon('panel', true) }}</button>
-          <h1>项目问答</h1>
+          <h1>{{ '系统问答' if mobile_workspace else '项目问答' }}</h1>
         </div>
         <div class="qa-top-controls">
           <label class="qa-scope">
@@ -107,6 +109,7 @@
       </div>
     </div>
   </div>
+  {% if mobile_workspace %}{% include 'mobile-nav.html' %}{% endif %}
   <div id="qa-live" class="sr-only" role="status" aria-live="polite"></div>
   <script>window.__USER__={{ user|tojson }};window.__APPEARANCE__={{ appearance|tojson }};window.__THEME__={{ appearance_theme|tojson }};</script>
   <script type="module" src="/static/appearance-ui.js?v={{ app_version }}"></script>

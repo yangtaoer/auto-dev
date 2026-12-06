@@ -12,9 +12,10 @@
   <title>AutoDev · 任务工作台</title>
   <link rel="icon" href="/static/brand/autodev-mark-64.png">
   <link rel="stylesheet" href="/static/mobile.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">
   <script src="/static/mobile.js?v={{ app_version }}" defer></script>
 </head>
-<body>
+<body data-mobile-target="{{ mobile_view | default('') }}">
   <section id="starting" class="starting" aria-label="正在连接 AutoDev">
     <img src="/static/brand/autodev-mark-64.png" alt="">
     <span>正在连接 AutoDev…</span>
@@ -24,7 +25,7 @@
     <div class="login-hero">
       <div class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt=""> AutoDev</div>
       <h1>任务工作台</h1>
-      <p>在手机上提交任务，查看进度。</p>
+      <p>提交任务、系统问答和发版都在一个工作台。</p>
     </div>
     <form id="login-form" class="panel form" method="post" action="/api/mobile/login">
       <label for="username">AutoDev 账号</label>
@@ -132,11 +133,7 @@
       </section>
     </main>
 
-    <nav class="tabbar" aria-label="工作台">
-      <a id="tab-board" href="#board"><span class="icon icon-board" aria-hidden="true"></span>任务</a>
-      <a id="tab-submit" href="#submit"><span class="icon icon-add" aria-hidden="true"></span>提交</a>
-      <a id="tab-account" href="#account"><span class="icon icon-person" aria-hidden="true"></span>我的</a>
-    </nav>
+    {% include 'mobile-nav.html' %}
     <p id="notice" role="status" class="notice"></p>
   </div>
 </body>

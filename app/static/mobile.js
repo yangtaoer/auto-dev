@@ -95,6 +95,10 @@ function handleSessionError(error) {
 }
 
 function showWorkspace(user) {
+  if (document.body.dataset.mobileTarget) {
+    location.reload();
+    return;
+  }
   state.user = user;
   const isAdmin = user.role === "admin";
   byId("starting").hidden = true;
@@ -401,13 +405,13 @@ byId("login-form").addEventListener("submit", async (event) => {
   button.textContent = "正在登录…";
   showMessage("login-message");
   try {
-    const result = await api("/api/mobile/login", {
+    await api("/api/mobile/login", {
       method: "POST", body: JSON.stringify({
         username: form.elements.username.value.trim(), password: form.elements.password.value,
       }),
     });
     form.reset();
-    showWorkspace(result.user);
+    location.reload();
   } catch (error) {
     showMessage("login-message", error.message, true);
   } finally {
@@ -469,8 +473,7 @@ byId("logout").addEventListener("click", async (event) => {
   showMessage("account-message");
   try {
     await api("/api/auth/logout", { method: "POST" });
-    history.replaceState(null, "", location.pathname);
-    showLogin();
+    location.replace(location.pathname);
   } catch (error) {
     showMessage("account-message", error.message, true);
   } finally {

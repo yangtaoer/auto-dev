@@ -9,8 +9,22 @@
   const question = $('qa-question');
   const scope = $('qa-scope');
   const overlay = matchMedia('(max-width: 750px)');
-  const appUrl = '/project-qa';
+  const appUrl = shell.dataset.baseUrl || '/project-qa';
   const apiUrl = '/api/project-qa/conversations';
+  const mobileWorkspace = document.body.classList.contains('qa-mobile');
+  const viewport = mobileWorkspace && window.visualViewport;
+  if (viewport) {
+    const fitApp = () => {
+      const typing = document.activeElement === question || document.activeElement === $('qa-search');
+      const keyboard = typing && window.innerHeight - viewport.height > 110 && viewport.scale === 1;
+      shell.parentElement.classList.toggle('qa-keyboard', keyboard);
+      if (keyboard) shell.parentElement.style.setProperty('--qa-app-height', Math.round(viewport.height) + 'px');
+      else shell.parentElement.style.removeProperty('--qa-app-height');
+    };
+    viewport.addEventListener('resize', fitApp);
+    window.addEventListener('focusin', fitApp);
+    window.addEventListener('focusout', () => requestAnimationFrame(fitApp));
+  }
   const storageKey = 'autodev.project-qa.' + window.__USER__.id;
   const activeStatuses = new Set(['queued', 'running', 'stopping']);
   const maxBytes = Number(shell.dataset.maxBytes);
@@ -63,7 +77,7 @@
     });
     if (response.status === 401) {
       location.reload();
-      throw new Error('登录已过期。');
+      throw new Error('登录已失效，请重新登录。');
     }
     if (response.status === 204) return {};
     const data = await response.json().catch(() => ({}));
@@ -829,6 +843,11 @@
   });
   document.addEventListener('autodev:appearance', updateAccent);
   window.addEventListener('pagehide', () => { if (view) saveDraft(view); });
+  if (mobileWorkspace) {
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) void request('/api/mobile/session').catch(() => {});
+    });
+  }
 
   function openFromUrl(restore = false) {
     const params = new URLSearchParams(location.search);

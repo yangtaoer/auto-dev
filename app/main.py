@@ -31,6 +31,7 @@ from .db import (
     add_artifact,
     add_event,
     create_session,
+    remember_session,
     delete_session,
     get_session_user,
     init_db,
@@ -93,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.57",
+    version="1.0-Beta.58",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -927,12 +928,26 @@ def authenticate_login(payload: LoginInput) -> dict:
     return user
 
 
-def login_session(user: dict, response: Response) -> dict:
-    token, expires = create_session(user["id"])
+SESSION_COOKIE = "autodev_session"
+DESKTOP_COOKIE_AGE = 12 * 60 * 60
+# Chromium caps HTTP cookies at 400 days. Refresh the persisted cookie on
+# workspace entry. The server-side mobile session itself has no time limit.
+MOBILE_COOKIE_AGE = 400 * 24 * 60 * 60
+
+
+def set_session_cookie(response: Response, token: str, *, persistent: bool) -> None:
     response.set_cookie(
-        "autodev_session", token, httponly=True, samesite="strict", secure=settings.secure_cookies,
-        max_age=12 * 60 * 60, path="/",
+        SESSION_COOKIE, token, httponly=True, samesite="strict", secure=settings.secure_cookies,
+        max_age=MOBILE_COOKIE_AGE if persistent else DESKTOP_COOKIE_AGE, path="/",
     )
+
+
+def login_session(user: dict, response: Response, *, persistent: bool = False) -> dict:
+    try:
+        token, expires = create_session(user["id"], persistent=persistent, authenticated_hash=user["password_hash"])
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail="账号登录信息已变更，请重新登录") from exc
+    set_session_cookie(response, token, persistent=persistent)
     return {"user": public_user(user), "expires_at": expires}
 
 
@@ -947,7 +962,7 @@ def login(payload: LoginInput, response: Response) -> dict:
 @app.post("/api/auth/logout")
 def logout(response: Response, autodev_session: Annotated[str | None, Cookie()] = None) -> dict:
     delete_session(autodev_session)
-    response.delete_cookie("autodev_session", path="/")
+    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict", secure=settings.secure_cookies)
     return {"ok": True}
 
 
@@ -1669,7 +1684,7 @@ def update_user(user_id: int, payload: UserUpdateInput, actor: Annotated[dict, D
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=409, detail="用户名已存在") from exc
         replace_user_emails(conn, user_id, emails)
-        if not payload.active:
+        if not payload.active or payload.password:
             conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
         conn.execute(
             "INSERT INTO audit_logs(actor_id,action,target_type,target_id,detail,created_at) VALUES(?,?,?,?,?,?)",
@@ -3139,29 +3154,56 @@ app.mount("/official", StaticFiles(directory=OFFICIAL_SITE, html=True), name="of
 
 @app.get("/mobile/", response_class=HTMLResponse)
 def mobile_page(request: Request):
+    view = request.query_params.get("view", "")
+    if view not in {"qa", "release"}:
+        view = ""
+    token = request.cookies.get(SESSION_COOKIE)
+    user = get_session_user(token) if view else None
+    if user and token and keep_mobile_session(token, user):
+        if view == "qa":
+            from .project_qa_api import render_workspace
+
+            response = render_workspace(request, user, mobile=True)
+        else:
+            response = templates.TemplateResponse(
+                request, "mobile-release.html", {"app_version": app.version}, headers=MOBILE_HEADERS,
+            )
+        set_session_cookie(response, token, persistent=True)
+        return response
     return templates.TemplateResponse(
         request,
         "mobile.html",
-        {"app_version": app.version},
-        headers={
-            "Cache-Control": "no-store",
-            "Content-Security-Policy": (
-                "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
-                "manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-            ),
-            "X-Content-Type-Options": "nosniff",
-            "Referrer-Policy": "no-referrer",
-        },
+        {"app_version": app.version, "mobile_view": view},
+        headers=MOBILE_HEADERS,
     )
+
+
+MOBILE_HEADERS = {
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
+        "manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+def keep_mobile_session(token: str, user: dict) -> bool:
+    return user["session_expires_at"] == "" or remember_session(token, user["id"])
 
 
 @app.post("/api/mobile/login")
 def mobile_login(payload: LoginInput, response: Response) -> dict:
-    return login_session(authenticate_login(payload), response)
+    return login_session(authenticate_login(payload), response, persistent=True)
 
 
 @app.get("/api/mobile/session")
-def mobile_session(user: Annotated[dict, Depends(current_user)]) -> dict:
+def mobile_session(request: Request, response: Response, user: Annotated[dict, Depends(current_user)]) -> dict:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token or not keep_mobile_session(token, user):
+        raise HTTPException(status_code=401, detail="请先登录")
+    set_session_cookie(response, token, persistent=True)
     return {"user": public_user(user)}
 
 

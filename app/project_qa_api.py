@@ -74,19 +74,24 @@ def page(request: Request):
     if not user:
         query = return_query(request)
         return RedirectResponse("/login?project_qa=1" + ("&" + query if query else ""), status_code=303)
+    return render_workspace(request, user)
+
+
+def render_workspace(request: Request, user: dict, *, mobile: bool = False):
     appearance = ui_preferences.get(user["id"])
     theme_id = appearance["theme_id"]
     return templates.TemplateResponse(
         request, "project-qa.html",
         {
             "user": public_user(user), "app_version": settings.runner_version,
+            "mobile_workspace": "qa" if mobile else "",
             "appearance": appearance, "appearance_style": ui_preferences.style(theme_id, user["id"]),
             "appearance_theme": ui_preferences.theme(theme_id, user["id"]),
             "max_files": material.MAX_INPUTS, "max_bytes": material.MAX_FILE_BYTES,
             "image_accept": ",".join(material.IMAGE_TYPES),
             "document_accept": ",".join([".pdf", *material.OFFICE_TYPES, *sorted(material.TEXT_TYPES)]),
         },
-        headers=PRIVATE,
+        headers={**PRIVATE, "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"} if mobile else PRIVATE,
     )
 
 

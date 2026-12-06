@@ -1,19 +1,19 @@
 {
-  "version": "1.0-Beta.49",
+  "version": "1.0-Beta.58",
   "packages": {
-    "AutoDev-1.0-Beta.49-Android-debug.apk": {
-      "bytes": 82407,
-      "sha256": "b77a38fe7d22f2af689c3753dd85a85ec576a25000967c720f8101e163a83459",
+    "AutoDev-1.0-Beta.58-Android-debug.apk": {
+      "bytes": 86503,
+      "sha256": "ee832a8f3a815a0070bb61dd4ca92697f8568064c04eba693c4f4ab239fb58b4",
       "media_type": "application/vnd.android.package-archive"
     },
-    "AutoDev-1.0-Beta.49-HarmonyOS-unsigned.hap": {
-      "bytes": 98234,
-      "sha256": "05ba2e62ff4269d9354de6e6ec0560078a192ce3e6dd10d694bd5a1d43009277",
+    "AutoDev-1.0-Beta.58-HarmonyOS-unsigned.hap": {
+      "bytes": 115373,
+      "sha256": "bf727074b2ae7b94adf816c23a7dc82c72ac5eba26eba5c02c5377f83b2a342a",
       "media_type": "application/octet-stream"
     },
-    "AutoDev-1.0-Beta.49-iOS-Source.zip": {
-      "bytes": 173250,
-      "sha256": "d2b815ea5443cde099347e21d454a3338e6debb7a0261079a02b4a29c24d0f68",
+    "AutoDev-1.0-Beta.58-iOS-Source.zip": {
+      "bytes": 175302,
+      "sha256": "3fb706a89f016d0d0fce9948e424cca2597015fadcd36464e05f1c2be470d7aa",
       "media_type": "application/zip"
     }
   },
@@ -31,6 +31,21 @@
     "AutoDev-1.0-Beta.47-iOS-Source.zip": {
       "bytes": 173469,
       "sha256": "7ebc2370aa226a789fb129054e9da3637441a45e1f892e7f90f34ac8cbd1276c",
+      "media_type": "application/zip"
+    },
+    "AutoDev-1.0-Beta.49-Android-debug.apk": {
+      "bytes": 82407,
+      "sha256": "b77a38fe7d22f2af689c3753dd85a85ec576a25000967c720f8101e163a83459",
+      "media_type": "application/vnd.android.package-archive"
+    },
+    "AutoDev-1.0-Beta.49-HarmonyOS-unsigned.hap": {
+      "bytes": 98234,
+      "sha256": "05ba2e62ff4269d9354de6e6ec0560078a192ce3e6dd10d694bd5a1d43009277",
+      "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.49-iOS-Source.zip": {
+      "bytes": 173250,
+      "sha256": "d2b815ea5443cde099347e21d454a3338e6debb7a0261079a02b4a29c24d0f68",
       "media_type": "application/zip"
     }
   }

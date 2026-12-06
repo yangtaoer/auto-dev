@@ -1,0 +1,8 @@
+{% set mobile_prefix = '/mobile/' if mobile_workspace else '' %}
+<nav class="tabbar app-tabbar" aria-label="工作台">
+  <a id="tab-board" href="{{ mobile_prefix }}#board"><svg aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg>任务</a>
+  <a id="tab-submit" href="{{ mobile_prefix }}#submit"><svg aria-hidden="true"><use href="/static/editorial-icons.svg#plus"/></svg>提交</a>
+  <a id="tab-qa" href="/mobile/?view=qa" aria-label="系统问答"{% if mobile_workspace == 'qa' %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="/static/editorial-icons.svg#message"/></svg>问答</a>
+  <a id="tab-release" href="/mobile/?view=release" aria-label="系统发版"{% if mobile_workspace == 'release' %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg>发版</a>
+  <a id="tab-account" href="{{ mobile_prefix }}#account"><svg aria-hidden="true"><use href="/static/editorial-icons.svg#user"/></svg>我的</a>
+</nav>

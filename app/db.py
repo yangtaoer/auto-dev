@@ -6,6 +6,7 @@ import threading
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from typing import Any, Iterator
 
 from .config import settings
@@ -673,36 +674,59 @@ def replace_user_emails(conn: sqlite3.Connection, user_id: int, emails: list[str
     )
 
 
-def create_session(user_id: int) -> tuple[str, str]:
+def create_session(
+    user_id: int, *, persistent: bool = False, authenticated_hash: str | None = None,
+) -> tuple[str, str | None]:
     from .security import new_token
 
     token = new_token()
-    token_hash = __import__("hashlib").sha256(token.encode()).hexdigest()
-    expires = (datetime.now(UTC) + timedelta(hours=12)).isoformat()
+    token_hash = sha256(token.encode()).hexdigest()
+    expires = None if persistent else (datetime.now(UTC) + timedelta(hours=12)).isoformat()
     with transaction() as conn:
-        conn.execute(
-            "INSERT INTO sessions(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)",
-            (token_hash, user_id, expires, utc_now()),
+        result = conn.execute(
+            """INSERT INTO sessions(token_hash,user_id,expires_at,created_at)
+               SELECT ?,id,?,? FROM users WHERE id=? AND active=1 AND (? IS NULL OR password_hash=?)""",
+            (token_hash, expires or "", utc_now(), user_id, authenticated_hash, authenticated_hash),
         )
+        if result.rowcount != 1:
+            raise PermissionError("User credentials changed before the session could be created")
     return token, expires
 
 
 def get_session_user(token: str | None) -> dict[str, Any] | None:
     if not token:
         return None
-    token_hash = __import__("hashlib").sha256(token.encode()).hexdigest()
+    token_hash = sha256(token.encode()).hexdigest()
     user = row(
-        """SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id
-           WHERE s.token_hash=? AND s.expires_at>? AND u.active=1""",
+        """SELECT u.*, s.expires_at AS session_expires_at
+           FROM sessions s JOIN users u ON u.id=s.user_id
+           WHERE s.token_hash=? AND (s.expires_at='' OR s.expires_at>?) AND u.active=1""",
         (token_hash, utc_now()),
     )
     return user
 
 
+def remember_session(token: str, user_id: int) -> bool:
+    """Keep an active session when its user opens the mobile workspace.
+
+    An empty expiry represents a persistent session, and preserves the existing
+    NOT NULL schema and timestamp-based expiration of desktop sessions.
+    """
+    token_hash = sha256(token.encode()).hexdigest()
+    with transaction() as conn:
+        result = conn.execute(
+            """UPDATE sessions SET expires_at=''
+               WHERE token_hash=? AND user_id=? AND (expires_at='' OR expires_at>?)
+                 AND EXISTS (SELECT 1 FROM users WHERE id=? AND active=1)""",
+            (token_hash, user_id, utc_now(), user_id),
+        )
+        return result.rowcount == 1
+
+
 def delete_session(token: str | None) -> None:
     if not token:
         return
-    token_hash = __import__("hashlib").sha256(token.encode()).hexdigest()
+    token_hash = sha256(token.encode()).hexdigest()
     with transaction() as conn:
         conn.execute("DELETE FROM sessions WHERE token_hash=?", (token_hash,))
 

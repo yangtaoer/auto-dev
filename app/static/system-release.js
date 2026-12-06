@@ -13,10 +13,12 @@
   const detailTitle = view.querySelector('#system-release-detail-title');
   const detailContent = view.querySelector('#system-release-detail-content');
 
+  const mobile = document.body.classList.contains('release-mobile');
   let data = {projects: [], releases: []};
   let signature = '', historyMarkup = '', detailMarkup = '';
   let pending = null, detailRead = null, detailId = null;
   let timer = null, attempt = null, submitting = false;
+  let noticeTimer;
   let formMessage = '', loadError = '';
 
   const active = () => document.body.dataset.view === 'system-releases';
@@ -26,9 +28,52 @@
   const stages = {build: '构建中', verify: '校验中', deploy: '部署中'};
   const isRunning = release => release.status === 'queued' || release.status === 'running';
 
+  const releaseDate = new Intl.DateTimeFormat('zh-CN', {
+    dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai',
+  });
+  const releaseClock = new Intl.DateTimeFormat('zh-CN', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Shanghai',
+  });
+  const format = (value, formatter) => {
+    const time = new Date(value);
+    return !value || Number.isNaN(time.valueOf()) ? '—' : formatter.format(time);
+  };
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+  const displayDate = value => mobile ? format(value, releaseDate) : fmt(value);
+  const displayTime = value => mobile ? format(value, releaseClock) : fmtStepTime(value);
+
+  async function request(url, options = {}) {
+    if (!mobile) return api(url, options);
+    const controller = options.method ? null : new AbortController();
+    const timeout = controller ? setTimeout(() => controller.abort(), 15000) : null;
+    try {
+      const response = await fetch(url, {
+        ...options, signal: controller?.signal, cache: 'no-store', credentials: 'same-origin',
+        headers: options.body ? {'Content-Type': 'application/json'} : {},
+      });
+      if (response.status === 401) {
+        location.reload();
+        throw new Error('登录已失效，请重新登录。');
+      }
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result) {
+        throw new Error(typeof result?.detail === 'string' ? result.detail : '发版服务暂不可用，请重试。');
+      }
+      return result;
+    } catch (error) {
+      if (error.name === 'AbortError') throw new Error('读取超时，请检查网络后重试。');
+      if (error instanceof TypeError) throw new Error('连接失败，请检查网络后重试。');
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   function badge(release) {
     const label = release.status === 'running' ? stages[release.stage] : statuses[release.status];
-    return `<span class="system-release-state" data-status="${escapeHtml(release.status)}">${escapeHtml(label || '执行中')}</span>`;
+    return `<span class="system-release-state" data-status="${escape(release.status)}">${escape(label || '执行中')}</span>`;
   }
 
   function newId() {
@@ -68,12 +113,12 @@
     renderSelection();
     const markup = data.releases.length ? data.releases.map(release => `
       <tr>
-        <td>${escapeHtml(release.project_name)}</td>
-        <td>${escapeHtml(branchList(release))}</td>
-        <td><time datetime="${escapeHtml(release.created_at)}">${escapeHtml(fmt(release.created_at))}</time></td>
+        <td>${escape(release.project_name)}</td>
+        <td>${escape(branchList(release))}</td>
+        <td><time datetime="${escape(release.created_at)}">${escape(displayDate(release.created_at))}</time></td>
         <td>${badge(release)}</td>
-        <td><button class="text-button" type="button" data-release-id="${escapeHtml(release.id)}"
-          aria-label="${escapeHtml(`查看 ${release.project_name} 发版详情`)}">查看详情</button></td>
+        <td><button class="text-button" type="button" data-release-id="${escape(release.id)}"
+          aria-label="${escape(`查看 ${release.project_name} 发版详情`)}">查看详情</button></td>
       </tr>`).join('') : '<tr><td colspan="5">暂无发版记录</td></tr>';
     if (markup !== historyMarkup) {
       const focusedId = document.activeElement?.dataset.releaseId;
@@ -88,8 +133,8 @@
     try {
       const url = new URL(value);
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
-      return `<a href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer"
-        ${title ? `title="${escapeHtml(title)}"` : ''}>${escapeHtml(label)}</a>`;
+      return `<a href="${escape(url.href)}" target="_blank" rel="noopener noreferrer"
+        ${title ? `title="${escape(title)}"` : ''}>${escape(label)}</a>`;
     } catch (_) {
       return '';
     }
@@ -102,19 +147,19 @@
         service.url, service.environment ? `打开${service.environment}` : 'TFS 部署地址', service.notice,
       )).join('');
       return `<li>
-        <b>${escapeHtml(build.pipeline || '发版流水线')}</b> · Build #${escapeHtml(build.id)}
+        <b>${escape(build.pipeline || '发版流水线')}</b> · Build #${escape(build.id)}
         <div class="system-release-build-links">${link(build.results_url, '查看构建')}${link(build.artifacts_url, '查看产物')}${services}</div>
       </li>`;
     }).join('');
     const output = release.output.map(entry => `<li>
-      <time datetime="${escapeHtml(entry.at)}">${escapeHtml(fmtStepTime(entry.at))}</time>${escapeHtml(entry.message)}
+      <time datetime="${escape(entry.at)}">${escape(displayTime(entry.at))}</time>${escape(entry.message)}
     </li>`).join('');
     const markup = `
       <div class="system-release-summary">${badge(release)}
-        <span>${escapeHtml(branchList(release))}</span><span>${escapeHtml(release.environment)}</span>
-        <span>${escapeHtml(release.requester)} · ${escapeHtml(fmt(release.created_at))}</span>
+        <span>${escape(branchList(release))}</span><span>${escape(release.environment)}</span>
+        <span>${escape(release.requester)} · ${escape(displayDate(release.created_at))}</span>
       </div>
-      ${release.error_message ? `<p class="system-release-message system-release-error">${escapeHtml(release.error_message)}</p>` : ''}
+      ${release.error_message ? `<p class="system-release-message system-release-error">${escape(release.error_message)}</p>` : ''}
       ${builds ? `<section><h3>流水线与产物</h3><ul class="system-release-builds">${builds}</ul></section>` : ''}
       ${release.status === 'succeeded' && release.environment.includes('TFS 自动部署')
         ? '<p class="system-release-message muted">TFS 部署由项目配置触发，进度以 TFS 为准。</p>' : ''}
@@ -131,7 +176,7 @@
     if (detailRead?.id === id) return detailRead.promise;
     const reading = {id, promise: null};
     detailRead = reading;
-    reading.promise = api(`${endpoint}/${id}`).then(({release}) => {
+    reading.promise = request(`${endpoint}/${id}`).then(({release}) => {
       if (detailRead === reading && detailId === id && dialog.open) renderDetail(release);
     }).catch(error => {
       if (detailRead === reading && detailId === id && !detailMarkup) detailContent.textContent = error.message;
@@ -151,7 +196,7 @@
 
   function open() {
     if (pending) return pending;
-    pending = api(endpoint).then(result => {
+    pending = request(endpoint).then(result => {
       data = result;
       loadError = '';
       render();
@@ -183,12 +228,19 @@
     formMessage = '';
     renderSelection();
     try {
-      const {release} = await api(endpoint, {method: 'POST', body: JSON.stringify(attempt)});
+      const {release} = await request(endpoint, {method: 'POST', body: JSON.stringify(attempt)});
       attempt = null;
       if (isRunning(release)) project.active = true;
       data.releases = [release, ...data.releases.filter(item => item.id !== release.id)];
       render();
-      toast('系统发版已提交');
+      if (mobile) {
+        const notice = document.getElementById('notice');
+        notice.textContent = '系统发版已提交';
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => { notice.textContent = ''; }, 4000);
+      } else {
+        toast('系统发版已提交');
+      }
     } catch (error) {
       formMessage = error.message;
     } finally {
@@ -215,9 +267,9 @@
 
   document.addEventListener('autodev:view', () => {
     if (active()) {
-      nav.setAttribute('aria-current', 'page');
+      nav?.setAttribute('aria-current', 'page');
     } else {
-      nav.removeAttribute('aria-current');
+      nav?.removeAttribute('aria-current');
       clearTimeout(timer);
       if (dialog.open) dialog.close();
     }
@@ -227,5 +279,10 @@
     else clearTimeout(timer);
   });
   window.addEventListener('pagehide', () => clearTimeout(timer));
+  if (mobile) {
+    document.getElementById('system-release-refresh').addEventListener('click', open);
+    window.addEventListener('pageshow', event => { if (event.persisted) void open(); });
+    void open();
+  }
   window.SystemRelease = {open};
 })();

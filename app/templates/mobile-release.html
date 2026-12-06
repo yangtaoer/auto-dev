@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN" class="release-mobile-document">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#edf1f0">
+  <title>系统发版 · AutoDev</title>
+  <link rel="icon" href="/static/brand/autodev-app-icon.png" sizes="512x512">
+  <link rel="stylesheet" href="/static/mobile.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/system-release.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">
+  <script src="/static/system-release.js?v={{ app_version }}" defer></script>
+</head>
+<body class="release-mobile" data-view="system-releases">
+  <div class="workspace release-workspace">
+    <header class="topbar">
+      <a href="/mobile/" class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt="">AutoDev</a>
+      <button class="text-button" id="system-release-refresh" type="button">刷新</button>
+    </header>
+    <main id="mobile-main">
+      {% set mobile_workspace = 'release' %}
+      {% include 'system-release.html' %}
+    </main>
+    {% include 'mobile-nav.html' %}
+    <p id="notice" class="notice" role="status"></p>
+  </div>
+</body>
+</html>

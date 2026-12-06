@@ -1,0 +1,135 @@
+.app-tabbar {
+  position: fixed;
+  z-index: 3;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 5px max(8px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  border-top: 1px solid var(--app-tab-line, #d6e0dd);
+  background: var(--app-tab-bg, #f9fcfa);
+}
+.app-tabbar a {
+  min-width: 0;
+  min-height: 49px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 3px;
+  border-radius: 10px;
+  color: var(--app-tab-muted, #4e6663);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-decoration: none;
+}
+.app-tabbar a[aria-current="page"] {
+  color: var(--app-tab-active, #085742);
+  background: var(--app-tab-fill, #e0efe7);
+}
+.app-tabbar svg, .release-mobile .ui-icon {
+  width: 19px;
+  height: 19px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.qa-workspace.qa-mobile {
+  --app-tab-line: var(--qa-line);
+  --app-tab-bg: var(--qa-surface);
+  --app-tab-muted: var(--qa-muted);
+  --app-tab-active: var(--qa-ink);
+  --app-tab-fill: var(--qa-soft);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: var(--qa-app-height, 100dvh);
+  min-height: 0;
+  margin: 0;
+}
+.qa-mobile .qa-shell { flex: 1 1 0; height: auto; }
+.qa-mobile .app-tabbar { position: relative; z-index: 1; flex: 0 0 auto; width: min(100%, 640px); }
+.qa-mobile .qa-top h1 { white-space: nowrap; }
+.qa-mobile .qa-top-controls, .qa-mobile .qa-scope { min-width: 0; }
+.qa-mobile .qa-scope select { text-overflow: ellipsis; }
+.qa-mobile .qa-composer textarea { font-size: 16px; }
+.qa-mobile .qa-history { padding-top: max(12px, env(safe-area-inset-top)); }
+.qa-mobile .qa-top { padding-top: max(8px, env(safe-area-inset-top)); }
+.qa-mobile .qa-preview-head { padding-top: max(9px, env(safe-area-inset-top)); }
+.qa-mobile .qa-preview-body { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.qa-mobile.qa-keyboard .app-tabbar { display: none; }
+@media (max-width: 480px) {
+  .qa-mobile .qa-top { gap: 6px; padding-inline: 9px; }
+  .qa-mobile .qa-top h1 { font-size: 15px; }
+  .qa-mobile .qa-top-controls { gap: 5px; }
+  .qa-mobile #appearance-current-name { display: none; }
+  .qa-mobile .qa-scope select { max-width: min(35vw, 144px); }
+  .qa-mobile .qa-composer-area { padding-bottom: 8px; }
+}
+.release-mobile {
+  --skin-display: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --skin-ink: #152a2a;
+  --skin-muted: #4e6360;
+  --skin-line: #d5e0dc;
+  --skin-surface: #fcfdfc;
+  --skin-surface-alt: #edf3ef;
+  --skin-meta: #edf3ef;
+  --skin-info: #08644e;
+  --skin-success: #116049;
+  --skin-success-soft: #e0f2e8;
+  --skin-warning: #70420b;
+  --skin-warning-soft: #f7ecd8;
+  --skin-danger: #942d43;
+  --skin-danger-soft: #f7e5e7;
+  --ui-mono: "Consolas", "Menlo", monospace;
+}
+.release-mobile-document { scroll-padding-block-end: calc(76px + env(safe-area-inset-bottom)); }
+.release-mobile .system-release-heading {
+  padding: 22px 18px;
+  margin: 12px 0 15px;
+  border-radius: 17px;
+  background: radial-gradient(ellipse at 95% 0%, #2d6455 0%, transparent 65%), #152e2a;
+  color: #fcfaf1;
+}
+.release-mobile .system-release-heading h1 { font-size: clamp(28px, 7vw, 39px); letter-spacing: -.035em; }
+.release-mobile .system-release-heading p { color: #d4e7da; margin-top: 8px; font-size: 14px; }
+.release-mobile .system-release-grid { display: block; }
+.release-mobile .system-release-card { padding: 16px; border-radius: 14px; }
+.release-mobile .system-release-card h2, .release-mobile .system-release-history h2 { font-size: 18px; margin-bottom: 13px; }
+.release-mobile .system-release-preview { margin-top: 17px; border: 0; border-radius: 10px; background: #edf4ef; padding: 12px; }
+.release-mobile .system-release-facts dd { overflow-wrap: anywhere; min-width: 0; }
+.release-mobile .system-release-flow { gap: 7px; }
+.release-mobile .system-release-flow li { font-size: 12px; }
+.release-mobile .system-release-select select { background: #f6faf7; color: #152a2a; border-radius: 8px; font-size: 16px; }
+.release-mobile #system-release-submit { display: flex; width: 100%; align-items: center; justify-content: center; gap: 9px; }
+.release-mobile .system-release-feedback { flex-basis: 100%; }
+.release-mobile .system-release-table-wrap { border-radius: 13px; }
+.release-mobile .system-release-table { border-collapse: collapse; display: block; width: 100%; }
+.release-mobile .system-release-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.release-mobile .system-release-table tbody { display: block; }
+.release-mobile .system-release-table tbody tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 10px;
+  align-items: center;
+  border-bottom: 1px solid var(--skin-line);
+  padding: 11px 13px;
+}
+.release-mobile .system-release-table tbody tr:last-child { border-bottom: 0; }
+.release-mobile .system-release-table td { min-width: 0; width: auto; font-size: 13px; overflow-wrap: anywhere; }
+.release-mobile .system-release-table td:first-child { grid-column: 1; grid-row: 1; font-size: 15px; }
+.release-mobile .system-release-table td:nth-child(2) { grid-column: 1; grid-row: 2; font: 12px/1.5 var(--ui-mono); color: var(--skin-muted); }
+.release-mobile .system-release-table td:nth-child(3) { grid-column: 1; grid-row: 3; color: var(--skin-muted); }
+.release-mobile .system-release-table td:nth-child(4) { grid-column: 2; grid-row: 1; justify-self: end; }
+.release-mobile .system-release-table td:nth-child(5) { grid-column: 2; grid-row: 2 / span 2; justify-self: end; }
+.release-mobile .system-release-table td button { scroll-margin-block-end: 12px; }
+.release-mobile .system-release-table td[colspan] { grid-column: 1 / -1; padding: 8px 0; color: var(--skin-muted); font: inherit; }
+.release-mobile .system-release-dialog { max-height: 86vh; max-height: 86dvh; overscroll-behavior: contain; }
+.release-mobile .system-release-dialog header h2 { font-size: 18px; }
+.release-mobile .system-release-dialog header button { min-width: 40px; min-height: 40px; border: 1px solid var(--skin-line); border-radius: 50%; background: var(--skin-surface-alt); }
+.release-mobile .system-release-build-links a { text-decoration: underline; text-underline-offset: 3px; }
