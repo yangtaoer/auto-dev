@@ -1,6 +1,38 @@
 {
   "version": 1,
   "projects": {
+    "重庆网络发令": {
+      "aliases": ["重庆市调网络发令"],
+      "pipelines": [
+        {
+          "purpose": "delivery",
+          "deliverable": "backend",
+          "definitionId": 6119,
+          "name": "标准版springboot-重庆",
+          "definitionUrl": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_build?definitionId=6119",
+          "folderPath": "\\DEV-开发环境\\web主站服务",
+          "tfsProject": "DCS",
+          "repository": "dcsd-springboot-starter",
+          "sourceBranch": "refs/heads/chongqing",
+          "buildProfile": "chongqing",
+          "artifactName": "drop",
+          "deploymentAudit": {
+            "checkedAt": "2026-12-06T06:33:10+00:00",
+            "status": "linked-releases-found",
+            "releases": [
+              {
+                "releaseDefinitionId": 102,
+                "name": "标准版springboot开发-重庆",
+                "definitionUrl": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_release?definitionId=102&view=mine&_a=releases",
+                "artifactAliases": ["_标准版springboot-重庆"],
+                "automaticTrigger": true,
+                "triggerConditions": [[]]
+              }
+            ]
+          }
+        }
+      ]
+    },
     "广安网络发令": {
       "releaseIntegrity": {
         "version": 1,

@@ -65,6 +65,47 @@ class ReleaseIntegrityTests(unittest.TestCase):
         self.assertIn(9913, [p["definitionId"] for p in pipelines])
         self.assertEqual(result["projects"][1]["pipelines"], [{"definitionId": 99}])
 
+    def test_chongqing_workflow_resolves_platform_name_and_syncs_legacy_catalog(self):
+        from app.services.pipeline_bridge import install_pipeline_bridge
+
+        skill = self.root / "skills/tfs-run-pipeline"
+        entry = skill / "scripts/run_tfs_pipeline.py"
+        entry.parent.mkdir(parents=True)
+        entry.write_text("# installed pipeline skill\n", encoding="utf-8")
+        catalog_path = skill.parent / "tfs-project-catalog/references/project-catalog.seed.json"
+        catalog_path.parent.mkdir(parents=True)
+        baseline = {"projects": [{"standardName": "重庆网络发令", "aliases": ["重庆市调"]}]}
+        catalog_path.write_text(json.dumps(baseline), encoding="utf-8")
+
+        with patch.object(self.runner, "default_catalog_path", return_value=catalog_path):
+            catalog = self.runner.load_json(catalog_path)
+        chongqing = self.runner.resolve_project(catalog, "重庆市调网络发令")
+        self.assertEqual(chongqing["standardName"], "重庆网络发令")
+        self.assertEqual(chongqing["aliases"], ["重庆市调", "重庆市调网络发令"])
+        (pipeline,) = self.runner.resolve_pipelines(chongqing, None)
+        self.assertEqual(pipeline["definitionId"], 6119)
+        self.assertEqual(pipeline["sourceBranch"], "refs/heads/chongqing")
+        self.assertEqual(pipeline["artifactName"], "drop")
+        self.assertTrue(pipeline["deploymentAudit"]["releases"][0]["automaticTrigger"])
+        self.assertNotIn("releaseIntegrity", chongqing)
+
+        self.assertTrue(install_pipeline_bridge(self.integrity.ROOT, skill))
+        self.assertEqual(json.loads(catalog_path.read_text("utf-8")), catalog)
+        self.assertTrue(install_pipeline_bridge(self.integrity.ROOT, skill))
+        self.assertEqual(len(list(catalog_path.parent.glob("project-catalog.before-autodev-*.json"))), 1)
+
+    def test_pipeline_profile_check_accepts_spacing_and_rejects_a_prefix_match(self):
+        plan = {"definitionId": 6119, "buildProfile": "chongqing", "sourceBranch": "refs/heads/chongqing"}
+        step = {"enabled": True, "inputs": {"goals": "clean package -U -P  chongqing"}}
+        self.client.get_definition.return_value = {"build": [step]}
+        self.client.recent_builds.return_value = []
+        check, _ = self.runner.live_check(self.client, plan, force_new=False)
+        self.assertEqual(check["liveMavenGoals"], [step["inputs"]["goals"]])
+
+        step["inputs"]["goals"] = "clean package -Pchongqing-other"
+        with self.assertRaisesRegex(RuntimeError, "not present in live Maven goals"):
+            self.runner.live_check(self.client, plan, force_new=False)
+
     def test_build_reuse_requires_exact_commit_branch_and_parameters(self):
         self.assertTrue(self.integrity.build_matches(self.build(), self.dep))
         self.assertFalse(self.integrity.build_matches(self.build(sourceVersion="c" * 40), self.dep))

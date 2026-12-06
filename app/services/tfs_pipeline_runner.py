@@ -7,6 +7,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import sys
 import time
 from datetime import UTC, datetime
@@ -234,8 +235,9 @@ def live_check(
     ]
     expected_profile = str(plan.get("buildProfile") or "")
     if expected_profile and not any(
-        f"-P {expected_profile}" in goals or f"-P{expected_profile}" in goals
+        expected_profile in profiles.strip("'\"").split(",")
         for goals in maven_goals
+        for profiles in re.findall(r"(?:^|\s)-P\s*(\S+)", goals)
     ):
         raise RuntimeError(
             f"catalog build profile {expected_profile!r} is not present in live Maven goals"

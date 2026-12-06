@@ -30,16 +30,35 @@ def gate_script() -> str:
     return GATE_FILE.read_text("utf-8").replace("@@JAVA_SOURCE@@", java)
 
 
-def apply_workflows(catalog: dict) -> dict:
-    overrides = json.loads(Path(__file__).with_name("release_workflows.json").read_text("utf-8"))
+def apply_workflows(
+    catalog: dict, workflows_path: Path = Path(__file__).with_name("release_workflows.json")
+) -> dict:
+    overrides = json.loads(workflows_path.read_text("utf-8"))["projects"]
+    projects = []
     for project in catalog.get("projects", []):
-        extra = overrides["projects"].get(project.get("standardName"))
+        extra = overrides.get(project.get("standardName"))
         if not extra:
+            projects.append(project)
             continue
+
         previous = {int(p["definitionId"]): p for p in project.get("pipelines", [])}
-        project["pipelines"] = [{**previous.get(p["definitionId"], {}), **p} for p in extra["pipelines"]]
-        project["releaseIntegrity"] = extra["releaseIntegrity"]
-    return catalog
+        pipelines = []
+        for item in extra["pipelines"]:
+            definition_id = int(item["definitionId"])
+            pipeline = {**previous.get(definition_id, {}), **item}
+            pipeline.setdefault(
+                "definitionUrl",
+                f"http://dev.tellhowsoft.com/DefaultCollection/{quote(item['tfsProject'], safe='')}"
+                f"/_build?definitionId={definition_id}",
+            )
+            pipelines.append(pipeline)
+
+        aliases = dict.fromkeys([*project.get("aliases", []), *extra.get("aliases", [])])
+        merged = {**project, **extra, "pipelines": pipelines}
+        if aliases:
+            merged["aliases"] = list(aliases)
+        projects.append(merged)
+    return {**catalog, "projects": projects}
 
 
 def normalized_parameters(build: dict) -> dict:

@@ -3,7 +3,7 @@
     "bundleName": "com.yangtaoer.autodev.admin",
     "vendor": "AutoDev",
     "versionCode": 1000054,
-    "versionName": "1.0-Beta.55",
+    "versionName": "1.0-Beta.56",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

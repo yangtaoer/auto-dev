@@ -56,30 +56,17 @@ def install_pipeline_bridge(project_root: Path, skill_root: Path | None = None) 
     catalog_path = skill.parent / "tfs-project-catalog/references/project-catalog.seed.json"
     workflows = project_root / "app/services/release_workflows.json"
     if catalog_path.is_file() and workflows.is_file():
+        from .tfs_release_integrity import apply_workflows
+
         raw = catalog_path.read_text("utf-8")
         catalog = json.loads(raw)
-        overrides = json.loads(workflows.read_text("utf-8"))["projects"]
-        changed = False
-        for project in catalog.get("projects", []):
-            config = overrides.get(project.get("standardName"))
-            if not config:
-                continue
-            previous = {p["definitionId"]: p for p in project.get("pipelines", [])}
-            pipelines = []
-            for item in config["pipelines"]:
-                merged = {**previous.get(item["definitionId"], {}), **item}
-                merged.setdefault("definitionUrl", "http://dev.tellhowsoft.com/DefaultCollection/" + item["tfsProject"]
-                                  + "/_build?definitionId=" + str(item["definitionId"]))
-                pipelines.append(merged)
-            if project.get("pipelines") != pipelines or project.get("releaseIntegrity") != config["releaseIntegrity"]:
-                project.update(pipelines=pipelines, releaseIntegrity=config["releaseIntegrity"])
-                changed = True
-        if changed:
+        updated = apply_workflows(catalog, workflows)
+        if updated != catalog:
             backup = catalog_path.with_name("project-catalog.before-autodev-" + hashlib.sha256(raw.encode()).hexdigest()[:12] + ".json")
             if not backup.exists():
                 backup.write_text(raw, encoding="utf-8")
             temporary = catalog_path.with_suffix(".pending")
-            temporary.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            temporary.write_text(json.dumps(updated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             temporary.replace(catalog_path)
     return True
 
