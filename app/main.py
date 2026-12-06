@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.58",
+    version="1.0-Beta.59",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -855,7 +855,7 @@ def health() -> dict:
 
 def request_deep_link(request: Request) -> str:
     """Forward allowlisted UUID links, never an arbitrary external return URL."""
-    for key in ('request','intake','workshop','workshop-public'):
+    for key in ('request','intake','workshop','workshop-public','release'):
         try:identifier=str(uuid.UUID(request.query_params.get(key,'')))
         except (ValueError,TypeError,AttributeError):continue
         return f'?{key}={identifier}' + ('&acceptance=1' if key=='request' and request.query_params.get('acceptance')=='1' else '')

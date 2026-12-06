@@ -425,6 +425,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_active_system_release_project
 ON system_releases(project_id) WHERE status IN ('queued','running');
 CREATE INDEX IF NOT EXISTS ix_system_release_runner ON system_releases(runner_id,status,created_at);
 CREATE INDEX IF NOT EXISTS ix_system_release_requester ON system_releases(requester_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS system_release_emails (
+    id INTEGER PRIMARY KEY,
+    release_id TEXT NOT NULL REFERENCES system_releases(id) ON DELETE CASCADE,
+    recipient TEXT NOT NULL COLLATE NOCASE,
+    status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','sending','sent','failed','uncertain')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    next_attempt_at TEXT NOT NULL,
+    UNIQUE(release_id,recipient)
+);
+CREATE INDEX IF NOT EXISTS ix_system_release_emails_ready ON system_release_emails(status,next_attempt_at);
 """
 
 

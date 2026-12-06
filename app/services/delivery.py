@@ -1067,11 +1067,54 @@ class Mailer:
             status_color=status_color, signal_label=signal_label, content=content,
         )
 
+    def system_release_mail(self, detail: dict) -> dict[str, str]:
+        label, color = {
+            "succeeded": ("发版成功", "#257e65"),
+            "failed": ("发版失败", "#bf3e34"),
+            "interrupted": ("发版待核对", "#94611d"),
+        }[detail["status"]]
+        title = " ".join(detail["project_name"].split())
+        subject = f"【AutoDev · {label}】{title}"
+        link = f"{settings.public_base_url}/?{urlencode({'release': detail['id']})}"
+        fields = [
+            ("发起人", detail["actor_name"]),
+            ("来源分支", "、".join(detail["branches"]) or "—"),
+            ("结束时间", _format_mail_datetime(detail["completed_at"])),
+        ]
+        if detail["error_message"]:
+            fields.append(("结果", detail["error_message"]))
+        rows = "".join(
+            f'<tr><th align="left" valign="top" style="padding:6px 12px 6px 0;white-space:nowrap">'
+            f'{html.escape(key)}</th><td style="padding:6px 0;overflow-wrap:anywhere">{html.escape(value)}</td></tr>'
+            for key, value in fields
+        )
+        content = (
+            f'<table role="presentation" width="100%" style="margin-bottom:16px">{rows}</table>'
+            f'<a href="{html.escape(link, quote=True)}" '
+            'style="display:inline-block;padding:9px 13px;background:#d83e1c;border-radius:6px;color:#fff;'
+            'text-decoration:none;font-weight:700">查看发版详情 →</a>'
+        )
+        return {
+            "subject": subject,
+            "html_body": self._branded_html(
+                work_item_id=None, title=title, status_label=label,
+                status_color=color, signal_label="系统发版", content=content,
+            ),
+            "text_body": "\n".join([subject, "", *(f"{key} {value}" for key, value in fields), "", link]),
+        }
+
     @staticmethod
-    def _branded_html(*, work_item_id: int, title: str | None, status_label: str,
+    def _branded_html(*, work_item_id: int | None, title: str | None, status_label: str,
                       status_color: str, signal_label: str, content: str) -> str:
         safe_title = html.escape(str(title or "—")[:4000]).replace("\n", "<br>")
-        work_item = html.escape(str(work_item_id))
+        ticket = f"TFS #{html.escape(str(work_item_id))}" if work_item_id is not None else ""
+        ticket_cell = (
+            '<td width="110" align="right" valign="top"><span style="display:inline-block;padding:7px 10px;'
+            'border:1px solid #bdd3c6;background:#fffefb;border-radius:20px;color:#355e56;'
+            f'font:700 10px Consolas,\'Courier New\',monospace">{ticket}</span></td>'
+        ) if ticket else ""
+        heading = "需求 / REQUIREMENT" if ticket else "发布系统"
+        preview = " · ".join(part for part in (ticket, safe_title, html.escape(status_label)) if part)
         status = html.escape(status_label)
         console_url = html.escape(settings.public_base_url, quote=True)
         return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{status}</title>
@@ -1088,18 +1131,18 @@ class Mailer:
 }}
 </style></head>
 <body data-mail-theme="mint-editorial" style="margin:0;padding:0;background:#e6eee5;color:#082c30;font-family:'Microsoft YaHei UI','Microsoft YaHei',sans-serif">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0">TFS #{work_item} · {safe_title} · {status}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">{preview}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e6eee5"><tr><td align="center" style="padding:16px 10px">
   <table role="presentation" class="email-shell" width="720" cellpadding="0" cellspacing="0" style="width:100%;max-width:720px;background:#fffefb;border:1px solid #c9d8d2;border-radius:16px;overflow:hidden;box-shadow:0 12px 32px rgba(24,61,48,.08)">
     <tr><td class="email-header" style="padding:22px 24px;background:#d6e9dc;border-radius:16px 16px 0 0;border-top:4px solid {status_color};border-bottom:1px solid #c9d8d2">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
         <td class="email-mark" width="136" valign="middle"><img src="cid:{BRAND_MARK_CID}" width="116" height="47" alt="AutoDev" style="display:block;width:116px;height:47px;border:0;object-fit:contain"></td>
         <td valign="middle"><div style="color:#607d85;font:700 9px Consolas,'Courier New',monospace;letter-spacing:.16em">AutoDev · {signal_label}</div><div style="margin-top:6px;color:#082c30;font-size:22px;font-weight:700">{status}</div></td>
-        <td width="110" align="right" valign="top"><span style="display:inline-block;padding:7px 10px;border:1px solid #bdd3c6;background:#fffefb;border-radius:20px;color:#355e56;font:700 10px Consolas,'Courier New',monospace">TFS #{work_item}</span></td>
+        {ticket_cell}
       </tr></table>
     </td></tr>
     <tr><td class="email-body" style="padding:24px 26px 22px">
-      <div style="color:#607d85;font:700 9px Consolas,'Courier New',monospace;letter-spacing:.13em">需求 / REQUIREMENT</div>
+      <div style="color:#607d85;font:700 9px Consolas,'Courier New',monospace;letter-spacing:.13em">{heading}</div>
       <h1 style="margin:7px 0 20px;color:#082c30;font-size:23px;line-height:1.5;overflow-wrap:anywhere">{safe_title}</h1>{content}
     </td></tr>
     <tr><td style="padding:16px 26px;border-radius:0 0 16px 16px;background:#edf3ee;border-top:1px solid #c9d8d2;color:#607d85;font-size:11px;line-height:1.5">

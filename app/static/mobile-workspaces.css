@@ -89,47 +89,11 @@
   --ui-mono: "Consolas", "Menlo", monospace;
 }
 .release-mobile-document { scroll-padding-block-end: calc(76px + env(safe-area-inset-bottom)); }
-.release-mobile .system-release-heading {
-  padding: 22px 18px;
-  margin: 12px 0 15px;
-  border-radius: 17px;
-  background: radial-gradient(ellipse at 95% 0%, #2d6455 0%, transparent 65%), #152e2a;
-  color: #fcfaf1;
+.release-mobile .system-release-dialog header button {
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid var(--skin-line);
+  border-radius: 50%;
+  background: var(--skin-surface-alt);
 }
-.release-mobile .system-release-heading h1 { font-size: clamp(28px, 7vw, 39px); letter-spacing: -.035em; }
-.release-mobile .system-release-heading p { color: #d4e7da; margin-top: 8px; font-size: 14px; }
-.release-mobile .system-release-grid { display: block; }
-.release-mobile .system-release-card { padding: 16px; border-radius: 14px; }
-.release-mobile .system-release-card h2, .release-mobile .system-release-history h2 { font-size: 18px; margin-bottom: 13px; }
-.release-mobile .system-release-preview { margin-top: 17px; border: 0; border-radius: 10px; background: #edf4ef; padding: 12px; }
-.release-mobile .system-release-facts dd { overflow-wrap: anywhere; min-width: 0; }
-.release-mobile .system-release-flow { gap: 7px; }
-.release-mobile .system-release-flow li { font-size: 12px; }
-.release-mobile .system-release-select select { background: #f6faf7; color: #152a2a; border-radius: 8px; font-size: 16px; }
-.release-mobile #system-release-submit { display: flex; width: 100%; align-items: center; justify-content: center; gap: 9px; }
-.release-mobile .system-release-feedback { flex-basis: 100%; }
-.release-mobile .system-release-table-wrap { border-radius: 13px; }
-.release-mobile .system-release-table { border-collapse: collapse; display: block; width: 100%; }
-.release-mobile .system-release-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.release-mobile .system-release-table tbody { display: block; }
-.release-mobile .system-release-table tbody tr {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 5px 10px;
-  align-items: center;
-  border-bottom: 1px solid var(--skin-line);
-  padding: 11px 13px;
-}
-.release-mobile .system-release-table tbody tr:last-child { border-bottom: 0; }
-.release-mobile .system-release-table td { min-width: 0; width: auto; font-size: 13px; overflow-wrap: anywhere; }
-.release-mobile .system-release-table td:first-child { grid-column: 1; grid-row: 1; font-size: 15px; }
-.release-mobile .system-release-table td:nth-child(2) { grid-column: 1; grid-row: 2; font: 12px/1.5 var(--ui-mono); color: var(--skin-muted); }
-.release-mobile .system-release-table td:nth-child(3) { grid-column: 1; grid-row: 3; color: var(--skin-muted); }
-.release-mobile .system-release-table td:nth-child(4) { grid-column: 2; grid-row: 1; justify-self: end; }
-.release-mobile .system-release-table td:nth-child(5) { grid-column: 2; grid-row: 2 / span 2; justify-self: end; }
-.release-mobile .system-release-table td button { scroll-margin-block-end: 12px; }
-.release-mobile .system-release-table td[colspan] { grid-column: 1 / -1; padding: 8px 0; color: var(--skin-muted); font: inherit; }
-.release-mobile .system-release-dialog { max-height: 86vh; max-height: 86dvh; overscroll-behavior: contain; }
-.release-mobile .system-release-dialog header h2 { font-size: 18px; }
-.release-mobile .system-release-dialog header button { min-width: 40px; min-height: 40px; border: 1px solid var(--skin-line); border-radius: 50%; background: var(--skin-surface-alt); }
 .release-mobile .system-release-build-links a { text-decoration: underline; text-underline-offset: 3px; }

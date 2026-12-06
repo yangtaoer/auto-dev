@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from .. import db
 from ..config import settings
+from . import system_release_mail
 from .command_logs import progress_text
 from .deployment_links import safe_url, services_for_result
 from .release_policy import verified
@@ -19,11 +20,13 @@ INTERRUPTED = "执行器连接中断，请核对 TFS 构建及部署结果。"
 
 def expire_claims(conn) -> None:
     now = db.utc_now()
-    conn.execute(
+    expired = conn.execute(
         """UPDATE system_releases SET status='interrupted',error_message=?,completed_at=?,lease_until=NULL
-           WHERE status='running' AND lease_until<=?""",
+           WHERE status='running' AND lease_until<=? RETURNING id,requester_id""",
         (INTERRUPTED, now, now),
-    )
+    ).fetchall()
+    for job in expired:
+        system_release_mail.queue(conn, job["id"], job["requester_id"], now)
 
 
 def _targets(conn, project_id: int | None = None) -> list[dict]:
@@ -178,6 +181,7 @@ def claim(runner_id: str, token: str) -> dict | None:
                 "UPDATE system_releases SET status='failed',error_message=?,completed_at=? WHERE id=?",
                 ("发版系统或发起人已变更，请重新选择系统发版。", now, job["id"]),
             )
+            system_release_mail.queue(conn, job["id"], job["requester_id"], now)
             return None
         conn.execute(
             """UPDATE system_releases SET status='running',stage='build',claim_token=?,lease_until=?,started_at=?
@@ -262,11 +266,13 @@ def update(release_id: str, runner_id: str, token: str, *, status="running", sta
             )
         else:
             status, builds, error = _completion(job, status, result or {}, progress_text(error, 1600))
+            completed_at = db.utc_now()
             conn.execute(
                 """UPDATE system_releases SET status=?,builds=?,error_message=?,completed_at=?,lease_until=NULL
                    WHERE id=?""",
-                (status, json.dumps(builds, ensure_ascii=False), error, db.utc_now(), release_id),
+                (status, json.dumps(builds, ensure_ascii=False), error, completed_at, release_id),
             )
+            system_release_mail.queue(conn, release_id, job["requester_id"], completed_at)
             conn.execute(
                 """UPDATE delivery_requests SET next_poll_at=NULL
                    WHERE project_id=? AND status='waiting_release'""", (job["project_id"],),

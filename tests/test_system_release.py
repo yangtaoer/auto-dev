@@ -22,6 +22,7 @@ class SystemReleaseTests(unittest.TestCase):
         overrides = {
             'data_dir': folder, 'worker_enabled': False, 'seed_demo': True, 'redis_url': '',
             'runner_token': 'system-release-test-token', 'environment': 'development',
+            'task_admin_email': 'release-admin@example.invalid;RELEASE-ADMIN@example.invalid', 'smtp_host': '',
         }
         original = {key: getattr(settings, key) for key in overrides}
         for key, value in overrides.items():
@@ -167,6 +168,57 @@ class SystemReleaseTests(unittest.TestCase):
         release = self.client.get(f'{self.path}/{identifier}').json()['release']
         self.assertIn('部署回执', release['error_message'])
 
+    def test_completion_queues_one_email_per_recipient_and_links_to_the_release(self):
+        from app.services import system_release_mail
+        from app.services.delivery import Mailer
+
+        identifier = self.queue().json()['release']['id']
+        job = self.remote_claim(str(uuid4()))
+        payload = {
+            'runner_id': 'test-runner', 'claim_token': job['claim_token'], 'status': 'succeeded',
+            'result': {'deliveries': [self.build(101), self.build(102, deployed=True)]},
+        }
+        for _ in range(2):
+            response = self.client.patch(self.runner_path + '/' + identifier, headers=self.headers, json=payload)
+            self.assertEqual(response.json()['status'], 'succeeded')
+        mailer = Mailer()
+        with patch.object(mailer, 'send') as sender, ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(lambda _: system_release_mail.send_next(mailer), range(4)))
+            while system_release_mail.send_next(mailer):
+                pass
+        recipients = [call.kwargs['to'][0] for call in sender.call_args_list]
+        self.assertCountEqual(recipients, [self.actor['email'], 'release-admin@example.invalid'])
+        for call in sender.call_args_list:
+            message = mailer.build_message(**call.kwargs)
+            self.assertIn('发版成功', message['Subject'])
+            self.assertNotIn('TFS #', message.as_string())
+            self.assertIn(f'?release={identifier}', call.kwargs['text_body'])
+            self.assertIn('查看发版详情', call.kwargs['html_body'])
+        self.assertEqual(self.db.row("SELECT COUNT(*) n FROM system_release_emails WHERE status='sent'")['n'], 2)
+        self.client.cookies.clear()
+        response = self.client.get(f'/?release={identifier}', follow_redirects=False)
+        self.assertEqual(response.headers['location'], f'/login?release={identifier}')
+
+    def test_same_requester_and_admin_email_is_sent_once_with_failure_result(self):
+        from app.config import settings
+        from app.services import system_release_mail
+        from app.services.delivery import Mailer
+
+        object.__setattr__(settings, 'task_admin_email', self.actor['email'].upper())
+        identifier = self.queue().json()['release']['id']
+        job = self.remote_claim(str(uuid4()))
+        self.client.patch(self.runner_path + '/' + identifier, headers=self.headers, json={
+            'runner_id': 'test-runner', 'claim_token': job['claim_token'], 'status': 'failed',
+            'error': '测试构建失败',
+        })
+        mailer = Mailer()
+        with patch.object(mailer, 'send') as sender:
+            self.assertTrue(system_release_mail.send_next(mailer))
+            self.assertFalse(system_release_mail.send_next(mailer))
+        self.assertEqual(sender.call_args.kwargs['to'], [self.actor['email']])
+        self.assertIn('发版失败', sender.call_args.kwargs['subject'])
+        self.assertIn('测试构建失败', sender.call_args.kwargs['text_body'])
+
     def test_serializes_with_requirement_releases_and_marks_lost_claim_interrupted(self):
         from app.services import release_coordination
 
@@ -193,6 +245,7 @@ class SystemReleaseTests(unittest.TestCase):
         self.assertEqual(release_coordination.claim(next_regular)['action'], 'run')
         self.assertIsNone(self.remote_claim(job['claim_token']))
         self.assertEqual(self.client.get(f'{self.path}/{identifier}').json()['release']['status'], 'interrupted')
+        self.assertEqual(self.db.row('SELECT COUNT(*) n FROM system_release_emails WHERE release_id=?', (identifier,))['n'], 2)
 
     def test_changed_catalog_is_rejected_before_any_live_build_request(self):
         from app.services import tfs_pipeline_runner as pipeline

@@ -1,44 +1,22 @@
-{% macro release_preview() %}
-    <aside class="system-release-card system-release-preview" aria-labelledby="system-release-preview-title">
-      <h2 id="system-release-preview-title">发版预览</h2>
-      <dl class="system-release-facts" aria-live="polite">
-        <div><dt>来源分支</dt><dd id="system-release-branches">—</dd></div>
-        <div><dt>部署环境</dt><dd id="system-release-environment">—</dd></div>
-      </dl>
-      <ol class="system-release-flow" aria-label="发版流程">
-        <li><span><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg></span>构建</li>
-        <li><span><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg></span>产物校验</li>
-        <li id="system-release-deploy-step"><span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 18-7-7 18-3-8-8-3Zm8 3 10-10"/></svg></span>部署</li>
-      </ol>
-    </aside>
-{% endmacro %}
 <section class="view system-release-view" id="view-system-releases" aria-labelledby="system-release-title">
-  <header class="system-release-heading">
-    <h1 id="system-release-title">系统发版</h1>
-    <p>选择系统即可发版，无需填写 TFS 编号。</p>
-  </header>
-
-  <div class="system-release-grid">
-    <form class="system-release-card system-release-form" id="system-release-form">
-      <h2>发起发版</h2>
+  <h1 class="system-release-visually-hidden" id="system-release-title">系统发版</h1>
+  <form class="system-release-form" id="system-release-form">
+    <div class="system-release-select">
       <label for="system-release-project">发布系统</label>
-      <div class="system-release-select">
-        <select id="system-release-project" name="project_id" required disabled>
-          <option value="">正在读取可发版系统…</option>
-        </select>
-        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-      </div>
-      {% if mobile_workspace %}{{ release_preview() }}{% endif %}
-      <div class="system-release-actions">
-        <button class="btn btn-primary{% if mobile_workspace %} primary{% endif %}" type="submit" id="system-release-submit" disabled>
-          <span>开始发版</span><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#arrow-right"/></svg>
-        </button>
-        <p class="system-release-feedback" id="system-release-feedback" role="status" hidden></p>
-      </div>
-    </form>
-
-    {% if not mobile_workspace %}{{ release_preview() }}{% endif %}
-  </div>
+      <select id="system-release-project" name="project_id" required disabled>
+        <option value="">正在读取可发版系统…</option>
+      </select>
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </div>
+    <dl class="system-release-facts" aria-live="polite">
+      <div><dt>来源分支</dt><dd id="system-release-branches">—</dd></div>
+      <div><dt>部署环境</dt><dd id="system-release-environment">—</dd></div>
+    </dl>
+    <button class="btn btn-primary{% if mobile_workspace %} primary{% endif %}" type="submit" id="system-release-submit" disabled>
+      <span>开始发版</span><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#arrow-right"/></svg>
+    </button>
+    <p class="system-release-feedback" id="system-release-feedback" role="status" hidden></p>
+  </form>
 
   <section class="system-release-history" aria-labelledby="system-release-history-title">
     <h2 id="system-release-history-title">最近发版</h2>
@@ -53,7 +31,7 @@
   <dialog class="system-release-dialog" id="system-release-detail" aria-labelledby="system-release-detail-title">
     <header>
       <h2 id="system-release-detail-title">发版详情</h2>
-      <form method="dialog"><button class="btn btn-ghost" type="submit" aria-label="关闭发版详情">×</button></form>
+      <button class="btn btn-ghost" id="system-release-close" type="button" aria-label="关闭发版详情">×</button>
     </header>
     <div id="system-release-detail-content"></div>
   </dialog>

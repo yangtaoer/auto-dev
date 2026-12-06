@@ -104,7 +104,7 @@
         const requestedTask = linkParams.get('request') || '';
         let destination = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedTask)
           ? '/?request=' + encodeURIComponent(requestedTask) + (linkParams.get('acceptance') === '1' ? '&acceptance=1' : '') : '/';
-        for(const key of ['intake','workshop','workshop-public']){const id=linkParams.get(key)||'';
+        for(const key of ['intake','workshop','workshop-public','release']){const id=linkParams.get(key)||'';
           if(destination==='/'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))destination='/?'+key+'='+encodeURIComponent(id);}
         if (linkParams.get('project_qa') === '1') {
           const chat = new URL('/project-qa', location.origin);

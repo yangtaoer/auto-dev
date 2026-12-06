@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import logging
-import smtplib
-import socket
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from threading import Event, Thread
+from time import monotonic
 
 from .. import db
+from . import mail_outbox, system_release_mail
 from .delivery import Mailer
 
 
@@ -53,56 +53,31 @@ def _record(job: dict, status: str, *, delay: int = 0) -> None:
 
 
 def send_next(mailer: Mailer, recipients: list[str]) -> bool:
-    now = datetime.now(UTC)
-    job = db.row(
-        """SELECT * FROM task_start_emails
-           WHERE (status='queued' AND next_attempt_at<=?) OR (status='sending' AND updated_at<=?)
-           ORDER BY next_attempt_at,target_id LIMIT 1""",
-        (now.isoformat(), (now - timedelta(minutes=10)).isoformat()),
-    )
-    if not job:
-        return False
-    if job["status"] == "sending":
-        # A lost SMTP acknowledgement cannot safely be retried.
-        _record(job, "uncertain")
-        return True
-
-    with db.transaction() as conn:
-        claimed = conn.execute(
-            """UPDATE task_start_emails SET status='sending',attempts=attempts+1,updated_at=?
-               WHERE target_id=? AND status='queued' AND updated_at=?""",
-            (now.isoformat(), job["target_id"], job["updated_at"]),
-        ).rowcount
-    if not claimed:
-        return True
-    job["attempts"] += 1
-
-    detail = _detail(job)
-    if detail is None:
-        _record(job, "failed")
-        return True
-    try:
+    def deliver(job: dict) -> None:
+        detail = _detail(job)
+        if detail is None:
+            raise ValueError("发起邮件对应的研发任务不存在")
         mailer.send(to=recipients, include_admin_copy=False,
                     **mailer.task_started_mail(detail, target_kind=job["target_kind"]))
-    except (smtplib.SMTPConnectError, ConnectionRefusedError, socket.gaierror):
-        _record(job, "queued", delay=min(600, 15 * 2 ** min(job["attempts"] - 1, 6)))
-    except (ValueError, smtplib.SMTPAuthenticationError, smtplib.SMTPRecipientsRefused,
-            smtplib.SMTPSenderRefused, smtplib.SMTPDataError):
-        _record(job, "failed")
-    except Exception:
-        _record(job, "uncertain")
-    else:
-        _record(job, "sent")
-    return True
+    return mail_outbox.send_next("task_start_emails", deliver=deliver, record=_record)
 
 
 def _dispatch(stop: Event, mailer: Mailer, recipients: list[str]) -> None:
+    from .system_release import expire_claims
+
+    next_expiry_check = 0.0
     while not stop.is_set():
         try:
-            if send_next(mailer, recipients):
+            if monotonic() >= next_expiry_check:
+                with db.transaction() as conn:
+                    expire_claims(conn)
+                next_expiry_check = monotonic() + 30
+            started = bool(recipients) and send_next(mailer, recipients)
+            released = system_release_mail.send_next(mailer)
+            if started or released:
                 continue
         except Exception:
-            logger.exception("读取或记录研发发起邮件失败")
+            logger.exception("读取或记录任务邮件失败")
         stop.wait(2)
 
 
@@ -110,7 +85,7 @@ def _dispatch(stop: Event, mailer: Mailer, recipients: list[str]) -> None:
 def dispatching():
     mailer = Mailer()
     recipients = mailer.admin_copy_recipients([])
-    if not (mailer.configured() and recipients):
+    if not mailer.configured():
         yield
         return
     stop = Event()

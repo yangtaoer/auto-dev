@@ -10,6 +10,7 @@
   const history = view.querySelector('#system-release-history');
   const nav = document.querySelector('button[data-view="system-releases"]');
   const dialog = view.querySelector('#system-release-detail');
+  const closeButton = view.querySelector('#system-release-close');
   const detailTitle = view.querySelector('#system-release-detail-title');
   const detailContent = view.querySelector('#system-release-detail-content');
 
@@ -17,6 +18,7 @@
   let data = {projects: [], releases: []};
   let signature = '', historyMarkup = '', detailMarkup = '';
   let pending = null, detailRead = null, detailId = null;
+  let detailTrigger = null;
   let timer = null, attempt = null, submitting = false;
   let noticeTimer;
   let formMessage = '', loadError = '';
@@ -27,6 +29,7 @@
   const statuses = {queued: '等待执行', succeeded: '发版成功', failed: '发版失败', interrupted: '待核对'};
   const stages = {build: '构建中', verify: '校验中', deploy: '部署中'};
   const isRunning = release => release.status === 'queued' || release.status === 'running';
+  const detailOpen = () => dialog.hasAttribute('open');
 
   const releaseDate = new Intl.DateTimeFormat('zh-CN', {
     dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai',
@@ -89,7 +92,6 @@
     const project = selected();
     view.querySelector('#system-release-branches').textContent = branchList(project);
     view.querySelector('#system-release-environment').textContent = project?.environment || '—';
-    view.querySelector('#system-release-deploy-step').hidden = Boolean(project && !project.has_deployment);
     select.disabled = submitting || data.projects.length === 0;
     submit.disabled = submitting || !project || project.active;
     submit.querySelector('span').textContent = submitting ? '正在发起…' : '开始发版';
@@ -172,12 +174,12 @@
 
   function refreshDetail() {
     const id = detailId;
-    if (!id || !dialog.open) return Promise.resolve();
+    if (!id || !detailOpen()) return Promise.resolve();
     if (detailRead?.id === id) return detailRead.promise;
     const reading = {id, promise: null};
     detailRead = reading;
     reading.promise = request(`${endpoint}/${id}`).then(({release}) => {
-      if (detailRead === reading && detailId === id && dialog.open) renderDetail(release);
+      if (detailRead === reading && detailId === id && detailOpen()) renderDetail(release);
     }).catch(error => {
       if (detailRead === reading && detailId === id && !detailMarkup) detailContent.textContent = error.message;
     }).finally(() => {
@@ -251,18 +253,45 @@
     }
   });
 
-  history.addEventListener('click', event => {
-    const trigger = event.target.closest('[data-release-id]');
-    if (!trigger) return;
-    detailId = trigger.dataset.releaseId;
+  function showDetail(id, trigger = null) {
+    detailId = id;
+    detailTrigger = trigger;
     detailMarkup = '';
     detailTitle.textContent = '发版详情';
     detailContent.textContent = '正在读取发版详情…';
-    dialog.showModal();
+    if (typeof dialog.showModal === 'function') {
+      if (!detailOpen()) dialog.showModal();
+    } else {
+      dialog.classList.add('system-release-dialog-fallback');
+      dialog.setAttribute('open', '');
+      closeButton.focus();
+    }
     void refreshDetail();
-  });
-  dialog.addEventListener('close', () => {
+  }
+
+  function detailClosed() {
     detailId = null;
+    if (active()) detailTrigger?.focus();
+    detailTrigger = null;
+  }
+
+  function closeDetail() {
+    if (!detailOpen()) return;
+    if (typeof dialog.close === 'function') dialog.close();
+    else {
+      dialog.removeAttribute('open');
+      detailClosed();
+    }
+  }
+
+  history.addEventListener('click', event => {
+    const trigger = event.target.closest('[data-release-id]');
+    if (trigger) showDetail(trigger.dataset.releaseId, trigger);
+  });
+  closeButton.addEventListener('click', closeDetail);
+  dialog.addEventListener('close', detailClosed);
+  dialog.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && dialog.classList.contains('system-release-dialog-fallback')) closeDetail();
   });
 
   document.addEventListener('autodev:view', () => {
@@ -271,7 +300,7 @@
     } else {
       nav?.removeAttribute('aria-current');
       clearTimeout(timer);
-      if (dialog.open) dialog.close();
+      closeDetail();
     }
   });
   document.addEventListener('visibilitychange', () => {
@@ -285,4 +314,9 @@
     void open();
   }
   window.SystemRelease = {open};
+  const requested = new URLSearchParams(location.search).get('release') || '';
+  if (/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requested)) {
+    if (!mobile) switchView('system-releases');
+    showDetail(requested);
+  }
 })();
