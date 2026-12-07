@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from ..db import json_value, rows
 from .deployment_links import safe_url
+from .release_policy import release_event_outputs, release_event_result
 
 
 EVENTS = (
@@ -89,13 +90,7 @@ def for_request(request_id: str) -> dict:
             continue
         if kind not in {"release.completed", "release.shared", "release.failed"} or release:
             continue
-        result = json_value(event["metadata"], {})
-        if not isinstance(result, dict):
-            continue
-        if kind == "release.shared":
-            result = result.get("result") or {}
-        if not isinstance(result, dict):
-            continue
+        result = release_event_result(event)
         identity = {key: result.get(key) for key in identity_keys}
         deployment = result.get("deployment14") or {}
         release = {
@@ -107,6 +102,13 @@ def for_request(request_id: str) -> dict:
             "result": result.get("result") or ("failed" if kind == "release.failed" else ""),
             "results_url": safe_url(result.get("resultsUrl")),
         }
+        outputs = release_event_outputs(event)
+        if len(outputs) > 1:
+            release["deliveries"] = [
+                {"build_id": item.get("buildId"), "pipeline_name": item.get("pipelineName"),
+                 "result": item.get("result"), "results_url": safe_url(item.get("resultsUrl"))}
+                for item in outputs
+            ]
         if isinstance(deployment, dict):
             release["deployment_status"] = deployment.get("status")
             release["deployment_reason"] = deployment.get("reason") if deployment.get("eligible") else None

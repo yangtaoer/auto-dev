@@ -2456,7 +2456,7 @@ class Worker:
         )
 
     def _coordinated_release(self, request_id: str, detail: dict, project: dict) -> bool:
-        from .services.release_policy import requires_integrity, existing_proof, commits_for_release, verified
+        from .services.release_policy import commits_for_release, existing_proof, release_outputs, requires_integrity, verified
         existing = next((item for item in detail.get("artifacts") or [] if item.get("kind") == "release_artifact"), None)
         if existing:
             if requires_integrity(project):
@@ -2516,12 +2516,15 @@ class Worker:
             result = decision["result"]
             if requires_integrity(project) and not verified(result):
                 raise RuntimeError("同项目共享产物未通过依赖与包内文件校验，不能复用旧交付包")
+            if len(release_outputs(result)) > 1:
+                self.store.record_workflow_release(request_id, result, batch_id=decision["batch_id"])
+                return True
             self.store.add_artifact(request_id, "release_artifact", f"合并发版 · {result.get('pipelineName')} · Build #{result.get('buildId')}", external_url=result["artifactsUrl"])
             self.store.add_event(request_id, "release.shared", "已复用同项目统一发版产物，无需重复发版", metadata=decision)
         return True
 
     def _ensure_auto_release(self, request_id: str, detail: dict, project: dict, *, required_commits: dict | None = None) -> dict:
-        from .services.release_policy import requires_integrity, existing_proof, commits_for_release
+        from .services.release_policy import commits_for_release, existing_proof, recorded_workflow, requires_integrity
         existing = next(
             (item for item in detail.get("artifacts", []) if item.get("kind") == "release_artifact"),
             None,
@@ -2529,7 +2532,7 @@ class Worker:
         if existing:
             if requires_integrity(project):
                 return existing_proof(detail, existing["external_url"])
-            return {"artifactsUrl": existing["external_url"], "pipelineName": existing["name"]}
+            return recorded_workflow(detail) or {"artifactsUrl": existing["external_url"], "pipelineName": existing["name"]}
         if project.get("simulation_mode"):
             build_id = 1100000 + int(detail["work_item_id"]) % 100000
             artifacts_url = (
@@ -2566,6 +2569,7 @@ class Worker:
             else:
                 result = service.run(name)
             self._check_cancelled(request_id)
+            service.validate_delivery_plan(plan, result)
             if result.get("retryCount"):
                 failed_builds = [
                     f"#{item.get('buildId')}"
@@ -2586,10 +2590,13 @@ class Worker:
         return result
 
     def _record_release_result(self, request_id: str, result: dict, project: dict) -> None:
-        from .services.release_policy import requires_integrity
+        from .services.release_policy import release_outputs, requires_integrity
 
         if requires_integrity(project):
             self.store.record_verified_release(request_id, result)
+            return
+        if len(release_outputs(result)) > 1:
+            self.store.record_workflow_release(request_id, result)
             return
         self.store.add_artifact(
             request_id,

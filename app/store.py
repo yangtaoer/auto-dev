@@ -61,6 +61,11 @@ class LocalStore:
         from .services.verified_release import record
         return record(request_id, result)
 
+    @staticmethod
+    def record_workflow_release(request_id: str, result: dict, *, batch_id: str = "") -> dict:
+        from .services.release_delivery import record
+        return record(request_id, result, batch_id=batch_id)
+
     def workshop_notify(self,job):
         from .services.workshop_mail import send_claimed
         return send_claimed(job['id'],settings.runner_id,job['claim_token'])
@@ -240,6 +245,10 @@ class RemoteStore:
 
     def record_verified_release(self, request_id: str, result: dict) -> dict:
         return self._json(self._request("POST", f"/api/runner/requests/{request_id}/verified-release", json={"result": result}))
+
+    def record_workflow_release(self, request_id: str, result: dict, *, batch_id: str = "") -> dict:
+        return self._json(self._request("POST", f"/api/runner/requests/{request_id}/workflow-release",
+                                       json={"result": result, "batch_id": batch_id}))
 
     def workshop_notify(self,job):
         return self._json(self._request('POST',f'/api/runner/workshop/jobs/{job["id"]}/notify',json={

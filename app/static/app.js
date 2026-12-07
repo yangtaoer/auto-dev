@@ -1069,7 +1069,11 @@ function renderDetail(d){
   const currentCheckStates=repositories.filter(repo=>!repo.merge_commit).map(repo=>repo.pr_validation?.check_status).filter(Boolean);
   const validationFailed=d.status==='waiting_merge'&&(!currentCheckStates.length||currentCheckStates.includes('failed'));
   const merge=`${prLinks}${taskReceipt(events['pr.merged'])}${validationFailed?taskReceipt(events['pr.validation_failed']):''}${renderSonarRepairs(d.sonar_repairs)}${taskDisclosure('合并记录与目标分支',taskRepositoryList(repositories.filter(repo=>repo.merge_commit),'merge'),'merge-commits')}${taskDisclosure('PR 合并截图',mergeScreenshots(d.artifacts||[]),'merge-screenshots')}${simulate}`;
-  const build=release.build_id?`<div class="workflow-receipt"><b>Build #${escapeHtml(release.build_id)}</b><span>${release.result==='succeeded'?'构建成功':release.result==='failed'?'构建失败':''}</span>${release.results_url?`<a class="workflow-link" href="${escapeHtml(release.results_url)}" target="_blank" rel="noopener">查看构建 ↗</a>`:''}</div>`:taskReceipt(events['build.completed']||events['release.started']);
+  const builds=(release.deliveries||[release]).filter(item=>item.build_id);
+  const build=builds.map(item=>`<div class="workflow-receipt"><b>${item.pipeline_name?`${escapeHtml(item.pipeline_name)} · `:''}Build #${escapeHtml(item.build_id)}</b>
+    <span>${item.result==='succeeded'?'构建成功':item.result==='failed'?'构建失败':''}</span>
+    ${item.results_url?`<a class="workflow-link" href="${escapeHtml(item.results_url)}" target="_blank" rel="noopener">查看构建 ↗</a>`:''}</div>`).join('')
+    ||taskReceipt(events['build.completed']||events['release.started']);
   const deployment=deploymentServices;
   const delivery=`${deliveryArtifacts.length||d.business_logic_diagram?`<section class="workflow-panel"><h3>${analysis?'分析报告':'交付产物'}</h3><div class="workflow-artifacts">${artifactLinks(deliveryArtifacts,d.delivery_mode,d.delivery_options)}</div>${businessLogicExplanation(d.business_logic_diagram)}</section>`:''}
     ${taskReceipt(events['tfs.delivery_completed'])}${taskReceipt(events['mail.delivery_sent'])}

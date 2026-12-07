@@ -39,19 +39,30 @@ def claim(request_id: str, token: str | None = None) -> dict:
         stopped = conn.execute("""SELECT b.id,b.owner_id FROM release_batches b JOIN delivery_requests r ON r.id=b.owner_id
             WHERE b.project_id=? AND b.status='running' AND r.status IN ('failed','cancelled','delivered','rejected')""", (request['project_id'],)).fetchall()
         for abandoned in stopped:
-            artifact = conn.execute("SELECT name,external_url FROM delivery_artifacts WHERE request_id=? AND kind='release_artifact' AND external_url<>'' ORDER BY id DESC LIMIT 1", (abandoned['owner_id'],)).fetchone()
+            artifacts = [dict(item) for item in conn.execute(
+                """SELECT kind,name,external_url FROM delivery_artifacts WHERE request_id=?
+                   AND kind='release_artifact' AND external_url<>'' ORDER BY id DESC""",
+                (abandoned["owner_id"],),
+            )]
+            artifact = artifacts[0] if artifacts else None
             result = ({'artifactsUrl':artifact['external_url'], 'pipelineName':artifact['name']} if artifact else
                       {'error':'合并发版执行任务已结束但未记录成功产物；已保留批次，不自动重复发版'})
             if artifact:
-                from .release_policy import existing_proof, requires_integrity
+                from .release_policy import existing_proof, recorded_workflow, requires_integrity
                 policy = json.loads(conn.execute("SELECT policy_snapshot FROM delivery_requests WHERE id=?", (abandoned['owner_id'],)).fetchone()[0])
+                events = [dict(e) for e in conn.execute(
+                    """SELECT event_type,metadata FROM delivery_events WHERE request_id=?
+                       AND event_type IN ('release.completed','release.shared') ORDER BY id DESC""",
+                    (abandoned["owner_id"],),
+                )]
                 if requires_integrity(policy):
-                    events = [dict(e) for e in conn.execute("SELECT event_type,metadata FROM delivery_events WHERE request_id=? ORDER BY id DESC", (abandoned['owner_id'],))]
                     try:
                         result = existing_proof({"events": events}, artifact['external_url'])
                     except RuntimeError:
                         artifact = None
                         result = {'error':'中断的发版缺少依赖校验回执，未复用旧包；工作现场已保留'}
+                else:
+                    result = recorded_workflow({"events": events, "artifacts": artifacts}) or result
             conn.execute("UPDATE release_batches SET status=?,result=?,updated_at=? WHERE id=?", ('completed' if artifact else 'failed', json.dumps(result, ensure_ascii=False), now, abandoned['id']))
         conn.execute("INSERT OR IGNORE INTO release_members(request_id,scope,created_at) VALUES (?,?,?)", (request_id, scope, now))
         batch = conn.execute("SELECT b.* FROM release_batches b JOIN release_members m ON m.batch_id=b.id WHERE m.request_id=?", (request_id,)).fetchone()

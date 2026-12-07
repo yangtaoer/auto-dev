@@ -37,15 +37,50 @@ def commits_for_release(details: list[dict]) -> dict[str, list[str]]:
     return {name: sorted(commits) for name, commits in sorted(result.items())}
 
 
+def release_outputs(result: dict) -> list[dict]:
+    if "deliveries" not in result:
+        return [result] if result else []
+    outputs = result["deliveries"]
+    if not isinstance(outputs, list) or not outputs or any(not isinstance(item, dict) for item in outputs):
+        raise ValueError("流水线没有返回完整的交付产物列表")
+    return outputs
+
+
+def release_event_result(event: dict) -> dict:
+    result = event.get("metadata") or {}
+    if isinstance(result, str):
+        try:
+            result = json.loads(result)
+        except ValueError:
+            return {}
+    if isinstance(result, dict) and event["event_type"] == "release.shared":
+        result = result.get("result")
+    return result if isinstance(result, dict) else {}
+
+
+def release_event_outputs(event: dict) -> list[dict]:
+    try:
+        return release_outputs(release_event_result(event))
+    except ValueError:
+        return []
+
+
+def recorded_workflow(detail: dict) -> dict | None:
+    urls = {item["external_url"] for item in detail.get("artifacts") or [] if item.get("kind") == "release_artifact"}
+    for event in detail.get("events") or []:
+        if event.get("event_type") not in {"release.completed", "release.shared"}:
+            continue
+        items = release_event_outputs(event)
+        if len(items) > 1 and all(item.get("artifactsUrl") in urls for item in items):
+            return release_event_result(event)
+    return None
+
+
 def existing_proof(detail: dict, artifact_url: str) -> dict:
     for event in detail.get("events") or []:
         if event.get("event_type") not in {"release.completed", "release.shared"}:
             continue
-        result = event.get("metadata") or {}
-        if isinstance(result, str):
-            result = json.loads(result)
-        if event["event_type"] == "release.shared":
-            result = result.get("result") or {}
+        result = release_event_result(event)
         if result.get("artifactsUrl") == artifact_url and verified(result):
             return result
     raise RuntimeError("已有交付包缺少目标提交和依赖校验证据，不能继续将旧产物标记为已交付")

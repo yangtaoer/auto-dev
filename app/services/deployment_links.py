@@ -6,6 +6,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import parse_qs,unquote,urlsplit
+from .release_policy import release_event_outputs
 
 NOTICE='构建产物已生成；TFS 将按既有规则自动部署。本次部署进度和服务就绪未验证，请稍后访问，且需处于可访问该内网地址的网络。'
 
@@ -137,16 +138,14 @@ def services_for_request(detail):
     links=[]
     for event in detail.get('events',[]):
         if event.get('event_type') not in {'release.completed','release.shared'}:continue
-        result=_object(event.get('metadata'))
-        if event.get('event_type')=='release.shared':result=_object(result.get('result'))
-        identity=_build_identity(result.get('artifactsUrl',''))
-        if identity not in evidence:continue
-        for service in services_for_result(result):
-            definition=next(p for p in [*registry()['pipelines'], *registry().get('server14Projects', [])]
-                            if p['definitionId']==service['definition_id'])
-            key=detail.get('project_key') or policy.get('project_key')
-            if key:
-                if key!=definition['projectKey']:continue
-            elif (detail.get('project_name') or policy.get('name')) not in [definition['standardName'],*definition.get('projectNames',[])]:continue
-            links.append(service)
+        for result in release_event_outputs(event):
+            if _build_identity(result.get('artifactsUrl','')) not in evidence:continue
+            for service in services_for_result(result):
+                definition=next(p for p in [*registry()['pipelines'], *registry().get('server14Projects', [])]
+                                if p['definitionId']==service['definition_id'])
+                key=detail.get('project_key') or policy.get('project_key')
+                if key:
+                    if key!=definition['projectKey']:continue
+                elif (detail.get('project_name') or policy.get('name')) not in [definition['standardName'],*definition.get('projectNames',[])]:continue
+                links.append(service)
     return list({(item['url'],item['build_id']):item for item in links}.values())

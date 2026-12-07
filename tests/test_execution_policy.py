@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import json
 import tempfile
 import unittest
@@ -155,6 +156,90 @@ class ExecutionPolicyTests(unittest.TestCase):
         self.assertTrue(all(value['status']=='delivered' for value in details))
         links = [next(item['external_url'] for item in value['artifacts'] if item['kind']=='release_artifact') for value in details]
         self.assertEqual(links[0], links[1])
+
+    def test_multi_pipeline_release_keeps_both_links_in_task_and_email_after_batch_recovery(self):
+        from app.orchestrator import Worker
+        from app.services.delivery import Mailer
+        from app.services.pipeline_release import TfsPipelineReleaseError, TfsPipelineReleaseService
+        from app.services.task_trace import for_request
+        from app.services.tfs_pipeline_runner import build_links
+        from app.store import LocalStore
+
+        collection = "https://tfs.example/DefaultCollection"
+        first, owner = self.request('capturing'), self.request()
+        project = {**self.db.request_detail(owner)['policy_snapshot'],
+                   'simulation_mode': False, 'tfs_collection_url': collection}
+        for request_id in (first, owner):
+            self.db.update_request(request_id, policy_snapshot=project)
+        worker = Worker(store=LocalStore())
+        self.assertFalse(worker._coordinated_release(first, self.db.request_detail(first), project))
+        self.db.update_request(owner, status='capturing')
+        outputs = [
+            dict(purpose='delivery', tfsProject='DCOMS', definitionId=definition_id, pipelineName=name,
+                 sourceBranch=branch, buildId=build_id, result='succeeded', artifacts=['drop'],
+                 expectedArtifactFound=True, artifactValid=True, **build_links(collection, 'DCOMS', build_id))
+            for definition_id, name, branch, build_id in (
+                (9592, '天府断面后端', 'refs/heads/dev-limit', 102),
+                (9593, '天府断面前端', 'refs/heads/dev', 103),
+            )
+        ]
+        plan = {'workflow': {'stages': [{'stage': 1, 'pipelines': outputs}]}}
+        with self.assertRaisesRegex(TfsPipelineReleaseError, "产物与发版计划不一致"):
+            TfsPipelineReleaseService.validate_delivery_plan(plan, outputs[-1])
+        pipeline_settings = SimpleNamespace(tfs_pat='test', tfs_pipeline_timeout_seconds=30,
+                                            tfs_pipeline_skill_script=Path('fake-pipeline.py'))
+        with patch('app.services.pipeline_release.settings', pipeline_settings), \
+             patch.object(TfsPipelineReleaseService, '_invoke', side_effect=[plan, {'deliveries': outputs}]) as pipeline, \
+             patch.object(worker.store, 'release_finish') as finish:
+            self.assertTrue(worker._coordinated_release(owner, self.db.request_detail(owner), project))
+            self.assertEqual(pipeline.call_count, 2)
+            self.assertEqual(len(finish.call_args.args[2]['deliveries']), 2)
+        # The owner saved all links before the final batch acknowledgement was interrupted.
+        self.db.update_request(owner, status='delivered')
+        with patch.object(worker, '_ensure_auto_release') as rerun:
+            self.assertTrue(worker._coordinated_release(first, self.db.request_detail(first), project))
+            rerun.assert_not_called()
+
+        urls = {item['artifactsUrl'] for item in outputs}
+        for request_id in (first, owner):
+            detail = self.db.request_detail(request_id)
+            self.assertEqual({a['external_url'] for a in detail['artifacts'] if a['kind'] == 'release_artifact'}, urls)
+            receipt = for_request(request_id)['release']['deliveries']
+            self.assertEqual([item['build_id'] for item in receipt], [102, 103])
+            body = Mailer().delivery_html(detail)
+            for url in urls:
+                self.assertIn(html.escape(url, quote=True), body)
+
+    def test_workflow_release_runner_endpoint_records_all_or_none_and_is_idempotent(self):
+        from fastapi.testclient import TestClient
+        from app.config import settings
+        from app.main import app
+        from app.services.tfs_pipeline_runner import build_links
+
+        request_id = self.request('releasing')
+        collection = self.db.request_detail(request_id)['policy_snapshot']['tfs_collection_url']
+        backend, frontend = [
+            dict(buildId=build_id, result='succeeded', expectedArtifactFound=True, tfsProject='DCOMS',
+                 **build_links(collection, 'DCOMS', build_id))
+            for build_id in (102, 103)
+        ]
+        route = f'/api/runner/requests/{request_id}/workflow-release'
+        headers = {'Authorization': f'Bearer {settings.runner_token}'}
+        with TestClient(app) as client:
+            self.assertEqual(client.post(route, json={'result': {}}).status_code, 401)
+            bad_output = {**frontend, 'artifactValid': False}
+            invalid = client.post(route, json={'result': {'deliveries': [backend, bad_output]}}, headers=headers)
+            self.assertEqual(invalid.status_code, 422)
+            self.assertFalse(self.db.request_detail(request_id)['artifacts'])
+            body = {'result': {**frontend, 'deliveries': [backend, frontend]}}
+            recorded = client.post(route, json=body, headers=headers)
+            self.assertEqual(recorded.status_code, 200, recorded.text)
+            self.assertEqual(len(recorded.json()['artifact_ids']), 2)
+            self.assertEqual(client.post(route, json=body, headers=headers).json(), recorded.json())
+
+        detail = self.db.request_detail(request_id)
+        self.assertEqual(len(detail['artifacts']), 2)
+        self.assertEqual(sum(e['event_type'] == 'release.completed' for e in detail['events']), 1)
 
     def test_admin_model_settings_authorization_validation_and_frozen_task(self):
         from fastapi.testclient import TestClient

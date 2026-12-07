@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.62",
+    version="1.0-Beta.63",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -344,6 +344,11 @@ class RunnerRequestUpdate(BaseModel):
 
 class RunnerVerifiedRelease(BaseModel):
     result: dict[str, Any]
+
+
+class RunnerWorkflowRelease(BaseModel):
+    result: dict[str, Any]
+    batch_id: str = Field(default="", max_length=80)
 
 
 class RunnerStepUpdate(BaseModel):
@@ -2780,6 +2785,13 @@ def runner_record_verified_release(request_id: str, payload: RunnerVerifiedRelea
         return record(request_id, payload.result)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/runner/requests/{request_id}/workflow-release", dependencies=[Depends(runner_auth)])
+def runner_record_workflow_release(request_id: str, payload: RunnerWorkflowRelease) -> dict:
+    runner_request(request_id)
+    from .services.release_delivery import record
+    return learning_call(record, request_id, payload.result, batch_id=payload.batch_id)
 
 
 @app.patch("/api/runner/requests/{request_id}/steps/{step_code}", dependencies=[Depends(runner_auth)])

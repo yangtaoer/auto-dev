@@ -60,6 +60,25 @@ class TfsPipelineReleaseService:
                     f"{p['pipelineName']} (ID {p['definitionId']})" for p in stage.get("pipelines", [])) for stage in stages)}
         return payload
 
+    @staticmethod
+    def validate_delivery_plan(plan: dict[str, Any], result: dict[str, Any]) -> None:
+        from collections import Counter
+        from .release_policy import release_outputs
+
+        fields = ("tfsProject", "definitionId", "sourceBranch")
+
+        def identity(pipeline):
+            return tuple(pipeline.get(field) for field in fields)
+
+        expected = Counter(
+            identity(pipeline)
+            for stage in (plan.get("workflow") or {}).get("stages", [])
+            for pipeline in stage.get("pipelines", [])
+            if pipeline.get("purpose") == "delivery"
+        )
+        if expected.total() > 1 and Counter(map(identity, release_outputs(result))) != expected:
+            raise TfsPipelineReleaseError("流水线返回的产物与发版计划不一致，无法完成交付")
+
     def run(
         self, project_name: str, *, required_commits: dict | None = None,
         require_integrity: bool = False, expected_plan_sha256: str = "",
@@ -100,16 +119,22 @@ class TfsPipelineReleaseService:
                 )
         if payload is None:
             raise TfsPipelineReleaseError("自动发版未返回执行结果")
-        result = self._delivery_result(payload)
-        deliveries = (payload.get("deliveries") or [result]) if expected_plan_sha256 else [result]
-        from .release_policy import verified
+        from .release_policy import release_outputs, verified
+        try:
+            deliveries = release_outputs(payload)
+        except ValueError as exc:
+            raise TfsPipelineReleaseError(str(exc)) from exc
+        if not deliveries:
+            raise TfsPipelineReleaseError("流水线未返回交付产物")
+        result = dict(deliveries[-1])
         for delivery in deliveries:
             if delivery.get("result") != "succeeded":
                 raise TfsPipelineReleaseError(
                     f"自动发版未成功：build {delivery.get('buildId', '—')} / {delivery.get('result', 'unknown')}",
                     result=delivery,
                 )
-            if not delivery.get("expectedArtifactFound") or not delivery.get("artifactsUrl"):
+            if (not delivery.get("expectedArtifactFound") or not delivery.get("artifactsUrl")
+                    or delivery.get("artifactValid") is False):
                 raise TfsPipelineReleaseError("自动发版完成但未找到预期发布产物", result=delivery)
             if require_integrity and not verified(delivery):
                 raise TfsPipelineReleaseError("发布包缺少本轮依赖与包内文件校验，不能标记为已交付", result=delivery)
@@ -120,7 +145,7 @@ class TfsPipelineReleaseService:
                 "retryHistory": retry_history,
             }
         from .deployment_links import enrich_result
-        if expected_plan_sha256:
+        if expected_plan_sha256 or len(deliveries) > 1:
             result = {**result, "deliveries": [enrich_result(delivery) for delivery in deliveries]}
         return enrich_result(result)
 
