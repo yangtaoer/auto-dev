@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -44,8 +45,11 @@ class PullRequestValidationRecoveryTests(unittest.TestCase):
         self.tfs.get_pull_request.return_value = self.pr
         self.tfs.branch_head.return_value = self.original
 
-    def maintain(self) -> str:
-        return self.recovery.maintain(self.worker, self.detail, [self.state], self.state, self.pr, self.tfs)
+    def maintain(self, *, automatic_review=True) -> str:
+        return self.recovery.maintain(
+            self.worker, self.detail, [self.state], self.state, self.pr, self.tfs,
+            automatic_review=automatic_review,
+        )
 
     def test_only_current_required_build_failure_is_eligible(self) -> None:
         matching = self.policy
@@ -141,6 +145,60 @@ class PullRequestValidationRecoveryTests(unittest.TestCase):
         self.policy["context"]["buildId"] += 1
         self.assertIn("继续监控", self.maintain())
         self.tfs.requeue_pull_request_policy.assert_called_once_with(self.pr, "evaluation-id")
+
+    def test_sonar_compute_failure_requeues_the_current_check_once(self) -> None:
+        self.tfs.failed_pull_request_build_log.return_value = [
+            "[ERROR] sonar-maven-plugin: CE Task finished abnormally with status: FAILED",
+        ]
+        with patch.object(self.recovery, "_repair_source") as edit:
+            self.assertIn("后台计算异常，已重新排队", self.maintain(automatic_review=False))
+            self.assertEqual(self.state["pr_validation"]["kind"], "sonar_ce")
+            self.assertEqual(self.state["pr_validation"]["check_status"], "checking")
+            self.policy["context"]["buildId"] = 22
+            self.assertIn("已重复失败", self.maintain(automatic_review=False))
+            self.assertEqual(self.state["pr_validation"]["check_status"], "failed")
+            edit.assert_not_called()
+        self.tfs.requeue_pull_request_policy.assert_called_once()
+        self.tfs.approve_pull_request.assert_not_called()
+
+    def test_existing_unknown_failure_is_reclassified_without_a_third_build(self) -> None:
+        diagnostic = "[ERROR] sonar-maven-plugin: CE Task finished abnormally with status: FAILED"
+        self.state["pr_validation"] = {"build_id": 21, "kind": "unknown", "phase": "blocked", "message": "原状态"}
+        self.detail["events"] = [{
+            "event_type": "pr.validation_failed",
+            "metadata": json.dumps({"pr_id": self.pr["id"], "build_id": 20, "diagnostics": diagnostic}),
+        }]
+        self.tfs.failed_pull_request_build_log.return_value = [diagnostic]
+        self.assertIn("同一合并预检", self.maintain(automatic_review=False))
+        self.assertEqual([call.args[1] for call in self.tfs.failed_pull_request_build_log.call_args_list], [21, 20])
+        self.tfs.requeue_pull_request_policy.assert_not_called()
+
+    def test_source_failure_can_be_repaired_under_product_review(self) -> None:
+        self.tfs.failed_pull_request_build_log.return_value = ["[ERROR] COMPILATION ERROR: cannot find symbol"]
+        with patch.object(self.recovery, "_repair_source") as repair:
+            self.maintain(automatic_review=False)
+            self.assertEqual(repair.call_args.args[3], self.state)
+        self.tfs.approve_pull_request.assert_not_called()
+
+    def test_validation_progress_replaces_stale_failure_in_task_detail(self) -> None:
+        from app.services import task_workbench
+
+        self.state.update(status="waiting_merge", pr_validation={"kind": "sonar_ce", "check_status": "failed"})
+        self.detail.update(status="waiting_merge", delivery_mode="product_manual_review")
+        task_workbench.display_state(self.detail, True, None)
+        self.assertEqual(self.detail["status_label"], "Sonar 扫描执行异常")
+        self.assertEqual(task_workbench.handoff(self.detail, {"role": "admin", "id": 1})["actor"], "Sonar 扫描服务")
+        compact = {**self.detail, "repository_states": json.dumps([self.state])}
+        task_workbench.display_state(compact, True, None)
+        self.assertEqual(compact["status_label"], "Sonar 扫描执行异常")
+        self.policy["status"] = "running"
+        self.maintain(automatic_review=False)
+        task_workbench.display_state(self.detail, True, None)
+        self.assertEqual(self.detail["status_label"], "PR 检查中")
+        self.policy["status"] = "approved"
+        self.maintain(automatic_review=False)
+        task_workbench.display_state(self.detail, True, None)
+        self.assertEqual(self.detail["status_label"], "等待 PR 合并")
 
     def test_reset_vote_is_reapplied_on_the_verified_source(self) -> None:
         self.pr["reviewer_approved"] = False

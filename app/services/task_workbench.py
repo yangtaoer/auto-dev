@@ -1,6 +1,7 @@
 """Shared status presentation and the next action for a task."""
 from __future__ import annotations
 
+from ..db import json_value
 from ..domain import status_label
 
 
@@ -10,6 +11,32 @@ STATUS_LABELS = {
     "runner_disconnected": "执行器离线，待核对",
     "waiting_stage_recovery": "等待阶段恢复",
 }
+
+
+def _merge_validation(item: dict) -> tuple[str, str, str] | None:
+    records = item.get("repository_states")
+    repositories = json_value(records, []) if isinstance(records, str) else records
+    if not isinstance(repositories, list):
+        return None
+    checks = [repository["pr_validation"] for repository in repositories
+              if isinstance(repository, dict) and repository.get("status") != "completed"
+              and isinstance(repository.get("pr_validation"), dict)]
+    for check in checks:
+        if check.get("phase") in {"repairing", "pending_push", "retry"} and check.get("check_status") == "failed":
+            label = {"repairing": "代码检查修复中", "pending_push": "修复提交待确认", "retry": "代码检查修复待重试"}[check["phase"]]
+            return label, "executing", "执行器"
+    for check in checks:
+        if check.get("check_status") == "failed":
+            if check.get("kind") == "sonar_ce":
+                return "Sonar 扫描执行异常", "attention", "Sonar 扫描服务"
+            if check.get("kind") == "sonar_pending":
+                return "等待 Sonar 违规明细", "attention", "扫描服务"
+            return "PR 检查失败待处理", "attention", "执行器"
+    for check in checks:
+        if check.get("check_status") == "checking":
+            label = "扫描重跑中" if check.get("phase") == "requeued" else "PR 检查中"
+            return label, "waiting", "TFS 检查"
+    return None
 
 
 def display_state(item: dict, online: bool, last_seen: str | None) -> None:
@@ -22,6 +49,8 @@ def display_state(item: dict, online: bool, last_seen: str | None) -> None:
     item["runner_online"] = online
     item["display_status"] = visible
     item["status_label"] = STATUS_LABELS.get(visible) or status_label(item.get("task_type", "development"), visible)
+    if visible == "waiting_merge" and (validation := _merge_validation(item)):
+        item["status_label"] = validation[0]
     item["last_confirmed_at"] = (last_seen if visible == "runner_disconnected" else None) or item.get("updated_at")
     if visible == "waiting_runner":
         item["display_message"] = item["current_activity"] = "执行器当前离线。任务已登记，待执行器上线后继续"
@@ -59,6 +88,9 @@ def handoff(item: dict, user: dict, *, acceptance: dict | None = None, recovery:
         return assignment("supplement" if mine else "waiting", "我" if mine else requester,
                           "补充信息" if manager else "查看待补充", "development")
     if actual == "waiting_merge":
+        if validation := _merge_validation(item):
+            _, lane, actor = validation
+            return assignment(lane, actor, "查看 PR 检查", "merge")
         reviewer = "四川审核人" if item.get("delivery_mode") in {"sichuan_auto_review", "sichuan_review_local_package"} else "产品审核人"
         return assignment("waiting", reviewer, "查看 PR", "merge")
     if actual == "waiting_approval":

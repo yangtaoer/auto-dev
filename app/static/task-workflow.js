@@ -78,6 +78,7 @@
       }
       const statusLabel=active&&status==='runner_disconnected' ? record.status_label||'执行器离线，待核对'
         : active&&record.stage_recovery?.pending&&record.status_label ? record.status_label
+        : active&&id==='merge'&&record.status_label ? record.status_label
         : id==='acceptance'&&final ? (code==='done'?'任务完成':ACCEPTANCE[acceptance.status]||ACCEPTANCE.pending) : STATES[code];
       nodes.push({id,label,short,icon,state:code,note,active,statusLabel,timing:id==='acceptance'?undefined:timings[id]});
     }
@@ -135,7 +136,7 @@
     if (record.task_progress?.message) return record.task_progress.message;
     if (record.status === 'waiting_merge') {
       const pending=list(record.repository_states).filter(repo=>repo.pr_id&&repo.status!=='completed'&&!repo.merge_commit);
-      const repair=pending.find(repo=>repo.pr_validation?.message);
+      const repair=pending.find(repo=>repo.pr_validation?.message && repo.pr_validation.check_status!=='passed');
       if (repair) return repair.pr_validation.message;
       if (pending.length) return `等待 PR ${pending.map(repo=>`#${repo.pr_id}`).join('、')} 合并`;
       if (record.pr_id) return `PR #${record.pr_id} 正在等待合并`;

@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import httpx
 
 from ..config import settings
+from ..db import json_value
 from .codex_runner import CodexRunner
 from .command_logs import bounded_log, clean_log
 from .commit_policy import committable_changes
@@ -23,6 +24,7 @@ from . import java_code_checks, tfs_merge_checks
 
 MAX_BUILD_REPAIRS = 2
 REPAIR_TIMEOUT = 12 * 60
+DIAGNOSIS_VERSION = 2
 SHA = re.compile(r"[0-9a-f]{40}")
 ERROR_LINE = re.compile(r"\[ERROR\]|##\[error\]|\berror(?:\s+[A-Z]+\d+)?:|\bcompilation (?:error|failure)\b", re.I)
 SOURCE_FAILURE = re.compile(
@@ -36,6 +38,7 @@ TRANSIENT_FAILURE = re.compile(
     r"status(?: code)?[: =]+(?:502|503|504)\b|could not resolve host|temporary failure in name resolution",
     re.I,
 )
+SONAR_CE_FAILURE = re.compile(r"\bCE Task finished abnormally with status:\s*FAILED\b", re.I)
 CHECK_SUPPRESSION = re.compile(r"(?im)^\+(?!\+\+).*\b(?:NOSONAR|sonar[._-](?:skip|exclusions))\b")
 SECRET = re.compile(
     r"(?i)(authorization\s*[:=]\s*(?:basic\s+|bearer\s+)?|"
@@ -120,11 +123,34 @@ def _diagnose(pr: dict, log: list[str]) -> tuple[str, str]:
     if re.search(r"quality gate status:\s*(?:failed|error)", errors, re.I):
         details = _sonar_details(pr["id"], errors)
         return ("sonar", details + "\n" + errors) if details else ("sonar_pending", errors)
+    if SONAR_CE_FAILURE.search(errors):
+        return "sonar_ce", errors
     if SOURCE_FAILURE.search(errors):
         return "source", errors
     if TRANSIENT_FAILURE.search(errors):
         return "transient", errors
     return "unknown", errors
+
+
+def _previous_sonar_ce_failure(detail: dict, pr: dict, check: FailedCheck, tfs: TfsClient) -> bool:
+    """A manual rerun on the same merge preview counts as a retry."""
+    candidates = set()
+    for event in detail.get("events") or []:
+        if event.get("event_type") != "pr.validation_failed":
+            continue
+        raw = event.get("metadata")
+        metadata = json_value(raw, {}) if isinstance(raw, str) else raw
+        if not isinstance(metadata, dict):
+            continue
+        build_id = metadata.get("build_id")
+        if (metadata.get("pr_id") == pr["id"] and type(build_id) is int and 0 < build_id < check.build_id
+                and SONAR_CE_FAILURE.search(str(metadata.get("diagnostics") or ""))):
+            candidates.add(build_id)
+    for build_id in sorted(candidates, reverse=True)[:4]:
+        logs = tfs.failed_pull_request_build_log(pr, build_id, check.definition_id)
+        if logs and any(SONAR_CE_FAILURE.search(line) for line in logs):
+            return True
+    return False
 
 
 def reconcile_pushed_repair(worker, detail: dict, states: list[dict], state: dict, source: str | None) -> bool:
@@ -138,7 +164,7 @@ def reconcile_pushed_repair(worker, detail: dict, states: list[dict], state: dic
         state["changed_files"] = changed_files
     repair.pop("verified_tree", None)
     repair.update(phase="pushed", pending_commit="", previous_source=previous,
-                  retry_at="", failure_streak=0,
+                  retry_at="", failure_streak=0, check_status="checking",
                   message=f"PR #{state['pr_id']} 已推送修复提交 {candidate[:12]}，等待 TFS 重新验证")
     context = detail.get("recovery_context") or {}
     context.setdefault("verified_commits", {})[state["name"]] = candidate
@@ -410,14 +436,18 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
     definitions = java_code_checks.required_merge_builds(detail.get("policy_snapshot") or {}, state)
     gate = record_java_merge_checks(worker, detail, state, pr, tfs, definitions)
     if definitions and gate["status"] == "pending":
-        return tfs_merge_checks.waiting_message(gate)
+        message = tfs_merge_checks.waiting_message(gate)
+        repair.update(check_status="checking", message=message)
+        return message
 
     ready = not definitions or gate["status"] == "passed"
     if not automatic_review and definitions and ready and not pr.get("auto_complete_enabled"):
         tfs.enable_checked_pull_request(state["repository_path"], pr_id, expected_source=current,
                                         expected_merge=pr["merge_commit"])
+        repair["check_status"] = "passed"
         return f"PR #{pr_id} 已通过正式扫描，正在等待审核与自动完成"
     if automatic_review and ready and (pr.get("reviewer_approved") is False or not pr.get("auto_complete_enabled")):
+        repair["check_status"] = "passed"
         approval_source = current + ":" + pr["merge_commit"] if definitions else current
         if repair.get("approval_source") != approval_source:
             repair.update(approval_source=approval_source, approval_attempts=0, approval_error="")
@@ -440,26 +470,38 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
         return repair.get("approval_error") or f"PR #{pr_id} 正在核对自动审核和自动完成"
 
     if not SHA.fullmatch(str(pr.get("merge_commit") or "")):
+        repair["check_status"] = "checking"
         return f"PR #{pr_id} 正在等待 TFS 生成合并预检提交"
     policies = tfs_merge_checks.current_build_policies(tfs, pr)
     checks = _rejected_checks(policies)
     if not checks:
         unfinished = [build for build in policies if build["status"] not in {"approved", "notApplicable"}]
         if unfinished:
-            return "、".join(f"PR #{pr_id} 的检查 {build['name']}（Build #{build['build_id']}）正在 TFS 执行"
-                            for build in unfinished)
+            message = "、".join(f"PR #{pr_id} 的检查 {build['name']}（Build #{build['build_id']}）正在 TFS 执行"
+                              for build in unfinished)
+            repair.update(check_status="checking", message=message)
+            return message
+        repair["check_status"] = "failed" if definitions and not ready else "passed"
         return tfs_merge_checks.waiting_message(gate) if definitions and not ready else ""
     check = next((item for item in checks if "sonar" in item.name.casefold()), checks[0])
     label = f"PR #{pr_id} 的必需检查 {check.name}（构建 #{check.build_id}）失败"
+    repair["check_status"] = "failed"
     same_build = repair.get("build_id") == check.build_id
-    if same_build and (repair.get("kind") not in {"sonar", "sonar_pending", None} or not _ready_to_retry(repair)):
+    old_classification = repair.get("diagnosis_version") != DIAGNOSIS_VERSION and (
+        repair.get("kind") == "unknown"
+        or (repair.get("kind") == "source" and not automatic_review and not repair.get("build_attempts"))
+    )
+    if same_build and not old_classification and (
+        repair.get("kind") not in {"sonar", "sonar_pending", None} or not _ready_to_retry(repair)
+    ):
         return repair.get("message") or label
     logs = tfs.failed_pull_request_build_log(pr, check.build_id, check.definition_id)
     if logs is None:
+        repair["check_status"] = "checking"
         return label + "，正在核对当前提交的构建记录"
     kind, diagnostics = _diagnose(pr, logs)
     first_observation = not same_build or not repair.get("kind")
-    repair.update(build_id=check.build_id, kind=kind, phase="blocked", message=label,
+    repair.update(build_id=check.build_id, kind=kind, phase="blocked", message=label, diagnosis_version=DIAGNOSIS_VERSION,
                   source=current, preview=pr["merge_commit"])
     if not same_build:
         repair.update(failure_streak=0, retry_at="")
@@ -467,24 +509,34 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
     if first_observation:
         worker.store.add_event(
             request_id, "pr.validation_failed", label, level="warning",
-            metadata={"pr_id": pr_id, "build_id": check.build_id, "diagnostics": _safe_text(diagnostics, 1500)},
+            metadata={"pr_id": pr_id, "build_id": check.build_id, "kind": kind,
+                      "diagnostics": _safe_text(diagnostics, 1500)},
         )
     try:
-        if kind == "transient" and check.evaluation_id and repair.get("requeued_source") != current:
+        repeated_ce = kind == "sonar_ce" and (
+            repair.get("requeued_source") == current or _previous_sonar_ce_failure(detail, pr, check, tfs)
+        )
+        if repeated_ce:
+            repair["message"] = label + "，同一合并预检的 Sonar 后台计算已重复失败，请查看 Sonar 任务明细"
+        elif kind in {"transient", "sonar_ce"} and check.evaluation_id and repair.get("requeued_source") != current:
             _assert_current_pr(tfs, state, pr)
             if check not in failed_checks(tfs, pr):
+                repair["check_status"] = "checking"
                 return label + "，TFS 已更新检查结果"
-            repair.update(requeued_source=current, phase="requeued", message=label + "，已重新排队")
+            retry_message = "，Sonar 后台计算异常，已重新排队验证" if kind == "sonar_ce" else "，已重新排队"
+            repair.update(requeued_source=current, phase="requeued", check_status="checking", message=label + retry_message)
             worker.store.update_request(request_id, repository_states=states)
             tfs.requeue_pull_request_policy(pr, check.evaluation_id)
             worker.store.add_event(request_id, "pr.validation_requeued", repair["message"])
-        elif kind == "sonar" or (kind == "source" and automatic_review and int(repair.get("build_attempts") or 0) < MAX_BUILD_REPAIRS):
+        elif kind == "sonar" or (kind == "source" and int(repair.get("build_attempts") or 0) < MAX_BUILD_REPAIRS):
             _repair_source(worker, detail, states, state, pr, tfs, repair, diagnostics)
         elif kind == "sonar_pending":
             repair["message"] = label + "，正在等待对应 PR 的 Sonar 诊断明细"
+        elif kind == "sonar_ce":
+            repair["message"] = label + "，Sonar 后台计算异常，请查看 Sonar 任务明细"
         else:
             repair["message"] = label + (
-                "，已达到普通构建修复次数上限" if kind == "source" and automatic_review else "，已记录失败原因并继续监控"
+                "，已达到普通构建修复次数上限" if kind == "source" else "，已记录失败原因并继续监控"
             )
     except TaskCancelled:
         raise
@@ -494,7 +546,7 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
             _set_sonar_retry(worker, detail, state, repair, f"Sonar 第 {repair.get('sonar_attempts') or 1} 次修复未完成。{reason}",
                              pending=bool(repair.get("pending_commit")))
         else:
-            repair.update(phase="blocked", message=f"{label}，自动修复暂停：{reason}")
+            repair.update(phase="blocked", check_status="failed", message=f"{label}，检查恢复暂停：{reason}")
             worker.store.add_event(request_id, "pr.validation_repair_blocked", repair["message"], level="warning")
     worker.store.update_request(request_id, repository_states=states)
     return repair["message"]

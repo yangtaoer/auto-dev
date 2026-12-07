@@ -1174,11 +1174,10 @@ class Worker:
                     f"仍有 {len(pending)} 个 PR 尚未合并：" + "、".join(f"#{pr_id}" for pr_id in pending)
                 )
                 self.store.update_step(request_id, "deliver", "running", progress)
-                self.store.add_event(
-                    request_id,
-                    "pr.polled",
-                    progress,
-                )
+                previous = next((step.get("message") for step in detail.get("steps") or []
+                                 if step.get("step_code") == "deliver"), "")
+                if progress != previous:
+                    self.store.add_event(request_id, "pr.polled", progress)
                 self._schedule_next_poll(request_id)
             else:
                 self._finish_merged_repositories(request_id, repository_states, completed)
