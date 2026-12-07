@@ -116,6 +116,49 @@ class SystemReleaseTests(unittest.TestCase):
         for expected in ("OSS 下载（7 天）", "TFS 管道产物", "测试部署失败", "local.zip", "tfs.zip"):
             self.assertIn(expected, body)
 
+    def test_history_exposes_release_facts_and_links_only_to_permitted_users(self):
+        target, _ = self.publish_options()
+        queued = self.client.post(self.path + "/batches", json={
+            "id": str(uuid4()), "targets": [target],
+        }).json()["releases"][0]
+        self.assertEqual(queued["requester"], self.actor["display_name"])
+        self.assertEqual(queued["runner_id"], "test-runner")
+        self.assertEqual(queued["pipeline_name"], "示例流水线")
+
+        identifier = queued["id"]
+        token = str(uuid4())
+        self.assertEqual(self.service.claim("test-runner", token, supports_packages=True)["id"], identifier)
+        self.service.update(identifier, "test-runner", token, stage="build", message="正在运行测试流水线")
+        running = self.client.get(self.path).json()["releases"][0]
+        self.assertEqual(running["activity"], "正在运行测试流水线")
+        self.assertTrue(running["started_at"])
+        self.assertFalse(running["completed_at"])
+        self.assertNotIn("output", running)
+
+        expires = "2090-12-31T12:00:00+00:00"
+        self.service.update(identifier, "test-runner", token, status="succeeded", result={
+            "deliveries": [self.build(102)],
+            "packages": [{"name": "backend.zip", "size": 120000, "url": "https://oss.example.invalid/backend.zip",
+                          "sha256": "a" * 64, "expires_at": expires}],
+            "deployment": {"status": "failed", "message": "测试部署失败"},
+        })
+        recent = self.client.get(self.path).json()["releases"][0]
+        self.assertEqual((recent["status"], recent["deployment"]["status"]), ("succeeded", "failed"))
+        self.assertTrue(recent["completed_at"])
+        self.assertEqual(recent["builds"], [{
+            "id": 1102, "pipeline": "构建 102", "results_url": "https://tfs.example.invalid/build",
+            "artifacts_url": "https://tfs.example.invalid/artifacts",
+        }])
+        self.assertEqual(recent["packages"], [{
+            "name": "backend.zip", "size": 120000, "url": "https://oss.example.invalid/backend.zip", "expires_at": expires,
+        }])
+
+        self.authenticate(self.other)
+        self.assertEqual(self.client.get(self.path).json()["releases"], [])
+        self.assertEqual(self.client.get(f"{self.path}/{identifier}").status_code, 403)
+        self.authenticate(self.admin)
+        self.assertEqual(self.client.get(self.path).json()["releases"][0], recent)
+
     def test_package_receipt_survives_deployment_lease_loss(self):
         target, _ = self.publish_options()
         response = self.client.post(self.path + "/batches", json={"id": str(uuid4()), "targets": [target]})

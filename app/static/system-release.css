@@ -98,7 +98,7 @@
   overflow-wrap: anywhere;
 }
 
-#system-release-branches, .system-release-table td:nth-child(2) {
+#system-release-branches, .system-release-table td[data-column="branch"] > span:not(.system-release-mobile-label) {
   --ui-font: var(--ui-mono);
   font-family: var(--ui-mono, monospace);
 }
@@ -151,16 +151,19 @@ html[data-theme="mint-garden"] #view-system-releases #system-release-submit:hove
 
 :is(.mint-workspace, .release-mobile) .system-release-table {
   width: 100%;
-  min-width: 520px;
+  min-width: 930px;
+  table-layout: fixed;
   border-collapse: collapse;
 }
 
 :is(.mint-workspace, .release-mobile) .system-release-table :is(th, td) {
-  padding: 8px 13px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--skin-line);
   color: var(--skin-ink);
   text-align: left;
   font-size: 13px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
 }
 
 :is(.mint-workspace, .release-mobile) .system-release-table th {
@@ -168,9 +171,26 @@ html[data-theme="mint-garden"] #view-system-releases #system-release-submit:hove
   font-weight: 700;
 }
 
-.system-release-table td:first-child { width: 27%; font-weight: 650; }
+.system-release-table th:nth-child(1) { width: 19%; }
+.system-release-table th:nth-child(2) { width: 9%; }
+.system-release-table th:nth-child(3) { width: 11%; }
+.system-release-table th:nth-child(4) { width: 13%; }
+.system-release-table th:nth-child(5) { width: 12%; }
+.system-release-table th:nth-child(6) { width: 13%; }
+.system-release-table th:nth-child(7) { width: 15%; }
+.system-release-table th:nth-child(8) { width: 8%; }
+.system-release-table td[data-column="target"] strong { font-weight: 700; }
+.system-release-table td[data-column="target"] small,
+.system-release-history-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .system-release-table tr:last-child td { border-bottom: 0; }
-.system-release-table td:nth-child(n+3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.system-release-table :is(td[data-column="time"], .system-release-build-numbers) { font-variant-numeric: tabular-nums; }
+.system-release-table td[data-column="time"] time { white-space: nowrap; }
+.system-release-table td[data-column="action"] { white-space: nowrap; }
 :is(.mint-workspace, .release-mobile) .system-release-table td[colspan] {
   padding-block: 13px;
   color: var(--skin-muted);
@@ -178,6 +198,15 @@ html[data-theme="mint-garden"] #view-system-releases #system-release-submit:hove
   text-align: center;
 }
 .system-release-table .text-button { padding: 3px 0; font: inherit; font-weight: 650; }
+.system-release-mobile-label { display: none; }
+.system-release-history-note { margin-top: 2px; color: var(--skin-muted); font-size: 11px; line-height: 1.4; }
+.system-release-deployment-status { margin-top: 3px; }
+.system-release-history-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; }
+.system-release-history-links :is(a, button) { color: var(--skin-info); font-size: 12px; white-space: nowrap; }
+.system-release-build-numbers { font-size: 12px; }
+.system-release-history-links .text-button { padding: 0; font-size: 12px; }
+.system-release-history-links a { text-underline-offset: 3px; }
+.system-release-history-links a:is(:hover, :focus-visible) { text-decoration: underline; }
 
 .system-release-state {
   display: inline-flex;
@@ -258,7 +287,7 @@ html[data-theme="mint-garden"] #view-system-releases #system-release-submit:hove
   .system-release-options { position: static; width: 100%; margin-top: 4px; }
 }
 
-@media (max-width: 620px) {
+@media (max-width: 1120px), (pointer: coarse) {
   :is(.mint-workspace, .release-mobile) .system-release-table,
   .system-release-table tbody { display: block; min-width: 0; }
   .system-release-table thead {
@@ -270,11 +299,11 @@ html[data-theme="mint-garden"] #view-system-releases #system-release-submit:hove
   }
   .system-release-table tbody tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
-    grid-template-areas: "name state" "branch action" "time action";
-    align-items: center;
-    gap: 2px 8px;
-    padding: 8px 10px;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-areas: "target state" "branch owner" "time deployment" "files action";
+    align-items: start;
+    gap: 7px 12px;
+    padding: 10px 12px;
     border-bottom: 1px solid var(--skin-line);
   }
   .system-release-table tbody tr:last-child { border-bottom: 0; }
@@ -285,10 +314,15 @@ html[data-theme="mint-garden"] #view-system-releases #system-release-submit:hove
     border: 0;
     overflow-wrap: anywhere;
   }
-  .system-release-table td:nth-child(1) { grid-area: name; }
-  .system-release-table td:nth-child(2) { grid-area: branch; }
-  .system-release-table td:nth-child(3) { grid-area: time; }
-  .system-release-table td:nth-child(4) { grid-area: state; justify-self: end; }
-  .system-release-table td:nth-child(5) { grid-area: action; justify-self: end; }
+  .system-release-mobile-label { display: block; color: var(--skin-muted); font-size: 11px; }
+  .system-release-table td[data-column="target"] { grid-area: target; }
+  .system-release-table td[data-column="branch"] { grid-area: branch; }
+  .system-release-table td[data-column="owner"] { grid-area: owner; }
+  .system-release-table td[data-column="time"] { grid-area: time; }
+  .system-release-table td[data-column="state"] { grid-area: state; justify-self: end; text-align: right; }
+  .system-release-table td[data-column="deployment"] { grid-area: deployment; }
+  .system-release-table td[data-column="files"] { grid-area: files; }
+  .system-release-table td[data-column="action"] { grid-area: action; justify-self: end; align-self: end; }
+  .system-release-table td[data-column="action"] .text-button { min-height: 36px; }
   .system-release-table td[colspan] { grid-area: auto / 1 / auto / -1; }
 }

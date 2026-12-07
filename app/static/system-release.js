@@ -11,6 +11,7 @@
   const submit = view.querySelector('#system-release-submit');
   const notice = view.querySelector('#system-release-feedback');
   const history = view.querySelector('#system-release-history');
+  const columnCount = history.closest('table').tHead.rows[0].cells.length;
   const nav = document.querySelector('button[data-view="system-releases"]');
   const dialog = view.querySelector('#system-release-detail');
   const closeButton = view.querySelector('#system-release-close');
@@ -32,14 +33,18 @@
   const selected = () => data.targets.filter(target => selection.has(targetId(target)));
   const channelName = {tfs: 'TFS 管道', local: '本地打包', demo: '演示'};
   const targetName = (name, component) => component ? name + ' · ' + component : name;
-  const branchList = record => record?.branches.join('、') || '—';
+  const branchList = record => record?.branches?.join('、') || '—';
   const statuses = {queued: '等待执行', succeeded: '发版成功', failed: '发版失败', interrupted: '待核对'};
   const stages = {build: '构建中', verify: '校验中', upload: '上传中', deploy: '部署中'};
   const isRunning = release => release.status === 'queued' || release.status === 'running';
   const detailOpen = () => dialog.hasAttribute('open');
 
   const releaseDate = new Intl.DateTimeFormat('zh-CN', {
-    dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai',
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    hourCycle: 'h23', timeZone: 'Asia/Shanghai',
+  });
+  const releaseFullDate = new Intl.DateTimeFormat('zh-CN', {
+    dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Shanghai',
   });
   const releaseClock = new Intl.DateTimeFormat('zh-CN', {
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Shanghai',
@@ -51,8 +56,8 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[char]);
-  const displayDate = value => mobile ? format(value, releaseDate) : fmt(value);
-  const displayTime = value => mobile ? format(value, releaseClock) : fmtStepTime(value);
+  const displayDate = value => format(value, releaseDate);
+  const displayTime = value => format(value, mobile ? releaseClock : releaseFullDate);
 
   async function request(url, options = {}) {
     if (!mobile) return api(url, options);
@@ -81,12 +86,29 @@
     }
   }
 
-  function badge(release) {
+  function badge(status, label) {
+    return `<span class="system-release-state" data-status="${escape(status)}">${escape(label)}</span>`;
+  }
+
+  function packageBadge(release) {
+    if (release.status === 'running' && release.packages?.length) return badge('succeeded', '已发包');
     const label = release.status === 'running' ? stages[release.stage]
-      : release.status === 'succeeded' && release.channel ? '已发包' : statuses[release.status];
-    const warning = {failed: '部署失败', unknown: '部署待核对'}[release.deployment?.status];
-    return `<span class="system-release-state" data-status="${escape(release.status)}">${escape(label || '执行中')}</span>`
-      + (warning ? ` <span class="system-release-state" data-status="interrupted">${warning}</span>` : '');
+      : release.status === 'succeeded' && release.channel ? (release.simulated ? '演示完成' : '已发包') : statuses[release.status];
+    return badge(release.status, label || '执行中');
+  }
+
+  function deploymentBadge(release) {
+    const status = release.deployment?.status;
+    const outcomes = {
+      deployed: ['succeeded', '部署成功'], failed: ['failed', '部署失败'],
+      unknown: ['interrupted', '部署待核对'], external: ['queued', 'TFS 状态待查'],
+    };
+    if (outcomes[status]) return badge(...outcomes[status]);
+    if (status === 'none' || !release.has_deployment) return '';
+    if (release.status === 'running' && release.stage === 'deploy') return badge('running', '部署中');
+    if (isRunning(release)) return badge('queued', '待部署');
+    return release.environment?.includes('TFS 自动部署') ? badge('queued', 'TFS 状态待查')
+      : badge('queued', '部署结果待查');
   }
 
   function newId() {
@@ -137,37 +159,128 @@
     if (focused) [...choices.querySelectorAll('[data-package-id]')].find(node => node.dataset.packageId === focused)?.focus();
   }
 
+  function historyNotice(message) {
+    return `<tr role="row"><td colspan="${columnCount}">${escape(message)}</td></tr>`;
+  }
+
+  function historyFocus(id, action) {
+    const row = history.querySelector(`[data-release-row="${CSS.escape(id)}"]`);
+    return row?.querySelector(`[data-release-action="${CSS.escape(action)}"]`)
+      || row?.querySelector('[data-release-action="detail"]');
+  }
+
   function render() {
     renderTargets();
     renderSelection();
-    const markup = data.releases.length ? data.releases.map(release => `
-      <tr>
-        <td>${escape(targetName(release.project_name, release.component))}
-          ${release.channel ? `<span class="system-release-kind">${escape(channelName[release.channel])}</span>` : ''}</td>
-        <td>${escape(branchList(release))}</td>
-        <td><time datetime="${escape(release.created_at)}">${escape(displayDate(release.created_at))}</time></td>
-        <td>${badge(release)}</td>
-        <td><button class="text-button" type="button" data-release-id="${escape(release.id)}"
-          aria-label="${escape(`查看 ${targetName(release.project_name, release.component)} 发版详情`)}">查看详情</button></td>
-      </tr>`).join('') : '<tr><td colspan="5">暂无发版记录</td></tr>';
+    const now = Date.now();
+    const markup = data.releases.length ? data.releases.map(release => historyRow(release, now)).join('')
+      : historyNotice('暂无发版记录');
     if (markup !== historyMarkup) {
-      const focusedId = document.activeElement?.dataset.releaseId;
+      const focused = document.activeElement;
+      const id = focused?.closest('[data-release-row]')?.dataset.releaseRow;
+      const action = focused?.dataset.releaseAction;
       historyMarkup = markup;
       history.innerHTML = markup;
-      if (focusedId) history.querySelector(`[data-release-id="${CSS.escape(focusedId)}"]`)?.focus();
+      if (id && action) historyFocus(id, action)?.focus({preventScroll: true});
     }
   }
 
-  function link(value, label, title = '') {
+  function safeLink(value) {
     if (!value) return '';
     try {
       const url = new URL(value);
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
-      return `<a href="${escape(url.href)}" target="_blank" rel="noopener noreferrer"
-        ${title ? `title="${escape(title)}"` : ''}>${escape(label)}</a>`;
+      return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
     } catch (_) {
       return '';
     }
+  }
+
+  function link(value, label, title = '', action = '') {
+    const url = safeLink(value);
+    if (!url) return '';
+    return `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer"
+      ${title ? `title="${escape(title)}"` : ''} ${action ? `data-release-action="${escape(action)}"` : ''}>${escape(label)}</a>`;
+  }
+
+  function historyButton(release, label, action) {
+    const accessible = action === 'detail' ? `查看 ${targetName(release.project_name, release.component)} 发版详情` : label;
+    return `<button class="text-button" type="button" data-release-id="${escape(release.id)}"
+      data-release-action="${action}" aria-label="${escape(accessible)}">${escape(label)}</button>`;
+  }
+
+  function releaseTime(value) {
+    return `<time datetime="${escape(value)}" title="${escape(format(value, releaseFullDate))}">${escape(displayDate(value))}</time>`;
+  }
+
+  function duration(release, now) {
+    const start = Date.parse(release.started_at);
+    const end = release.completed_at ? Date.parse(release.completed_at) : (release.status === 'running' ? now : NaN);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return '';
+    const seconds = Math.floor((end - start) / 1000);
+    const minutes = Math.floor(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    if (hours) return `${hours} 小时 ${minutes % 60} 分`;
+    return minutes ? `${minutes} 分 ${seconds % 60} 秒` : (seconds ? `${seconds} 秒` : '不足 1 秒');
+  }
+
+  function bytesLabel(bytes) {
+    if (!(bytes > 0)) return '';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+    return `${(bytes / 1024 ** index).toLocaleString('zh-CN', {maximumFractionDigits: 1})} ${units[index]}`;
+  }
+
+  const isExpired = (asset, now) => Boolean(asset.expires_at) && Date.parse(asset.expires_at) <= now;
+
+  function historyArtifacts(release, now) {
+    const builds = (release.builds || []).filter(build => build.id);
+    const packages = release.packages || [];
+    const valid = packages.filter(asset => !isExpired(asset, now) && safeLink(asset.url));
+    const expired = packages.filter(asset => isExpired(asset, now)).length;
+    const tfsArtifacts = [...new Set(builds.map(build => safeLink(build.artifacts_url)).filter(Boolean))];
+    const buildNumbers = builds.slice(0, 2).map((build, index) => {
+      const label = `Build #${build.id}`;
+      return link(build.results_url, label, build.pipeline || '', `build-${index}`) || `<span>${escape(label)}</span>`;
+    });
+    if (builds.length > 2) buildNumbers.push(historyButton(release, `+${builds.length - 2} 构建`, 'builds'));
+    const links = [];
+    if (valid.length === 1) links.push(link(valid[0].url, 'OSS 下载', valid[0].name, 'oss'));
+    if (valid.length > 1) links.push(historyButton(release, `${valid.length} 个 OSS 包`, 'oss'));
+    if (tfsArtifacts.length === 1) links.push(link(tfsArtifacts[0], 'TFS 产物', '', 'tfs'));
+    if (tfsArtifacts.length > 1) links.push(historyButton(release, `${tfsArtifacts.length} 份 TFS 产物`, 'tfs'));
+    if (expired) links.push(`<span class="system-release-history-note">${valid.length ? `${expired} 个包已到期` : 'OSS 已到期'}</span>`);
+    const size = bytesLabel(packages.reduce((total, asset) => total + (Number.isFinite(asset.size) ? asset.size : 0), 0));
+    return [
+      buildNumbers.length ? `<div class="system-release-history-links system-release-build-numbers">${buildNumbers.join('')}</div>` : '',
+      links.length ? `<div class="system-release-history-links">${links.join('')}</div>` : '',
+      size ? `<small class="system-release-kind">${packages.length} 个包 · ${size}</small>` : '',
+    ].join('') || '—';
+  }
+
+  function historyRow(release, now) {
+    const name = targetName(release.project_name, release.component);
+    const channel = channelName[release.channel] || (release.simulated ? channelName.demo : channelName.tfs);
+    const pipeline = release.pipeline_name || (release.builds?.length === 1 ? release.builds[0].pipeline : '');
+    const source = [channel, pipeline].filter(Boolean).join(' · ');
+    const elapsed = duration(release, now);
+    const deployment = deploymentBadge(release);
+    const cell = (column, label, html) => `<td role="cell" data-column="${column}">
+      ${label ? `<span class="system-release-mobile-label" aria-hidden="true">${label}</span>` : ''}${html}</td>`;
+    return `<tr role="row" data-release-row="${escape(release.id)}">
+      ${cell('target', '', `<strong>${escape(name)}</strong><small class="system-release-kind" title="${escape(source)}">${escape(source)}</small>`)}
+      ${cell('branch', '来源分支', `<span>${escape(branchList(release))}</span>`)}
+      ${cell('owner', '发起人', `<span>${escape(release.requester || '—')}</span>
+        ${release.runner_id ? `<small class="system-release-kind" title="执行器">${escape(release.runner_id)}</small>` : ''}`)}
+      ${cell('time', '', `<div>发起 ${releaseTime(release.created_at)}</div>
+        ${release.completed_at ? `<div class="system-release-kind">完成 ${releaseTime(release.completed_at)}</div>` : ''}
+        ${elapsed ? `<small class="system-release-kind">耗时 ${elapsed}</small>` : ''}`)}
+      ${cell('state', '', packageBadge(release)
+        + (release.activity ? `<small class="system-release-history-note" title="${escape(release.activity)}">${escape(release.activity)}</small>` : ''))}
+      ${cell('deployment', '部署环境', `<span>${escape(release.environment || '—')}</span>
+        ${deployment ? `<div class="system-release-deployment-status" title="${escape(release.deployment?.message || '')}">${deployment}</div>` : ''}`)}
+      ${cell('files', '构建与产物', historyArtifacts(release, now))}
+      ${cell('action', '', historyButton(release, '查看详情', 'detail'))}
+    </tr>`;
   }
 
   function renderDetail(release) {
@@ -185,11 +298,12 @@
       <time datetime="${escape(entry.at)}">${escape(displayTime(entry.at))}</time>${escape(entry.message)}
     </li>`).join('');
     const packages = (release.packages || []).map(asset => {
-      const expired = asset.expires_at && new Date(asset.expires_at).getTime() <= Date.now();
-      return `<li><b>${escape(asset.name)}</b> · ${expired ? '下载已到期' : link(asset.url, 'OSS 下载（7 天）')}</li>`;
+      const expired = isExpired(asset, Date.now());
+      return `<li><b>${escape(asset.name)}</b>${asset.size ? ` · ${bytesLabel(asset.size)}` : ''} ·
+        ${expired ? '下载已到期' : link(asset.url, 'OSS 下载（7 天）')}</li>`;
     }).join('');
     const markup = `
-      <div class="system-release-summary">${badge(release)}
+      <div class="system-release-summary">${packageBadge(release)}${deploymentBadge(release)}
         <span>${escape(branchList(release))}</span><span>${escape(release.environment)}</span>
         <span>${escape(release.requester)} · ${escape(displayDate(release.created_at))}</span>
       </div>
@@ -239,7 +353,7 @@
     }).catch(error => {
       loadError = error.message;
       renderSelection();
-      if (!historyMarkup) history.innerHTML = '<tr><td colspan="5">发版记录暂时无法读取</td></tr>';
+      if (!historyMarkup) history.innerHTML = historyNotice('发版记录暂时无法读取');
     }).finally(() => {
       pending = null;
       schedule();
@@ -321,8 +435,11 @@
   }
 
   function detailClosed() {
+    if (active() && detailTrigger) {
+      const trigger = detailTrigger.isConnected ? detailTrigger : historyFocus(detailId, detailTrigger.dataset.releaseAction);
+      trigger?.focus({preventScroll: true});
+    }
     detailId = null;
-    if (active()) detailTrigger?.focus();
     detailTrigger = null;
   }
 

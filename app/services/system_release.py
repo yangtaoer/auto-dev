@@ -17,6 +17,8 @@ from .system_release_catalog import build_targets, package_inventory
 
 LEASE_SECONDS = 180
 INTERRUPTED = "执行器连接中断，请核对 TFS 构建及部署结果。"
+RELEASES_WITH_REQUESTER = """SELECT s.*,u.display_name AS requester FROM system_releases s
+                             JOIN users u ON u.id=s.requester_id"""
 
 
 def _notify(conn, job, completed_at: str) -> None:
@@ -117,21 +119,36 @@ def _package_targets(conn) -> dict[tuple[str, str], dict]:
     return result
 
 
+def _records(value: str) -> list[dict]:
+    items = db.json_value(value, [])
+    return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+
+
 def _public(job, *, detail=False) -> dict:
     item = {key: job[key] for key in (
         "id", "project_id", "project_name", "status", "stage", "created_at", "started_at", "completed_at",
+        "requester", "runner_id",
     )}
     plan = db.json_value(job["plan"], {})
+    builds = _records(job["builds"])
+    packages = _records(job["packages"])
+    output = _records(job["output"]) if detail or job["status"] == "running" else []
     item.update(_preview(plan, bool(job["simulation_mode"])))
     item.update(channel=plan.get("channel", ""), component=plan.get("component", ""),
-                batch_id=job["batch_id"], deployment=db.json_value(job["deployment"], {}))
+                pipeline_name=plan.get("pipeline_name", ""), batch_id=job["batch_id"],
+                deployment=db.json_value(job["deployment"], {}))
     if detail:
         item.update(
-            requester=job["requester"],
-            output=db.json_value(job["output"], []),
-            builds=db.json_value(job["builds"], []),
-            packages=db.json_value(job["packages"], []),
+            output=output,
+            builds=builds,
+            packages=packages,
             error_message=job["error_message"],
+        )
+    else:
+        item.update(
+            activity=progress_text(job["error_message"] or (output[-1].get("message") if output else "") or "", 200),
+            builds=[{key: build.get(key) for key in ("id", "pipeline", "results_url", "artifacts_url")} for build in builds],
+            packages=[{key: asset.get(key) for key in ("name", "url", "size", "expires_at")} for asset in packages],
         )
     return item
 
@@ -155,10 +172,10 @@ def workspace(actor: dict) -> dict:
             **{field: entry["plan"][field] for field in ("name", "channel", "component", "pipeline_name")},
             **_preview(entry["plan"], entry["plan"]["channel"] == "demo"),
         } for entry in targets]
-        query = "SELECT * FROM system_releases"
         scoped = actor["role"] != "admin"
         recent = conn.execute(
-            query + (" WHERE requester_id=?" if scoped else "") + " ORDER BY created_at DESC,id DESC LIMIT 80",
+            RELEASES_WITH_REQUESTER + (" WHERE s.requester_id=?" if scoped else "")
+            + " ORDER BY s.created_at DESC,s.id DESC LIMIT 80",
             (actor["id"],) if scoped else (),
         )
         return {"projects": projects, "targets": packages, "releases": [_public(job) for job in recent]}
@@ -168,8 +185,7 @@ def detail(actor: dict, release_id: str) -> dict:
     with db.transaction() as conn:
         expire_claims(conn)
         job = conn.execute(
-            """SELECT s.*,u.display_name AS requester FROM system_releases s
-               JOIN users u ON u.id=s.requester_id WHERE s.id=?""",
+            RELEASES_WITH_REQUESTER + " WHERE s.id=?",
             (release_id,),
         ).fetchone()
         if not job:
@@ -184,7 +200,7 @@ def queue(actor: dict, release_id: str, project_id: int, plan_sha256: str) -> di
         conn.execute("BEGIN IMMEDIATE")
         now = db.utc_now()
         expire_claims(conn)
-        existing = conn.execute("SELECT * FROM system_releases WHERE id=?", (release_id,)).fetchone()
+        existing = conn.execute(RELEASES_WITH_REQUESTER + " WHERE s.id=?", (release_id,)).fetchone()
         if existing:
             if (existing["requester_id"] != actor["id"] or existing["project_id"] != project_id
                     or db.json_value(existing["plan"], {})["sha256"] != plan_sha256):
@@ -205,7 +221,7 @@ def queue(actor: dict, release_id: str, project_id: int, plan_sha256: str) -> di
             (release_id, project_id, project["name"], actor["id"], project["runner_id"],
              project["simulation_mode"], json.dumps(project["plan"], ensure_ascii=False), now),
         )
-        return _public(conn.execute("SELECT * FROM system_releases WHERE id=?", (release_id,)).fetchone())
+        return _public(conn.execute(RELEASES_WITH_REQUESTER + " WHERE s.id=?", (release_id,)).fetchone())
 
 
 def queue_batch(actor: dict, batch_id: str, selected: list[dict]) -> dict:
@@ -215,7 +231,7 @@ def queue_batch(actor: dict, batch_id: str, selected: list[dict]) -> dict:
     with db.transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")
         expire_claims(conn)
-        previous = conn.execute("SELECT * FROM system_releases WHERE batch_id=? ORDER BY id", (batch_id,)).fetchall()
+        previous = conn.execute(RELEASES_WITH_REQUESTER + " WHERE s.batch_id=? ORDER BY s.id", (batch_id,)).fetchall()
         if previous:
             original = {(row["runner_id"], row["target_key"]): db.json_value(row["plan"], {})["sha256"] for row in previous}
             if original != identifiers or any(row["requester_id"] != actor["id"] for row in previous):
@@ -239,7 +255,7 @@ def queue_batch(actor: dict, batch_id: str, selected: list[dict]) -> dict:
                   plan,status,created_at,target_key,batch_id) VALUES(?,?,?,?,?,?,?,'queued',?,?,?)""", jobs,
         )
         return {"releases": [_public(row) for row in conn.execute(
-            "SELECT * FROM system_releases WHERE batch_id=? ORDER BY id", (batch_id,),
+            RELEASES_WITH_REQUESTER + " WHERE s.batch_id=? ORDER BY s.id", (batch_id,),
         )]}
 
 
