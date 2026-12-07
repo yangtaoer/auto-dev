@@ -44,6 +44,15 @@ class CreateConversation(BaseModel, extra="forbid"):
     project_key: str = Field(default="", max_length=96)
 
 
+class CreateGroup(BaseModel, extra="forbid"):
+    name: str = Field(min_length=1, max_length=48)
+
+
+class EditConversation(BaseModel, extra="forbid"):
+    title: str = Field(min_length=1, max_length=100)
+    group_id: UUID | None = None
+
+
 class SendTurn(BaseModel, extra="forbid"):
     id: UUID
     question: str = Field(default="", max_length=12_000)
@@ -120,6 +129,17 @@ def conversations(actor: Actor, response: Response,
 @router.post("/api/project-qa/conversations", status_code=201)
 def create(payload: CreateConversation, actor: Actor):
     return {"conversation": learning_call(project_qa.create_conversation, str(payload.id), actor, payload.project_key)}
+
+
+@router.post("/api/project-qa/groups", status_code=201)
+def create_group(payload: CreateGroup, actor: Actor):
+    return {"group": learning_call(project_qa.create_group, actor, payload.name)}
+
+
+@router.patch("/api/project-qa/conversations/{identifier}")
+def edit(identifier: UUID, payload: EditConversation, actor: Actor):
+    group_id = str(payload.group_id) if payload.group_id else None
+    return {"conversation": learning_call(project_qa.edit_conversation, str(identifier), actor, payload.title, group_id)}
 
 
 @router.get("/api/project-qa/conversations/{identifier}")

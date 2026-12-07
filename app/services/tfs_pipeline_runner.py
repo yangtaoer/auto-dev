@@ -90,6 +90,20 @@ def resolve_pipelines(
     return sorted(matches, key=lambda p: (pipeline_stage(p), int(p["definitionId"])))
 
 
+def delivery_workflow(project: dict, definition_id: int) -> list[dict]:
+    """Run one published product with the catalogued prerequisites for its stage."""
+    workflow = resolve_pipelines(project, None)
+    deliveries = [p for p in workflow if p.get("purpose") == "delivery" and int(p["definitionId"]) == definition_id]
+    if len(deliveries) != 1:
+        raise ValueError("未找到选中的交付产物流水线")
+    selected = deliveries[0]
+    stage = pipeline_stage(selected)
+    if any(p.get("purpose") == "delivery" and pipeline_stage(p) < stage for p in workflow):
+        raise ValueError("目标流水线依赖前置交付产物，需要按完整流程执行")
+    return [p for p in workflow if p is selected or
+            (p.get("purpose") == "dependency" and pipeline_stage(p) <= stage)]
+
+
 class TfsBuildClient:
     def __init__(self, base_url: str, tfs_project: str, pat: str) -> None:
         self.base_url = base_url.rstrip("/")
@@ -532,6 +546,8 @@ def main() -> int:
     parser.add_argument("--output-json", help="Write a credential-free build/deployment report")
     parser.add_argument("--required-commits", help="Internal JSON context containing required repository commits")
     parser.add_argument("--expected-plan-sha256", help="Require the workflow selected in AutoDev's release preview")
+    parser.add_argument("--delivery-definition-id", type=int, help="Select one delivery and keep its catalogued prerequisites")
+    parser.add_argument("--package-stage", action="store_true", help="Return verified builds before AutoDev's deployment step")
     args = parser.parse_args()
 
     try:
@@ -541,6 +557,8 @@ def main() -> int:
                 (
                     args.project_name,
                     args.definition_id,
+                    args.delivery_definition_id,
+                    args.package_stage,
                     args.source_branch,
                     args.check_definition,
                     args.confirm_run,
@@ -589,7 +607,14 @@ def main() -> int:
             parser.error("--project-name is required unless --list-projects is used")
         project = resolve_project(catalog, args.project_name)
         workflow_pipelines = resolve_pipelines(project, None)
-        selected_pipelines = resolve_pipelines(project, args.definition_id)
+        if args.delivery_definition_id is not None or args.package_stage:
+            if not (args.expected_plan_sha256 and args.confirm_run and args.package_stage
+                    and args.delivery_definition_id and args.definition_id is None
+                    and not (args.deploy_14 or args.retry_deployment)):
+                raise ValueError("单项打包必须使用系统发版的已确认流水线配置")
+            selected_pipelines = delivery_workflow(project, args.delivery_definition_id)
+        else:
+            selected_pipelines = resolve_pipelines(project, args.definition_id)
         if args.confirm_run and args.definition_id is not None and len(workflow_pipelines) > 1:
             raise ValueError(
                 "--confirm-run executes the complete staged workflow; "
@@ -781,7 +806,7 @@ def main() -> int:
         ]
         # Wait until the entire staged build workflow succeeds before any local deployment.
         for result in deliveries:
-            if args.expected_plan_sha256 and result["definitionId"] not in targets:
+            if args.package_stage or (args.expected_plan_sha256 and result["definitionId"] not in targets):
                 continue
             plan = next(p for p in plans if p["definitionId"] == result["definitionId"])
             client = clients[str(plan["tfsProject"])]

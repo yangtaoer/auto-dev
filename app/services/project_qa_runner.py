@@ -31,7 +31,7 @@ RESEARCH_INSTRUCTIONS = (
     "你可以检索本机活动及归档 Codex 会话、代码、文档和技能，并按需使用 DM7 的只读能力。"
     "涉及本机事实、历史、代码或文件时，用 search_local 先找大致范围，按问题选资料类型与具体关键词，"
     "必要时用同义词扩展一次或用 read_local_file 核对定位。涉及数据库时先找到连接和相关表，再用 dm7_query 核验数据。"
-    "资料的 number 是可引用编号。用 [编号] 标出本轮实际核对的事实，避免把旧会话中的结论当作当前状态。"
+    "避免把旧会话中的结论当作当前状态。"
 )
 
 
@@ -46,16 +46,15 @@ def _research_options(job: dict, cwd: Path) -> tuple[str, ...]:
 
 
 def _prompt(job: dict) -> str:
-    # Links and private storage identifiers stay on the server; the model uses
-    # numbered references that the page maps back to its authorized evidence.
+    # Links and private storage identifiers stay on the server.
     sources = [
         {key: value for key, value in source.items() if key in {"number", "title", "kind", "project_name", "body"}}
         for source in job["sources"]
     ]
     return (
-        "用简体中文直接回答本轮问题。涉及实际材料时给出依据编号 [1]、[2] 等，只引用本轮已提供或工具查到的编号。"
-        "区分已核实结论、一般建议和待核实事项。对交付、验收、部署状态，逐项以记录为准。"
-        "资料不足时说明缺少哪份资料，可以给一般建议或请用户补充。不要自行编造项目、记录和链接。\n"
+        "用简体中文直接给出答案。不要添加引用编号、参考资料列表或依据说明，也不要使用"
+        "“已核对”“已核实”“待核实”“推测”等模板标题。对交付、验收和部署状态，以实际记录为准。"
+        "确实缺少关键资料时，在正文中简短说明。不要自行编造项目、记录和链接。\n"
         "平台检索涉及的项目（仅为资料线索）：" + json.dumps(job["projects"], ensure_ascii=False)
         + "\n资料：" + json.dumps(sources, ensure_ascii=False)[:125_000]
         + "\n上一轮上下文：" + json.dumps(job["history"], ensure_ascii=False)[-30_000:]

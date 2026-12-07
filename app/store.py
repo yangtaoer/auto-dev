@@ -24,6 +24,21 @@ from .services.command_logs import bounded_log
 logger = logging.getLogger("autodev.remote_store")
 
 
+def _configured_oss():
+    if not settings.oss_enabled:
+        return None
+    return OssArtifactStorage(
+        access_key_id=settings.aliyun_access_key_id,
+        access_key_secret=settings.aliyun_access_key_secret,
+        region=settings.oss_region,
+        endpoint=settings.oss_endpoint,
+        bucket=settings.oss_bucket,
+        prefix=settings.oss_prefix,
+        url_expire_seconds=settings.oss_url_expire_seconds,
+        retention_days=settings.oss_retention_days,
+    )
+
+
 class LocalStore:
     def claim_diagram(self):
         from .services import business_logic_diagrams
@@ -91,10 +106,14 @@ class LocalStore:
         return self.project_qa_update(job, status="completed", answer=answer, image=raw, local_sources=local_sources)
 
     def claim_system_release(self):
-        return system_release.claim(settings.runner_id, str(uuid.uuid4()))
+        return system_release.claim(settings.runner_id, str(uuid.uuid4()), supports_packages=True)
 
     def update_system_release(self, job, **fields):
         return system_release.update(job["id"], settings.runner_id, job["claim_token"], **fields)
+
+    def system_release_storage(self):
+        storage = _configured_oss()
+        return storage.for_system_releases() if storage else None
 
     remote = False
 
@@ -278,7 +297,7 @@ class RemoteStore:
 
     def claim_system_release(self):
         response = self._request("POST", "/api/runner/system-releases/claim", json={
-            "runner_id": self.runner_id, "claim_token": str(uuid.uuid4()),
+            "runner_id": self.runner_id, "claim_token": str(uuid.uuid4()), "supports_packages": True,
         }, timeout=12.0)
         return None if response.status_code == 404 else self._json(response).get("job")
 
@@ -286,6 +305,9 @@ class RemoteStore:
         return self._json(self._request("PATCH", f"/api/runner/system-releases/{job['id']}", json={
             "runner_id": self.runner_id, "claim_token": job["claim_token"], **fields,
         }, timeout=12.0))
+
+    def system_release_storage(self):
+        return self.oss_storage.for_system_releases() if self.oss_storage else None
 
     def claim_control(self, active_ids):
         return self._json(self._request('POST', '/api/runner/controls/claim', json={
@@ -315,18 +337,7 @@ class RemoteStore:
             limits=httpx.Limits(max_connections=None, max_keepalive_connections=20),
             follow_redirects=False,
         )
-        self.oss_storage = None
-        if settings.oss_enabled:
-            self.oss_storage = OssArtifactStorage(
-                access_key_id=settings.aliyun_access_key_id,
-                access_key_secret=settings.aliyun_access_key_secret,
-                region=settings.oss_region,
-                endpoint=settings.oss_endpoint,
-                bucket=settings.oss_bucket,
-                prefix=settings.oss_prefix,
-                url_expire_seconds=settings.oss_url_expire_seconds,
-                retention_days=settings.oss_retention_days,
-            )
+        self.oss_storage = _configured_oss()
 
     def close(self) -> None:
         self.client.close()
@@ -339,6 +350,7 @@ class RemoteStore:
         current_request_ids: list[str] | None = None,
         max_concurrency: int | None = None,
         system_release_targets: dict[str, dict] | None = None,
+        system_package_targets: dict[str, dict] | None = None,
     ) -> None:
         self._json(
             self._request(
@@ -355,6 +367,7 @@ class RemoteStore:
                     "max_concurrency": max_concurrency,
                     "codex_usage": codex_usage or {},
                     "system_release_targets": system_release_targets or {},
+                    "system_package_targets": system_package_targets or {},
                 },
             )
         )
@@ -546,7 +559,11 @@ class RemoteStore:
         return int(self._json(response)["artifact_id"])
 
     def cleanup_expired_artifacts(self) -> tuple[int, int]:
-        remote_deleted = self.oss_storage.cleanup_expired_objects() if self.oss_storage else 0
+        remote_deleted = 0
+        if self.oss_storage:
+            releases = self.oss_storage.for_system_releases()
+            remote_deleted = self.oss_storage.cleanup_expired_objects(exclude_prefixes=(releases.prefix + "/",))
+            remote_deleted += releases.cleanup_expired_objects()
         local_deleted = cleanup_local_deliveries(settings.delivery_dir, settings.oss_retention_days)
         return remote_deleted, local_deleted
 

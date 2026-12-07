@@ -35,12 +35,14 @@
         <img src="{{ ui_media_url('/static/brand/autodev-sidebar-mark.png') }}" alt="">
         <span>AutoDev</span>
       </a>
-      <button class="qa-control qa-new" type="button" id="qa-new">{{ icon('plus') }} 新对话</button>
+      <div class="qa-history-actions">
+        <button class="qa-control qa-new" type="button" id="qa-new">{{ icon('plus') }} 新对话</button>
+        <button class="qa-control" type="button" id="qa-new-group">新建分组</button>
+      </div>
       <label class="qa-search">
         {{ icon('search') }}
         <input type="search" id="qa-search" placeholder="搜索对话" aria-label="搜索对话标题或项目" maxlength="140">
       </label>
-      <h2 class="qa-history-label">最近对话</h2>
       <div id="qa-history-list" class="qa-history-list" aria-label="对话列表"></div>
       <a href="{{ workspace_home }}" class="qa-return">{{ icon('arrow-right') }} 返回工作台</a>
     </aside>
@@ -85,7 +87,7 @@
                   <input id="qa-image-input" type="file" accept="{{ image_accept }}" multiple hidden>
                   <input id="qa-file-input" type="file" accept="{{ document_accept }}" multiple hidden>
                 </div>
-                <button class="qa-control qa-imagegen" type="button" id="qa-imagegen" aria-pressed="false" title="用 ImageGen 生成或修改图片">{{ icon('image', true) }} ImageGen</button>
+                <button class="qa-control qa-imagegen" type="button" id="qa-imagegen" aria-pressed="false" title="生成或修改图片">{{ icon('image', true) }} 图像生成</button>
                 <button class="qa-control qa-primary" type="submit" id="qa-send" disabled>{{ icon('upload', true) }} 发送</button>
               </div>
             </form>
@@ -108,6 +110,22 @@
     </div>
   </div>
   {% if mobile_workspace %}{% include 'mobile-nav.html' %}{% endif %}
+  <dialog class="qa-organize" id="qa-organize" aria-labelledby="qa-organize-title">
+    <form id="qa-organize-form">
+      <h2 id="qa-organize-title"></h2>
+      <label id="qa-organize-label" for="qa-organize-name">名称</label>
+      <input id="qa-organize-name" name="name" maxlength="100" required>
+      <label for="qa-organize-group" id="qa-organize-group-field">分组
+        <select id="qa-organize-group" name="group"></select>
+      </label>
+      <p class="qa-alert" id="qa-organize-error" role="alert" hidden></p>
+      <div class="qa-organize-actions">
+        <button class="qa-control" type="button" id="qa-organize-cancel">取消</button>
+        <button class="qa-control qa-primary" id="qa-organize-save" type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
+  <div class="qa-completion" id="qa-completion" role="status" hidden></div>
   <div id="qa-live" class="sr-only" role="status" aria-live="polite"></div>
   <script>window.__USER__={{ user|tojson }};window.__APPEARANCE__={{ appearance|tojson }};window.__THEME__={{ appearance_theme|tojson }};</script>
   <script type="module" src="/static/appearance-ui.js?v={{ app_version }}"></script>

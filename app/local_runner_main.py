@@ -13,7 +13,7 @@ from .orchestrator import Worker
 from .local_monitor import LocalMonitorServer
 from .project_catalog import load_project_presets
 from .services.codex_runner import CodexRunner
-from .services.system_release_catalog import build_targets
+from .services.system_release_catalog import build_targets, package_inventory
 from .store import RemoteStore
 
 
@@ -63,6 +63,7 @@ def main() -> None:
     heartbeat_stop = threading.Event()
     last_catalog = ""
     release_targets: dict[str, dict] = {}
+    package_targets: dict[str, dict] = {}
     usage_lock = threading.RLock()
     codex_usage: dict = {"available": False, "message": "正在读取 Codex 套餐信息"}
     last_usage_check = 0.0
@@ -89,7 +90,7 @@ def main() -> None:
     monitor = LocalMonitorServer(worker, store, get_codex_usage)
 
     def sync_project_catalog() -> None:
-        nonlocal last_catalog, release_targets
+        nonlocal last_catalog, release_targets, package_targets
         projects = load_project_presets()
         fingerprint = json.dumps(projects, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         if fingerprint != last_catalog:
@@ -97,6 +98,7 @@ def main() -> None:
             last_catalog = fingerprint
             logger.info("本机项目目录已同步 cloud_projects=%s preset_dir=%s", len(synced), settings.project_preset_dir)
         release_targets = build_targets(projects)
+        package_targets = {key: option.target.model_dump() for key, option in package_inventory(projects).items()}
 
     def heartbeat_loop() -> None:
         while not heartbeat_stop.is_set():
@@ -116,6 +118,7 @@ def main() -> None:
                     get_codex_usage(),
                     current_request_ids=current_ids,
                     system_release_targets=release_targets,
+                    system_package_targets=package_targets,
                 )
                 recovery = store.recover_interrupted()
                 if recovery.get('recovered') or recovery.get('interrupted'):
@@ -180,6 +183,7 @@ def main() -> None:
                 codex_usage=get_codex_usage(),
                 current_request_ids=[],
                 system_release_targets=release_targets,
+                system_package_targets=package_targets,
             )
         except Exception:
             pass

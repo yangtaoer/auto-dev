@@ -91,6 +91,10 @@ html[data-theme="ink-gallery"] .execution-card { --execution-scan-color: var(--s
     linear-gradient(var(--execution-scan-color), var(--execution-scan-color)) right center / 2px 100% no-repeat,
     linear-gradient(to left, color-mix(in srgb, var(--execution-scan-color) 23%, transparent), transparent)
       right center / 10px 100% no-repeat,
+    linear-gradient(to left,
+      color-mix(in srgb, var(--execution-scan-color) 19%, transparent),
+      color-mix(in srgb, var(--execution-scan-color) 8%, transparent) 48%, transparent)
+      right center / calc(34% + 10px) 100% no-repeat,
     var(--execution-scan-wake);
   mask-image: linear-gradient(to bottom, transparent 3%, #000 14% 86%, transparent 97%);
 }

@@ -2,11 +2,14 @@
   <h1 class="system-release-visually-hidden" id="system-release-title">系统发版</h1>
   <form class="system-release-form" id="system-release-form">
     <div class="system-release-select">
-      <label for="system-release-project">发布系统</label>
-      <select id="system-release-project" name="project_id" required disabled>
-        <option value="">正在读取可发版系统…</option>
-      </select>
-      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      <span class="system-release-field-label">打包目标</span>
+      <details class="system-release-picker" id="system-release-picker">
+        <summary><span id="system-release-picked">选择打包目标</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="system-release-options">
+          <input type="search" id="system-release-search" aria-label="搜索打包目标" placeholder="搜索目标或渠道" maxlength="120">
+          <div class="system-release-choices" id="system-release-choices" role="group" aria-label="可选打包目标"></div>
+        </div>
+      </details>
     </div>
     <dl class="system-release-facts" aria-live="polite">
       <div><dt>来源分支</dt><dd id="system-release-branches">—</dd></div>
@@ -22,7 +25,7 @@
     <h2 id="system-release-history-title">最近发版</h2>
     <div class="system-release-table-wrap" tabindex="0" aria-label="最近发版记录">
       <table class="system-release-table" role="table">
-        <thead role="rowgroup"><tr role="row"><th scope="col">系统</th><th scope="col">分支</th><th scope="col">发起时间</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+        <thead role="rowgroup"><tr role="row"><th scope="col">打包目标</th><th scope="col">分支</th><th scope="col">发起时间</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
         <tbody id="system-release-history" role="rowgroup"><tr role="row"><td colspan="5">正在读取发版记录…</td></tr></tbody>
       </table>
     </div>

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from copy import copy
 import logging
 import mimetypes
 import re
@@ -10,6 +11,8 @@ from urllib.parse import quote
 
 
 logger = logging.getLogger("autodev.oss")
+SYSTEM_RELEASE_PREFIX = "system-releases"
+SYSTEM_RELEASE_RETENTION_DAYS = 7
 
 
 class OssArtifactStorage:
@@ -83,7 +86,15 @@ class OssArtifactStorage:
         )
         return str(result.url)
 
-    def cleanup_expired_objects(self, *, now: datetime | None = None) -> int:
+    def for_system_releases(self) -> OssArtifactStorage:
+        storage = copy(self)
+        storage.prefix = f"{self.prefix}/{SYSTEM_RELEASE_PREFIX}"
+        storage.retention_days = SYSTEM_RELEASE_RETENTION_DAYS
+        storage.url_expire_seconds = SYSTEM_RELEASE_RETENTION_DAYS * 86400
+        return storage
+
+    def cleanup_expired_objects(self, *, now: datetime | None = None,
+                                exclude_prefixes: tuple[str, ...] = ()) -> int:
         cutoff = (now or datetime.now(UTC)) - timedelta(days=self.retention_days)
         request = self.oss.ListObjectsV2Request(
             bucket=self.bucket,
@@ -94,6 +105,8 @@ class OssArtifactStorage:
         paginator = self.client.list_objects_v2_paginator()
         for page in paginator.iter_page(request):
             for item in page.contents or []:
+                if item.key.startswith(exclude_prefixes):
+                    continue
                 modified = item.last_modified
                 if not modified:
                     continue

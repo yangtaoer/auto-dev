@@ -54,7 +54,16 @@ def send_next(mailer: Mailer) -> bool:
         )
         if not detail:
             raise ValueError("发版邮件对应的记录不存在")
-        detail["branches"] = db.json_value(detail["plan"], {}).get("branches", [])
+        rows = db.rows("SELECT * FROM system_releases WHERE batch_id=? ORDER BY project_name,id", (detail["batch_id"],)) \
+            if detail["batch_id"] else [detail.copy()]
+        for item in rows:
+            plan = db.json_value(item["plan"], {})
+            item["branches"] = plan.get("branches", [])
+            item["component"] = plan.get("component", "")
+            for key, fallback in (("builds", []), ("packages", []), ("deployment", {})):
+                item[key] = db.json_value(item[key], fallback)
+        detail["targets"] = rows
+        detail["branches"] = rows[0]["branches"]
         mailer.send(to=[job["recipient"]], include_admin_copy=False, **mailer.system_release_mail(detail))
 
     return mail_outbox.send_next("system_release_emails", deliver=deliver, record=_record)

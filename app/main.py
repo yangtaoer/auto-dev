@@ -75,7 +75,7 @@ from .services.blocker_summary import summarize_blocker
 from .services import task_start_mail
 from .services.tfs import TfsClient, recoverable_preflight_failure
 from .services import business_logic_diagrams, project_learning, model_settings, release_coordination, stage_recovery, task_controls, task_workbench, request_followups, ui_preferences, ui_media
-from .services.system_release_catalog import ReleaseTarget
+from .services.system_release_catalog import PackageTarget, ReleaseTarget, TargetKey
 
 
 @asynccontextmanager
@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.60",
+    version="1.0-Beta.61",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -335,6 +335,7 @@ class RunnerHeartbeat(RunnerIdentity):
     max_concurrency: int | None = Field(default=None, ge=1)
     codex_usage: dict[str, Any] = Field(default_factory=dict)
     system_release_targets: dict[str, ReleaseTarget] = Field(default_factory=dict, max_length=200)
+    system_package_targets: dict[TargetKey, PackageTarget] = Field(default_factory=dict, max_length=500)
 
 
 class RunnerRequestUpdate(BaseModel):
@@ -2479,6 +2480,9 @@ def runner_heartbeat(payload: RunnerHeartbeat) -> dict:
                         "execution_session_id": payload.execution_session_id,
                         "system_release_targets": {
                             key: target.model_dump() for key, target in payload.system_release_targets.items()
+                        },
+                        "system_package_targets": {
+                            key: target.model_dump() for key, target in payload.system_package_targets.items()
                         },
                     },
                     ensure_ascii=False,

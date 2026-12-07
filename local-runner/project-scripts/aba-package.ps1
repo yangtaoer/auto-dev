@@ -52,23 +52,35 @@ function Invoke-Checked {
     }
 }
 
-# Do not select the highest nvm version: use a verified, project-pinned runtime.
-$NodeDirectory = & (Join-Path $PSScriptRoot 'frontend-node-runtime.ps1')
-$env:PATH = "$NodeDirectory;$env:PATH"
-
-$Maven = (Get-Command mvn.cmd -ErrorAction Stop).Source
-
-Write-Host "[1/4] 构建后端"
-Invoke-Checked -FilePath $Maven -Arguments @("clean", "package", "-DskipTests") -WorkingDirectory $RepositoryRoot
-
-$FrontendRoot = Join-Path $RepositoryRoot "th-dc-biz-aba-vue"
-Write-Host "[2/4] 安装前端依赖并构建（Node $(& (Join-Path $NodeDirectory 'node.exe') --version)）"
-& (Join-Path $PSScriptRoot 'bazhong-frontend-build.ps1') -FrontendRoot $FrontendRoot -NodeDirectory $NodeDirectory -CacheRoot (Join-Path $PSScriptRoot '../../data/runner/build-dependencies/aba')
-
+$Standalone = [bool]$env:AUTODEV_RELEASE_COMPONENT
+$Component = if ($Standalone) { $env:AUTODEV_RELEASE_COMPONENT } else { 'all' }
+if ($Component -notin @('all', 'frontend', 'backend')) {
+    throw "不支持的打包目标：$Component"
+}
+$BuildBackend = $Component -in @('all', 'backend')
+$BuildFrontend = $Component -in @('all', 'frontend')
 $JarSource = Join-Path $RepositoryRoot "target\th-dc-biz-aba-1.0.0-SNAPSHOT.jar"
+$FrontendRoot = Join-Path $RepositoryRoot "th-dc-biz-aba-vue"
 $FrontendDist = Join-Path $FrontendRoot "dist"
-if (-not (Test-Path -LiteralPath $JarSource -PathType Leaf)) { throw "后端 JAR 未生成：$JarSource" }
-if (-not (Test-Path -LiteralPath $FrontendDist -PathType Container)) { throw "前端 dist 未生成：$FrontendDist" }
+
+if ($BuildFrontend) {
+    # Use the verified frontend runtime for this project.
+    $NodeDirectory = & (Join-Path $PSScriptRoot 'frontend-node-runtime.ps1')
+    $env:PATH = "$NodeDirectory;$env:PATH"
+}
+
+if ($BuildBackend) {
+    $Maven = (Get-Command mvn.cmd -ErrorAction Stop).Source
+    Write-Host "构建后端"
+    Invoke-Checked -FilePath $Maven -Arguments @("clean", "package", "-DskipTests") -WorkingDirectory $RepositoryRoot
+    if (-not (Test-Path -LiteralPath $JarSource -PathType Leaf)) { throw "后端 JAR 未生成：$JarSource" }
+}
+
+if ($BuildFrontend) {
+    Write-Host "构建前端（Node $(& (Join-Path $NodeDirectory 'node.exe') --version)）"
+    & (Join-Path $PSScriptRoot 'bazhong-frontend-build.ps1') -FrontendRoot $FrontendRoot -NodeDirectory $NodeDirectory -CacheRoot (Join-Path $PSScriptRoot '../../data/runner/build-dependencies/aba')
+    if (-not (Test-Path -LiteralPath $FrontendDist -PathType Container)) { throw "前端 dist 未生成：$FrontendDist" }
+}
 
 $Branch = (& git -C $RepositoryRoot branch --show-current).Trim()
 $WorkItemId = "unknown"
@@ -83,7 +95,7 @@ if ($Branch.StartsWith($FeaturePrefix, [System.StringComparison]::OrdinalIgnoreC
 }
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $ReleaseRoot = Join-Path $RepositoryRoot "release"
-$ReleaseName = "aba-$WorkItemId-$Timestamp"
+$ReleaseName = if ($Standalone) { "aba-$Component-$Timestamp" } else { "aba-$WorkItemId-$Timestamp" }
 $ReleaseDir = Join-Path $ReleaseRoot $ReleaseName
 $ZipPath = "$ReleaseDir.zip"
 
@@ -95,9 +107,14 @@ if (-not $ResolvedReleaseDir.StartsWith($ResolvedReleaseRoot + [System.IO.Path]:
 New-Item -ItemType Directory -Force -Path (Join-Path $ReleaseDir "sql") | Out-Null
 
 Write-Host "[3/4] 组装交付目录"
-Copy-Item -LiteralPath $JarSource -Destination (Join-Path $ReleaseDir "th-dc-biz-aba.jar")
-Copy-Item -LiteralPath $FrontendDist -Destination (Join-Path $ReleaseDir "dist") -Recurse
-foreach ($Name in @("env.sh", "start.sh", "nginx.conf", "README.md", "compose.yaml", "nginx-docker.conf", ".env.example")) {
+if ($BuildBackend) { Copy-Item -LiteralPath $JarSource -Destination (Join-Path $ReleaseDir "th-dc-biz-aba.jar") }
+if ($BuildFrontend) { Copy-Item -LiteralPath $FrontendDist -Destination (Join-Path $ReleaseDir "dist") -Recurse }
+$ConfigFiles = switch ($Component) {
+    'frontend' { @('nginx.conf', 'nginx-docker.conf', 'README.md') }
+    'backend' { @('env.sh', 'start.sh', '.env.example', 'README.md') }
+    default { @("env.sh", "start.sh", "nginx.conf", "README.md", "compose.yaml", "nginx-docker.conf", ".env.example") }
+}
+foreach ($Name in $ConfigFiles) {
     $Source = Join-Path $RepositoryRoot "deploy\$Name"
     if (Test-Path -LiteralPath $Source -PathType Leaf) {
         $DestinationName = if ($Name -eq "README.md") { "DEPLOYMENT.md" } else { $Name }
@@ -105,7 +122,7 @@ foreach ($Name in @("env.sh", "start.sh", "nginx.conf", "README.md", "compose.ya
     }
 }
 
-$ChangedPaths = if ($env:AUTODEV_CHANGED_FILES) {
+$ChangedPaths = if (-not $BuildBackend -or $Standalone) { @() } elseif ($env:AUTODEV_CHANGED_FILES) {
     @($env:AUTODEV_CHANGED_FILES | ConvertFrom-Json)
 } else {
     @(& git -C $RepositoryRoot diff-tree --no-commit-id --name-only -r HEAD)
@@ -132,13 +149,14 @@ if (-not (Get-ChildItem -LiteralPath (Join-Path $ReleaseDir "sql") -File -Recurs
 $ReleaseNotes = @(
     "# 阿坝自巡航交付包"
     ""
-    "- TFS 需求：#$WorkItemId"
-    "- 来源分支：$Branch"
+    if (-not $Standalone) { "- TFS 需求：#$WorkItemId" }
+    if ($Branch) { "- 来源分支：$Branch" }
+    if (-not $Branch) { "- 来源分支：$BaseBranch" }
     "- 基础分支：$BaseBranch"
     "- 已推送构建提交：$BuildCommit"
     "- 生成时间：$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
-    "- 后端：th-dc-biz-aba.jar"
-    "- 前端：dist/"
+    if ($BuildBackend) { "- 后端：th-dc-biz-aba.jar" }
+    if ($BuildFrontend) { "- 前端：dist/" }
 )
 $ReleaseNotes | Set-Content -LiteralPath (Join-Path $ReleaseDir "RELEASE-NOTES.md") -Encoding utf8
 

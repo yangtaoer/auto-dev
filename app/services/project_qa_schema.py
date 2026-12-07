@@ -1,10 +1,19 @@
 """Persistent, account-owned project conversations and their queued work."""
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS project_qa_groups (
+    id TEXT PRIMARY KEY,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE,
+    created_at TEXT NOT NULL,
+    UNIQUE(owner_id,name)
+);
 CREATE TABLE IF NOT EXISTS project_qa_conversations (
     id TEXT PRIMARY KEY,
     owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title TEXT NOT NULL DEFAULT '新对话',
+    custom_title INTEGER NOT NULL DEFAULT 0,
+    group_id TEXT REFERENCES project_qa_groups(id) ON DELETE SET NULL,
     project_key TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL

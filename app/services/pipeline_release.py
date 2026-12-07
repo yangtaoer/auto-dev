@@ -63,6 +63,7 @@ class TfsPipelineReleaseService:
     def run(
         self, project_name: str, *, required_commits: dict | None = None,
         require_integrity: bool = False, expected_plan_sha256: str = "",
+        delivery_definition_id: int | None = None,
     ) -> dict[str, Any]:
         if not settings.tfs_pat:
             raise TfsPipelineReleaseError("未配置 TFS_PAT，无法执行自动发版")
@@ -78,6 +79,8 @@ class TfsPipelineReleaseService:
                     ]
                     if expected_plan_sha256:
                         arguments.extend(["--expected-plan-sha256", expected_plan_sha256])
+                    if delivery_definition_id is not None:
+                        arguments.extend(["--delivery-definition-id", str(delivery_definition_id), "--package-stage"])
                     if required_commits is not None:
                         context = Path(directory) / "required-commits.json"
                         context.write_text(json.dumps({"commits": required_commits}), encoding="utf-8")

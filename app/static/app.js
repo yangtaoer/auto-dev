@@ -156,7 +156,16 @@ function toast(message){const el=document.querySelector('#toast');el.textContent
 
 function switchView(name){
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===`view-${name}`));
-  document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===(name==='project-detail'?'projects':name)));
+  const selectedView = name === 'project-detail' ? 'projects' : name;
+  document.querySelectorAll('.nav-item').forEach(item => {
+    const selected = item.dataset.view === selectedView;
+    item.classList.toggle('active', selected);
+    if (selected) {
+      item.setAttribute('aria-current', 'page');
+      const group = item.closest('.sidebar-nav-group');
+      if (group) group.open = true;
+    } else item.removeAttribute('aria-current');
+  });
   document.querySelector('#project-breadcrumb').hidden=name!=='project-detail';
   document.body.classList.toggle('ledger-lock',name==='requests'||name==='experiences');
   const titles={dashboard:'任务总览',requests:'交付记录','system-releases':'系统发版',projects:'自主项目',analytics:'统计看板',users:'账号管理',experiences:'项目经验',models:'研发设置',workshop:'创意工坊','project-detail':'项目详情'};

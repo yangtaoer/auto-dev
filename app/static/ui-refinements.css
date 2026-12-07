@@ -12,6 +12,42 @@
   font-family: var(--ui-font);
 }
 
+.mint-workspace .sidebar .admin-sidebar-nav {
+  align-content: start;
+  min-height: 0;
+  flex: 0 1 auto;
+  overflow-y: auto;
+  gap: 6px;
+}
+.sidebar-nav-group > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  color: var(--skin-muted);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.sidebar-nav-group > summary::-webkit-details-marker { display: none; }
+.sidebar-nav-group > summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(-45deg);
+}
+.sidebar-nav-group[open] > summary::after { transform: rotate(45deg); }
+.sidebar-nav-group[open] > div { display: grid; gap: 2px; }
+.mint-workspace .sidebar .sidebar-nav-group .nav-item { min-height: 37px; }
+@media (max-width: 900px) {
+  .sidebar-nav-group > summary { padding-inline: 3px; font-size: 10px; }
+}
+
 /* Earlier themes set families through both longhand and font shorthands. */
 .mint-workspace,
 .mint-workspace :where(*),

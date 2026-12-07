@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from .main import current_user, learning_call, runner_auth
 from .services import system_release
-from .services.system_release_catalog import PlanFingerprint
+from .services.system_release_catalog import PlanFingerprint, TargetKey
 
 
 router = APIRouter()
@@ -30,14 +30,26 @@ class ReleaseInput(BaseModel, extra="forbid"):
     plan_sha256: PlanFingerprint
 
 
+class PackagePick(BaseModel, extra="forbid"):
+    target_key: TargetKey
+    runner_id: str = Field(pattern=r"^[a-zA-Z0-9_.-]{2,80}$")
+    plan_sha256: PlanFingerprint
+
+
+class BatchInput(BaseModel, extra="forbid"):
+    id: UUID
+    targets: list[PackagePick] = Field(min_length=1, max_length=500)
+
+
 class ClaimInput(BaseModel, extra="forbid"):
     runner_id: str = Field(pattern=r"^[a-zA-Z0-9_.-]{2,80}$")
     claim_token: UUID
+    supports_packages: bool = False
 
 
 class UpdateInput(ClaimInput):
     status: Literal["running", "succeeded", "failed", "interrupted"] = "running"
-    stage: Literal["build", "verify", "deploy"] | None = None
+    stage: Literal["build", "verify", "upload", "deploy"] | None = None
     message: str = Field(default="", max_length=440)
     error: str = Field(default="", max_length=1600)
     result: dict[str, Any] = Field(default_factory=dict)
@@ -67,14 +79,20 @@ def queue(payload: ReleaseInput, actor: Actor) -> dict:
     )}
 
 
+@router.post("/api/system-releases/batches", status_code=201)
+def queue_batch(payload: BatchInput, actor: Actor) -> dict:
+    return learning_call(system_release.queue_batch, actor, str(payload.id), [pick.model_dump() for pick in payload.targets])
+
+
 @router.post("/api/runner/system-releases/claim", dependencies=[Depends(runner_auth)])
 def claim(payload: ClaimInput, request: Request) -> dict:
     _verify_runner(request, payload.runner_id)
-    return {"job": learning_call(system_release.claim, payload.runner_id, str(payload.claim_token))}
+    return {"job": learning_call(system_release.claim, payload.runner_id, str(payload.claim_token),
+                                 supports_packages=payload.supports_packages)}
 
 
 @router.patch("/api/runner/system-releases/{release_id}", dependencies=[Depends(runner_auth)])
 def update(release_id: UUID, payload: UpdateInput, request: Request) -> dict:
     _verify_runner(request, payload.runner_id)
-    fields = payload.model_dump(exclude={"runner_id", "claim_token"})
+    fields = payload.model_dump(exclude={"runner_id", "claim_token", "supports_packages"})
     return learning_call(system_release.update, str(release_id), payload.runner_id, str(payload.claim_token), **fields)

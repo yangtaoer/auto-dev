@@ -116,13 +116,13 @@ def visible_citations(conn, actor: dict, answer: str, sources: list[dict]) -> tu
     permitted, params = _visible(actor)
     result = []
     for source in sources:
-        if source["number"] not in cited:
-            continue
         request_id = source.get("request_id")
         if request_id and not conn.execute(
             f"SELECT 1 FROM visible_delivery_requests r WHERE r.id=? AND {permitted}", (request_id, *params),
         ).fetchone():
             return [], False
+        if source["number"] not in cited:
+            continue
         result.append({
             **{key: value for key, value in source.items() if key not in {"request_id", "body"}},
             "excerpt": source["body"][:1800],

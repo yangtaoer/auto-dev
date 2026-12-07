@@ -1068,30 +1068,70 @@ class Mailer:
         )
 
     def system_release_mail(self, detail: dict) -> dict[str, str]:
+        from .deployment_links import safe_url
+
+        targets = detail.get("targets") or [detail]
+        multiple = len(targets) > 1
         label, color = {
             "succeeded": ("发版成功", "#257e65"),
             "failed": ("发版失败", "#bf3e34"),
             "interrupted": ("发版待核对", "#94611d"),
         }[detail["status"]]
-        title = " ".join(detail["project_name"].split())
+        if multiple:
+            delivered = sum(target["status"] == "succeeded" for target in targets)
+            label = "发版完成" if delivered == len(targets) else "发版结果"
+            color = "#257e65" if delivered == len(targets) else "#94611d"
+        title = f"{len(targets)} 项系统发版" if multiple else " · ".join(
+            part for part in (" ".join(detail["project_name"].split()), targets[0].get("component")) if part
+        )
         subject = f"【AutoDev · {label}】{title}"
         link = f"{settings.public_base_url}/?{urlencode({'release': detail['id']})}"
         fields = [
             ("发起人", detail["actor_name"]),
             ("来源分支", "、".join(detail["branches"]) or "—"),
-            ("结束时间", _format_mail_datetime(detail["completed_at"])),
+            ("结束时间", _format_mail_datetime(max(target["completed_at"] or "" for target in targets))),
         ]
-        if detail["error_message"]:
+        if multiple:
+            fields[1] = ("已交付", f"{delivered}/{len(targets)}")
+        elif detail["error_message"]:
             fields.append(("结果", detail["error_message"]))
         rows = "".join(
             f'<tr><th align="left" valign="top" style="padding:6px 12px 6px 0;white-space:nowrap">'
             f'{html.escape(key)}</th><td style="padding:6px 0;overflow-wrap:anywhere">{html.escape(value)}</td></tr>'
             for key, value in fields
         )
+        links_html = []
+        links_text = []
+        for target in targets:
+            name = " · ".join(part for part in (target["project_name"], target.get("component")) if part)
+            status = {"succeeded": "已发包", "failed": "发版失败", "interrupted": "待核对"}[target["status"]]
+            deployment = target.get("deployment") or {}
+            messages = [target["error_message"]] if multiple and target["error_message"] else []
+            if deployment.get("status") == "failed":
+                messages.append("部署失败 · " + deployment.get("message", ""))
+            elif deployment.get("message"):
+                messages.append(deployment["message"])
+            hrefs = []
+            for asset in target.get("packages") or []:
+                hrefs.append((f"OSS 下载（7 天） · {asset['name']}", asset["url"]))
+            for build in target.get("builds") or []:
+                if build.get("artifacts_url"):
+                    hrefs.append((f"TFS 管道产物 · Build #{build['id']}", build["artifacts_url"]))
+            if multiple or hrefs or messages:
+                headline = f"{name} · {status}"
+                links_text.extend(["", headline, *messages])
+                links_html.append(f'<p style="margin:10px 0 4px"><strong>{html.escape(headline)}</strong></p>')
+                links_html.extend(f'<div>{html.escape(message)}</div>' for message in messages)
+                for caption, url in hrefs:
+                    safe = safe_url(url)
+                    if safe:
+                        links_html.append(f'<div><a href="{html.escape(safe, quote=True)}">{html.escape(caption)}</a></div>')
+                        links_text.append(f"{caption} {safe}")
         content = (
             f'<table role="presentation" width="100%" style="margin-bottom:16px">{rows}</table>'
+            + "".join(links_html) +
             f'<a href="{html.escape(link, quote=True)}" '
-            'style="display:inline-block;padding:9px 13px;background:#d83e1c;border-radius:6px;color:#fff;'
+            'style="display:inline-block;margin-top:10px;padding:9px 13px;background:#d83e1c;border-radius:6px;color:#fff;'
             'text-decoration:none;font-weight:700">查看发版详情 →</a>'
         )
         return {
@@ -1100,7 +1140,7 @@ class Mailer:
                 work_item_id=None, title=title, status_label=label,
                 status_color=color, signal_label="系统发版", content=content,
             ),
-            "text_body": "\n".join([subject, "", *(f"{key} {value}" for key, value in fields), "", link]),
+            "text_body": "\n".join([subject, "", *(f"{key} {value}" for key, value in fields), *links_text, "", link]),
         }
 
     @staticmethod

@@ -34,6 +34,15 @@
   let historyTimer;
   let historyVersion = 0;
   let historyItems = [];
+  let historyGroups = [];
+  const closedGroups = new Set();
+  const waitingForAnswer = new Map();
+  const startedAt = new Intl.DateTimeFormat('zh-CN', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Shanghai',
+  });
+  let answerPoll;
+  let noticeTimer;
+  let editing;
   let previewVersion = 0;
   let previewTrigger = null;
 
@@ -65,6 +74,41 @@
 
   function announce(text) {
     $('qa-live').textContent = text;
+  }
+
+  function observeAnswer(conversationId, turnId, status) {
+    if (!turnId) return;
+    if (activeStatuses.has(status)) {
+      waitingForAnswer.set(conversationId, turnId);
+      if (!answerPoll) answerPoll = setTimeout(checkAnswers, 5000);
+    } else if (waitingForAnswer.get(conversationId) === turnId) {
+      waitingForAnswer.delete(conversationId);
+      if (status !== 'completed') return;
+      const notice = $('qa-completion');
+      notice.hidden = false;
+      notice.textContent = '回答完成';
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { notice.hidden = true; notice.textContent = ''; }, 4000);
+      if (document.hidden && window.Notification?.permission === 'granted') {
+        try { new Notification('AutoDev', {body: '回答完成', tag: 'qa-' + turnId}); } catch (_) { /* 用站内提醒。 */ }
+      }
+    }
+  }
+
+  async function checkAnswers() {
+    try {
+      await Promise.all([...waitingForAnswer.keys()].filter(id => id !== view?.id).map(async id => {
+        try {
+          const {turns: messages} = await request(apiUrl + '/' + id);
+          const latest = messages.at(-1);
+          if (latest) observeAnswer(id, latest.id, latest.status);
+        } catch (error) {
+          if (error.status === 404) waitingForAnswer.delete(id);
+        }
+      }));
+    } finally {
+      answerPoll = waitingForAnswer.size ? setTimeout(checkAnswers, 5000) : null;
+    }
   }
 
   async function request(url, method = 'GET', body) {
@@ -193,6 +237,8 @@
       if (version !== historyVersion) return;
       historyItems = append ? [...new Map([...historyItems, ...data.conversations].map(item => [item.id, item])).values()]
         : data.conversations;
+      historyGroups = data.groups || [];
+      for (const item of historyItems) observeAnswer(item.id, item.latest_turn_id, item.latest_status);
       drawHistory(data.has_more);
     } catch (error) {
       if (version === historyVersion && !historyItems.length) drawHistory(false, error.message);
@@ -203,18 +249,45 @@
   function drawHistory(hasMore = historyHasMore, error = '') {
     historyHasMore = hasMore;
     const list = $('qa-history-list');
+    const scroll = list.scrollTop;
+    const sections = new Map();
+    const focused = document.activeElement?.dataset.qaHistoryKey;
     list.replaceChildren();
+    for (const group of historyGroups) {
+      if ($('qa-search').value && !historyItems.some(item => item.group_id === group.id)) continue;
+      const section = element('details', 'qa-history-group');
+      section.open = !closedGroups.has(group.id);
+      const heading = element('summary', '', group.name);
+      section.append(heading);
+      section.addEventListener('toggle', () => {
+        if (!section.isConnected) return;
+        if (section.open) closedGroups.delete(group.id);
+        else closedGroups.add(group.id);
+      });
+      sections.set(group.id, section);
+      list.append(section);
+    }
+    const ungrouped = historyItems.some(item => !sections.has(item.group_id));
+    if (ungrouped) list.append(element('h2', 'qa-history-label', '最近对话'));
     for (const item of historyItems) {
+      const entry = element('div', 'qa-history-row');
       const row = button('', () => activate(item.id, true, item.project_key, true), 'qa-history-item');
       row.append(icon('message'), element('span', '', item.title));
-      row.title = item.project_name ? item.title + ' · ' + item.project_name : item.title;
+      const created = new Date(item.created_at || item.updated_at);
+      row.title = [item.title, item.project_name, '发起于 ' + startedAt.format(created)].filter(Boolean).join('\n');
+      row.dataset.qaHistoryKey = item.id;
       row.setAttribute('aria-current', String(item.id === view?.id));
       if (activeStatuses.has(item.latest_status)) {
         const dot = element('i', 'qa-active-dot');
         dot.title = '有正在处理的消息';
         row.append(dot);
       }
-      list.append(row);
+      const edit = button('⋯', event => openEditor(item, event.currentTarget), 'qa-history-edit');
+      edit.title = '编辑会话';
+      edit.dataset.qaHistoryKey = 'edit-' + item.id;
+      edit.setAttribute('aria-label', '编辑会话 ' + item.title);
+      entry.append(row, edit);
+      (sections.get(item.group_id) || list).append(entry);
     }
     if (!historyItems.length) {
       const empty = $('qa-search').value ? '没有匹配的对话。' : '还没有历史对话。';
@@ -222,6 +295,38 @@
     }
     if (error) list.append(button('重试加载', () => loadHistory()));
     if (hasMore) list.append(button('更多对话', () => loadHistory(true)));
+    list.scrollTop = scroll;
+    if (focused) [...list.querySelectorAll('[data-qa-history-key]')].find(node => node.dataset.qaHistoryKey === focused)?.focus();
+  }
+
+  function openEditor(item, trigger) {
+    const dialog = $('qa-organize');
+    editing = {item, trigger};
+    $('qa-organize-title').textContent = item ? '编辑会话' : '新建分组';
+    $('qa-organize-label').textContent = item ? '会话标题' : '分组名称';
+    $('qa-organize-name').value = item?.title || '';
+    $('qa-organize-name').maxLength = item ? 100 : 48;
+    $('qa-organize-group-field').hidden = !item;
+    $('qa-organize-group').replaceChildren(new Option('未分组', ''), ...historyGroups.map(g => new Option(g.name, g.id)));
+    $('qa-organize-group').value = item?.group_id || '';
+    $('qa-organize-error').hidden = true;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    $('qa-organize-name').focus();
+  }
+
+  function closeEditor() {
+    const dialog = $('qa-organize');
+    if (typeof dialog.close === 'function') dialog.close();
+    else {
+      dialog.removeAttribute('open');
+      restoreEditorFocus();
+    }
+  }
+
+  function restoreEditorFocus() {
+    editing?.trigger?.focus();
+    editing = null;
   }
 
   function schedule(target, delay = 1800) {
@@ -260,8 +365,10 @@
       renderDraft(target);
       saveDraft(target);
       const status = target.turns.at(-1)?.status;
+      const latest = target.turns.at(-1);
+      if (latest) observeAnswer(target.id, latest.id, status);
       if (status !== oldStatus && status) {
-        if (!activeStatuses.has(status)) announce(status === 'completed' ? '回复完成。' : '当前回复已结束。');
+        if (activeStatuses.has(oldStatus) && status !== 'completed' && !activeStatuses.has(status)) announce('当前回复已结束。');
         loadHistory();
       }
       if (target.turns.some(turn => activeStatuses.has(turn.status))) schedule(target);
@@ -484,6 +591,7 @@
       target.sendKey = null;
       target.imagegen = false;
       target.turns = [...target.turns.filter(turn => turn.id !== response.turn.id), response.turn];
+      observeAnswer(target.id, response.turn.id, response.turn.status);
       if (view === target) {
         question.value = target.text;
         renderTurns(target, true);
@@ -500,10 +608,15 @@
     }
   }
 
-  function markdown(target, turn) {
+  function markdown(turn) {
     const body = element('div', 'qa-answer');
+    const labels = '(?:已核对|已核实|已确认|待核对|待核实|待确认|推测判断|推测)';
+    const answer = turn.answer.split(/(\x60\x60\x60[\s\S]*?(?:\x60\x60\x60|$))/g).map((part, index) => index % 2 ? part : part
+      .replace(new RegExp('^(?:#{1,6}[ \\t]+)?(?:\\*\\*|__)?' + labels
+        + '(?:\\*\\*|__)?(?:[：:](?:\\*\\*|__)?[^\\S\\r\\n]*|[^\\S\\r\\n]+|$)', 'gm'), '')
+    ).join('');
     if (window.marked && window.DOMPurify) {
-      body.innerHTML = window.DOMPurify.sanitize(window.marked.parse(turn.answer, {async: false}), {
+      body.innerHTML = window.DOMPurify.sanitize(window.marked.parse(answer, {async: false}), {
         FORBID_TAGS: ['img', 'video', 'audio', 'svg', 'iframe', 'form', 'input', 'button', 'style'],
         FORBID_ATTR: ['style', 'srcset'],
       });
@@ -512,23 +625,24 @@
         link.rel = 'noopener noreferrer';
       }
     } else {
-      body.append(element('p', '', turn.answer));
+      body.append(element('p', '', answer));
     }
-    const numbers = new Set(turn.sources.map(source => source.number));
+    for (const heading of body.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+      if (!/^(参考资料|参考来源|引用来源|参考链接|参考文献|资料来源|引用资料)[:：]?$/.test(heading.textContent.trim())) continue;
+      let next = heading.nextElementSibling;
+      while (next && !/^H[1-6]$/.test(next.tagName)) {
+        const following = next.nextElementSibling;
+        next.remove();
+        next = following;
+      }
+      heading.remove();
+    }
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
     const nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
     for (const text of nodes) {
-      if (text.parentElement.closest('code,pre,a')) continue;
-      const parts = text.data.split(/(\[\d{1,2}\])/);
-      if (parts.length < 2) continue;
-      const replacements = parts.map(part => {
-        const number = Number(part.slice(1, -1));
-        return /^\[\d{1,2}\]$/.test(part) && numbers.has(number)
-          ? button(part, event => openSources(target, turn.sources, number, event.currentTarget), 'qa-cite')
-          : document.createTextNode(part);
-      });
-      text.replaceWith(...replacements);
+      if (text.parentElement.closest('code,pre')) continue;
+      text.data = text.data.replace(/\[\d{1,2}(?:[,，、]\s*\d{1,2})*\]/g, '');
     }
     return body;
   }
@@ -590,7 +704,7 @@
     if (busy || isImage || turn.status !== 'completed') {
       const label = busy ? progress : {completed: '已生成', failed: '未完成', stopped: '已停止'}[turn.status];
       const status = element('span', 'qa-status' + (isImage ? ' is-image' : '') + (busy ? ' is-running' : '')
-        + (turn.status === 'failed' ? ' is-failed' : ''), (isImage ? 'ImageGen · ' : '') + label);
+        + (turn.status === 'failed' ? ' is-failed' : ''), (isImage ? '图像生成 · ' : '') + label);
       header.append(status);
     }
     if (busy && turn.status !== 'stopping') {
@@ -599,7 +713,7 @@
       header.append(stop);
     }
     content.append(header);
-    if (turn.answer) content.append(markdown(target, turn));
+    if (turn.answer) content.append(markdown(turn));
     content.append(...turn.assets.map(asset => resultCard(target, asset)));
     if (turn.status === 'failed' || turn.status === 'stopped') {
       const recovery = element('div', 'qa-recovery');
@@ -689,40 +803,6 @@
     }
   }
 
-  function openSources(target, sources, number, trigger) {
-    showPreview('回答依据', trigger);
-    const body = $('qa-preview-body');
-    const kinds = {
-      attachment: '会话附件', requirement: 'TFS 需求', delivery: '交付记录',
-      codex: '本机 Codex 会话', file: '本机代码与文件', skill: '本机技能资料', database: '达梦数据库',
-    };
-    let selected;
-    for (const source of sources) {
-      const card = element('article', 'qa-source' + (source.number === number ? ' is-selected' : ''));
-      card.append(
-        element('h3', '', '[' + source.number + '] ' + source.title),
-        element('small', '', [kinds[source.kind], source.project_name].filter(Boolean).join(' · ')),
-      );
-      if (source.locator) card.append(element('small', 'qa-source-locator', source.locator));
-      card.append(element('p', '', source.excerpt));
-      if (source.asset_id) {
-        const asset = [...target.files.values()].map(file => file.asset).concat(
-          target.turns.flatMap(turn => [...turn.inputs, ...turn.assets]),
-        ).find(item => item?.id === source.asset_id);
-        if (asset) card.append(button('查看附件', event => openAsset(target, asset, event.currentTarget)));
-      } else if (source.href && /^(\/\?request=|https?:\/\/)/.test(source.href)) {
-        const link = element('a', 'qa-control', source.kind === 'delivery' ? '查看交付记录' : '查看原文');
-        link.href = source.href;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        card.append(link);
-      }
-      body.append(card);
-      if (source.number === number) selected = card;
-    }
-    selected?.scrollIntoView({block: 'nearest'});
-  }
-
   function updateAccent(event) {
     const theme = event?.detail?.theme || window.__THEME__;
     const color = theme?.tokens?.['skin-accent'] || '';
@@ -748,6 +828,37 @@
   $('qa-new').addEventListener('click', () => {
     activate(uuid(), false, '', true);
     question.focus();
+  });
+  $('qa-new-group').addEventListener('click', event => openEditor(null, event.currentTarget));
+  $('qa-organize-cancel').addEventListener('click', closeEditor);
+  $('qa-organize').addEventListener('close', restoreEditorFocus);
+  $('qa-organize-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const name = $('qa-organize-name').value.trim();
+    const action = editing;
+    const submit = $('qa-organize-save');
+    const error = $('qa-organize-error');
+    if (!action || !name || submit.disabled) return;
+    submit.disabled = true;
+    error.hidden = true;
+    try {
+      if (action.item) {
+        await request(apiUrl + '/' + action.item.id, 'PATCH', {
+          title: name, group_id: $('qa-organize-group').value || null,
+        });
+      } else {
+        await request('/api/project-qa/groups', 'POST', {name});
+      }
+      if (editing === action) closeEditor();
+      await loadHistory();
+    } catch (failure) {
+      if (editing === action) {
+        error.textContent = failure.message;
+        error.hidden = false;
+      }
+    } finally {
+      submit.disabled = false;
+    }
   });
   overlay.addEventListener('change', event => {
     setHistory(!event.matches);
@@ -833,18 +944,24 @@
     });
   }
 
-  function openFromUrl(restore = false) {
+  function openFromUrl() {
     const params = new URLSearchParams(location.search);
     const conversation = params.get('conversation');
     const project = params.get('project') || '';
-    const saved = readStorage();
-    const restored = restore && !conversation && !project ? saved.last : '';
-    activate(conversation || restored || uuid(), Boolean(conversation), project);
+    activate(conversation || uuid(), Boolean(conversation), project);
   }
 
   window.addEventListener('popstate', () => openFromUrl());
   setHistory(!overlay.matches);
   updateAccent();
-  openFromUrl(true);
-  loadHistory();
+  const initial = new URLSearchParams(location.search);
+  openFromUrl();
+  const initialView = view;
+  void loadHistory().then(() => {
+    if (initial.has('conversation') || initial.has('project') || view !== initialView ||
+        view.saved || view.text || view.imagegen || view.files.size) return;
+    const recent = historyItems[0];
+    if (recent) activate(recent.id, true, recent.project_key);
+    else if (readStorage().last) activate(readStorage().last);
+  });
 })();

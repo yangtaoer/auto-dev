@@ -55,6 +55,27 @@ class ProjectQaTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()["conversation"]
 
+    def test_groups_and_titles_are_private_and_the_start_time_is_preserved(self):
+        group_response = self.client.post("/api/project-qa/groups", json={"name": "发版答疑"})
+        self.assertEqual(group_response.status_code, 201, group_response.text)
+        group = group_response.json()["group"]
+        original = self.detail()["conversation"]
+        response = self.client.patch(self.path, json={"title": "打包记录", "group_id": group["id"]})
+        self.assertEqual(response.status_code, 200, response.text)
+        item = self.client.get(self.conversations).json()["conversations"][0]
+        self.assertEqual((item["title"], item["group_id"], item["created_at"]),
+                         ("打包记录", group["id"], original["created_at"]))
+        self.assertEqual(self.client.get(self.conversations).json()["groups"], [group])
+        other, _ = self.db.create_session(self.admin["id"])
+        self.client.cookies.set("autodev_session", other)
+        self.assertEqual(self.client.get(self.conversations).json()["groups"], [])
+        self.assertEqual(self.client.patch(self.path, json={"title": "越权", "group_id": None}).status_code, 404)
+        current = str(uuid4())
+        self.assertEqual(self.client.post(self.conversations, json={"id": current}).status_code, 201)
+        self.assertEqual(self.client.patch(self.conversations + "/" + current, json={
+            "title": "不能使用他人的分组", "group_id": group["id"],
+        }).status_code, 404)
+
     def add_record(self, actor, number, title, project=None):
         project = project or self.project
         identifier = self.db.create_delivery_request(project, actor["id"], number, project["delivery_mode"], [])

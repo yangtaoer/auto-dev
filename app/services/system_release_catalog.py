@@ -1,15 +1,21 @@
 """Credential-free release previews derived from the executor's actual pipeline catalog."""
 from __future__ import annotations
 
+import base64
+from dataclasses import dataclass
 import hashlib
+import json
 import logging
 import os
-from typing import Annotated
+from pathlib import Path
+import re
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from ..config import settings
+from ..config import ROOT, settings
 from . import tfs_pipeline_runner as pipeline
+from .companion_repositories import specifications
 from .deployment_links import registry
 from .pipeline_release import TfsPipelineReleaseService
 
@@ -27,6 +33,160 @@ class ReleaseTarget(BaseModel, extra="forbid"):
     test_definitions: list[DefinitionId] = Field(max_length=32)
     tfs_auto_deploy: bool
     integrity_required: bool
+
+
+TargetKey = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_.-]{1,96}$")]
+
+
+class PackageTarget(ReleaseTarget):
+    name: str = Field(min_length=1, max_length=160)
+    channel: Literal["tfs", "local", "demo"]
+    component: str = Field(min_length=1, max_length=120)
+    project_key: str = Field(default="", max_length=80)
+    pipeline_name: str = Field(default="", max_length=240)
+
+
+@dataclass(frozen=True)
+class LocalRecipe:
+    repositories: tuple[tuple[Path, str], ...]
+    command: str
+    patterns: tuple[str, ...]
+    component: str
+    workspace_root: bool
+    artifact_policy: dict
+    boot_jar: bool = False
+
+
+@dataclass(frozen=True)
+class PackageOption:
+    target: PackageTarget
+    recipe: LocalRecipe | None = None
+
+
+def _local_option(project, label: str, recipe: LocalRecipe) -> PackageOption:
+    policy = {
+        "repositories": [(str(path), branch) for path, branch in recipe.repositories],
+        "command": recipe.command, "patterns": recipe.patterns, "component": recipe.component,
+        "workspace_root": recipe.workspace_root, "artifact_policy": recipe.artifact_policy, "boot_jar": recipe.boot_jar,
+    }
+    fingerprint = hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest()
+    return PackageOption(PackageTarget(
+        sha256=fingerprint, branches=list(dict.fromkeys(branch for _, branch in recipe.repositories)),
+        delivery_definitions=[], test_definitions=[], tfs_auto_deploy=False, integrity_required=False,
+        name=project["name"], channel="local", component=label, project_key=project["project_key"],
+    ), recipe)
+
+
+def _powershell_script(name: str, arguments: str = "") -> str:
+    script = str(ROOT / "local-runner/project-scripts" / name).replace("'", "''")
+    encoded = base64.b64encode(f"& '{script}' {arguments}".encode("utf-16-le")).decode("ascii")
+    return "pwsh.exe -NoProfile -EncodedCommand " + encoded
+
+
+def _local_packages(project: dict) -> dict[str, PackageOption]:
+    paths = project.get("repository_paths") or [project.get("repository_path")]
+    configured = {str(key).casefold(): value for key, value in (project.get("repository_base_branches") or {}).items()}
+    repos = {}
+    for raw in filter(None, paths):
+        path = Path(raw)
+        branch = str(configured.get(str(path).casefold()) or configured.get(path.name.casefold())
+                     or project.get("base_branch") or "dev").removeprefix("refs/heads/")
+        repos[path.name] = (path, branch)
+    available = {name: repo for name, repo in repos.items() if (repo[0] / ".git").exists()}
+    key = project["project_key"]
+    results = {}
+    policy = project.get("artifact_policy") or {}
+    command = str(project.get("build_command") or "").strip()
+    patterns = tuple(project.get("package_patterns") or ())
+    if command and patterns and project.get("delivery_mode") in {"local_package", "sichuan_review_local_package"}:
+        if key == "network-command-app":
+            sides = {"frontend": ("前端", "dcsd-app-ui", "release/ddyxzhyy.zip"),
+                     "backend": ("后端", "dcsd-app-starter", "release/dcsd-app-starter*.jar")}
+            for component, (label, repo, pattern) in sides.items():
+                if repo in available:
+                    recipe = LocalRecipe((available[repo],), _powershell_script("network-command-app-package.ps1"),
+                                         (pattern,), component, True, policy)
+                    results[f"local-{key}-{component}"] = _local_option(project, label, recipe)
+        elif repos and len(available) == len(repos):
+            closure = tuple(available.values())
+            split_scripts = {"aba-self-developed": "aba-package.ps1", "bazhong-self-developed": "bazhong-package.ps1"}
+            if key in split_scripts and len(closure) == 1:
+                command = _powershell_script(split_scripts[key])
+                for component, label in (("frontend", "前端"), ("backend", "后端")):
+                    recipe = LocalRecipe(closure, command, patterns, component, False, policy)
+                    results[f"local-{key}-{component}"] = _local_option(project, label, recipe)
+            else:
+                recipe = LocalRecipe(closure, command, patterns, "all", len(closure) > 1, policy)
+                results[f"local-{key}"] = _local_option(project, "整包", recipe)
+    for spec in specifications(project):
+        repo = available.get(spec["name"])
+        profile = str(spec.get("maven_profile") or "")
+        branch = str(spec.get("target_branch") or "")
+        if not repo or repo[1] != branch or (profile and not re.fullmatch(r"[a-zA-Z0-9_.-]+", profile)):
+            continue
+        script = _powershell_script("interface-package.ps1", f"-MavenProfile '{profile}'")
+        recipe = LocalRecipe((repo,), script, ("target/*.jar",), "companion", False, policy, boot_jar=True)
+        identifier = hashlib.sha256(f"{key}:{spec['name']}:{branch}".encode()).hexdigest()[:24]
+        results[f"local-interface-{identifier}"] = _local_option(project, spec["module"], recipe)
+    return results
+
+
+def package_inventory(projects: list[dict]) -> dict[str, PackageOption]:
+    """Enumerate delivery definitions and available local recipes, including catalog-only systems."""
+    options = {}
+    adapter = TfsPipelineReleaseService()
+    base_url = os.getenv("TFS_BASE_URL", pipeline.DEFAULT_BASE_URL)
+    try:
+        catalog = pipeline.load_json(pipeline.default_catalog_path())
+    except (OSError, ValueError):
+        catalog = {}
+    presets = {}
+    for project in projects:
+        if not project.get("simulation_mode", True):
+            if project.get("enabled", True):
+                options.update(_local_packages(project))
+            try:
+                configured = pipeline.resolve_project(catalog, adapter.catalog_name(project["name"]))
+                presets[configured["standardName"]] = project
+            except ValueError:
+                pass
+        elif project.get("enabled", True) and settings.seed_demo:
+            plan = build_targets([project])[project["project_key"]]
+            options[f"demo-{project['project_key']}"] = PackageOption(PackageTarget(
+                **plan, name=project["name"], component="演示", channel="demo", project_key=project["project_key"],
+            ))
+    if not settings.tfs_pat:
+        return options
+    for configured in catalog.get("projects", []):
+        name = configured["standardName"]
+        current = presets.get(name, {})
+        if not current.get("enabled", True):
+            continue
+        for definition in configured.get("pipelines") or []:
+            if definition.get("purpose") != "delivery":
+                continue
+            try:
+                definition_id = int(definition["definitionId"])
+                selected = pipeline.delivery_workflow(configured, definition_id)
+                plans = pipeline.configured_plans(configured, selected, base_url)
+                delivery = next(p for p in plans if p["definitionId"] == definition_id)
+                deployments = pipeline.test_environment_targets(configured, [delivery])
+                fingerprint = pipeline.workflow_fingerprint(configured, plans, base_url, deployments)
+                identifier = hashlib.sha256(f"{name}:{delivery['tfsProject']}:{definition_id}".encode()).hexdigest()[:24]
+                component = {"backend": "后端", "frontend": "前端"}.get(
+                    str(delivery.get("deliverable") or "").casefold(), "整包",
+                )
+                options[f"tfs-{identifier}"] = PackageOption(PackageTarget(
+                    sha256=fingerprint, name=name, channel="tfs", component=component,
+                    project_key=current.get("project_key", ""), pipeline_name=delivery["pipelineName"],
+                    branches=list(dict.fromkeys(p["sourceBranch"].removeprefix("refs/heads/") for p in plans)),
+                    delivery_definitions=[definition_id], test_definitions=list(deployments),
+                    tfs_auto_deploy=_has_automatic_deployment(delivery),
+                    integrity_required=bool(configured.get("releaseIntegrity")),
+                ))
+            except (KeyError, StopIteration, TypeError, ValueError):
+                logger.warning("无法读取发版流水线 %s / %s", name, definition.get("definitionId"))
+    return options
 
 
 def build_targets(projects: list[dict]) -> dict[str, dict]:

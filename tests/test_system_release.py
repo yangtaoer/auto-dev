@@ -66,6 +66,122 @@ class SystemReleaseTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()['job']
 
+    def publish_options(self):
+        base = {**self.plan, "delivery_definitions": [102], "name": "未登记研发项目",
+                "component": "后端", "channel": "tfs", "project_key": "", "pipeline_name": "示例流水线"}
+        local = {**base, "sha256": "b" * 64, "delivery_definitions": [], "test_definitions": [],
+                 "name": self.project["name"], "component": "前端", "channel": "local",
+                 "project_key": self.project["project_key"], "pipeline_name": ""}
+        options = {"tfs-test": base, "local-test": local}
+        response = self.client.post('/api/runner/heartbeat', headers=self.headers, json={
+            'runner_id': 'test-runner', 'system_package_targets': options,
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        return [{"target_key": key, "runner_id": "test-runner", "plan_sha256": target["sha256"]}
+                for key, target in options.items()]
+
+    def test_batch_queue_catalog_only_target_and_one_notification_after_all_packages(self):
+        from app.services import system_release_mail
+        from app.services.delivery import Mailer
+
+        targets = self.publish_options()
+        listed = self.client.get(self.path).json()["targets"]
+        self.assertEqual({entry["component"] for entry in listed}, {"前端", "后端"})
+        payload = {"id": str(uuid4()), "targets": targets}
+        response = self.client.post(self.path + "/batches", json=payload)
+        self.assertEqual(response.status_code, 201, response.text)
+        leases = response.json()["releases"]
+        self.assertEqual(len(leases), 2)
+        self.assertEqual(self.client.post(self.path + "/batches", json=payload).json()["releases"], leases)
+        self.assertEqual(self.client.post(self.path + "/batches", json={**payload, "id": str(uuid4())}).status_code, 409)
+        self.assertIsNone(self.remote_claim(str(uuid4())))
+        for index in range(2):
+            claim = self.service.claim("test-runner", str(uuid4()), supports_packages=True)
+            channel = claim["plan"]["channel"]
+            result = {
+                "packages": [{"name": f"{channel}.zip", "url": f"https://oss.example.invalid/{channel}.zip", "size": 8}],
+            }
+            if channel == "tfs":
+                result["deliveries"] = [self.build(102)]
+                result["deployment"] = {"status": "pending", "message": "正在部署"}
+                self.service.update(claim["id"], "test-runner", claim["claim_token"], stage="deploy", result=result)
+                result["deployment"] = {"status": "failed", "message": "测试部署失败"}
+            reply = self.service.update(claim["id"], "test-runner", claim["claim_token"], status="succeeded", result=result)
+            self.assertEqual(reply["status"], "succeeded")
+            messages = self.db.row("SELECT COUNT(*) n FROM system_release_emails")["n"]
+            self.assertEqual(messages, 2 if index else 0)
+        with patch.object(Mailer, "send") as sender:
+            self.assertTrue(system_release_mail.send_next(Mailer()))
+        body = sender.call_args.kwargs["text_body"]
+        for expected in ("OSS 下载（7 天）", "TFS 管道产物", "测试部署失败", "local.zip", "tfs.zip"):
+            self.assertIn(expected, body)
+
+    def test_package_receipt_survives_deployment_lease_loss(self):
+        target, _ = self.publish_options()
+        response = self.client.post(self.path + "/batches", json={"id": str(uuid4()), "targets": [target]})
+        identifier = response.json()["releases"][0]["id"]
+        job = self.service.claim("test-runner", str(uuid4()), supports_packages=True)
+        self.service.update(identifier, "test-runner", job["claim_token"], stage="deploy", result={
+            "deliveries": [self.build(102)],
+            "packages": [{"name": "remote.zip", "url": "https://oss.example.invalid/remote.zip", "size": 8}],
+            "deployment": {"status": "pending"},
+        })
+        with self.db.transaction() as conn:
+            conn.execute("UPDATE system_releases SET lease_until='2000-01-01T00:00:00+00:00' WHERE id=?", (identifier,))
+        detail = self.client.get(f"{self.path}/{identifier}").json()["release"]
+        self.assertEqual((detail["status"], detail["deployment"]["status"]), ("succeeded", "unknown"))
+        self.assertEqual(detail["packages"][0]["name"], "remote.zip")
+        self.assertEqual(self.db.row("SELECT COUNT(*) n FROM system_release_emails")["n"], 2)
+
+    def test_builds_one_delivery_with_its_prerequisites(self):
+        from app.services.tfs_pipeline_runner import delivery_workflow
+
+        project = {"pipelines": [
+            {"definitionId": 10, "stage": 1, "purpose": "dependency"},
+            {"definitionId": 11, "stage": 2, "purpose": "delivery"},
+            {"definitionId": 12, "stage": 2, "purpose": "delivery"},
+        ]}
+        self.assertEqual([p["definitionId"] for p in delivery_workflow(project, 12)], [10, 12])
+        with self.assertRaises(ValueError):
+            delivery_workflow(project, 10)
+
+    def test_executor_persists_oss_receipt_before_optional_deployment(self):
+        from app.services import system_release_runner as runner
+        from app.services.system_release_catalog import PackageOption, PackageTarget
+        from app.store import LocalStore
+
+        target, _ = self.publish_options()
+        queued = self.client.post(self.path + "/batches", json={"id": str(uuid4()), "targets": [target]})
+        identifier = queued.json()["releases"][0]["id"]
+        job = self.service.claim("test-runner", str(uuid4()), supports_packages=True)
+        option = PackageOption(PackageTarget.model_validate(job["plan"]))
+        store = LocalStore()
+
+        def update(job, **fields):
+            return self.service.update(job["id"], "test-runner", job["claim_token"], **fields)
+
+        def deployment(*args, **kwargs):
+            detail = self.service.detail(self.actor, identifier)
+            self.assertEqual(detail["packages"][0]["name"], "drop.zip")
+            self.assertEqual(detail["stage"], "deploy")
+            raise RuntimeError("部署失败：健康检查未通过")
+
+        with (patch.object(store, "update_system_release", side_effect=update),
+              patch.object(store, "system_release_storage", return_value=object()),
+              patch.object(runner, "load_project_presets", return_value=[]),
+              patch.object(runner, "package_inventory", return_value={job["target_key"]: option}),
+              patch.object(runner, "download_tfs", return_value=[]),
+              patch.object(runner, "upload_packages", return_value=[
+                  {"name": "drop.zip", "url": "https://oss.example.invalid/drop.zip", "size": 8},
+              ]),
+              patch.object(runner, "TfsPipelineReleaseService") as adapter):
+            adapter.return_value.run.return_value = {"deliveries": [self.build(102)]}
+            adapter.return_value.retry_deployment.side_effect = deployment
+            runner.execute(store, job, threading.Event())
+        detail = self.service.detail(self.actor, identifier)
+        self.assertEqual((detail["status"], detail["deployment"]["status"]), ("succeeded", "failed"))
+        self.assertIn("健康检查未通过", detail["deployment"]["message"])
+
     def test_pm_and_admin_menu_and_access_with_no_work_item(self):
         self.assertIn('data-view="system-releases"', self.client.get('/').text)
         overview = self.client.get(self.path).json()

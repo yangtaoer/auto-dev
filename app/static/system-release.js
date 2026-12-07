@@ -4,7 +4,10 @@
 
   const endpoint = '/api/system-releases';
   const form = view.querySelector('#system-release-form');
-  const select = form.elements.project_id;
+  const picker = view.querySelector('#system-release-picker');
+  const search = view.querySelector('#system-release-search');
+  const choices = view.querySelector('#system-release-choices');
+  const picked = view.querySelector('#system-release-picked');
   const submit = view.querySelector('#system-release-submit');
   const notice = view.querySelector('#system-release-feedback');
   const history = view.querySelector('#system-release-history');
@@ -15,7 +18,8 @@
   const detailContent = view.querySelector('#system-release-detail-content');
 
   const mobile = document.body.classList.contains('release-mobile');
-  let data = {projects: [], releases: []};
+  let data = {targets: [], releases: []};
+  const selection = new Set();
   let signature = '', historyMarkup = '', detailMarkup = '';
   let pending = null, detailRead = null, detailId = null;
   let detailTrigger = null;
@@ -24,10 +28,13 @@
   let formMessage = '', loadError = '';
 
   const active = () => document.body.dataset.view === 'system-releases';
-  const selected = () => data.projects.find(project => String(project.id) === select.value);
+  const targetId = target => target.runner_id + '/' + target.key;
+  const selected = () => data.targets.filter(target => selection.has(targetId(target)));
+  const channelName = {tfs: 'TFS 管道', local: '本地打包', demo: '演示'};
+  const targetName = (name, component) => component ? name + ' · ' + component : name;
   const branchList = record => record?.branches.join('、') || '—';
   const statuses = {queued: '等待执行', succeeded: '发版成功', failed: '发版失败', interrupted: '待核对'};
-  const stages = {build: '构建中', verify: '校验中', deploy: '部署中'};
+  const stages = {build: '构建中', verify: '校验中', upload: '上传中', deploy: '部署中'};
   const isRunning = release => release.status === 'queued' || release.status === 'running';
   const detailOpen = () => dialog.hasAttribute('open');
 
@@ -75,8 +82,11 @@
   }
 
   function badge(release) {
-    const label = release.status === 'running' ? stages[release.stage] : statuses[release.status];
-    return `<span class="system-release-state" data-status="${escape(release.status)}">${escape(label || '执行中')}</span>`;
+    const label = release.status === 'running' ? stages[release.stage]
+      : release.status === 'succeeded' && release.channel ? '已发包' : statuses[release.status];
+    const warning = {failed: '部署失败', unknown: '部署待核对'}[release.deployment?.status];
+    return `<span class="system-release-state" data-status="${escape(release.status)}">${escape(label || '执行中')}</span>`
+      + (warning ? ` <span class="system-release-state" data-status="interrupted">${warning}</span>` : '');
   }
 
   function newId() {
@@ -89,38 +99,56 @@
   }
 
   function renderSelection() {
-    const project = selected();
-    view.querySelector('#system-release-branches').textContent = branchList(project);
-    view.querySelector('#system-release-environment').textContent = project?.environment || '—';
-    select.disabled = submitting || data.projects.length === 0;
-    submit.disabled = submitting || !project || project.active;
-    submit.querySelector('span').textContent = submitting ? '正在发起…' : '开始发版';
-    const message = formMessage || loadError || (project?.active ? '该系统已有发版任务。' : '');
+    const targets = selected();
+    const distinct = values => [...new Set(values)].join('、') || '—';
+    view.querySelector('#system-release-branches').textContent = distinct(targets.flatMap(target => target.branches));
+    view.querySelector('#system-release-environment').textContent = distinct(targets.map(target => target.environment));
+    picked.textContent = targets.length === 1 ? targetName(targets[0].name, targets[0].component)
+      : targets.length ? `已选 ${targets.length} 项` : '选择打包目标';
+    submit.disabled = submitting || !targets.length || targets.some(target => target.active);
+    submit.querySelector('span').textContent = submitting ? '正在发起…' : targets.length > 1 ? `开始发版（${targets.length}）` : '开始发版';
+    const message = formMessage || loadError || (targets.some(target => target.active) ? '部分选项已有任务，请调整选择。' : '');
     notice.textContent = message;
     notice.classList.toggle('system-release-error', Boolean(formMessage || loadError));
     notice.hidden = !message;
   }
 
-  function render() {
-    const options = JSON.stringify(data.projects.map(project => [project.id, project.name]));
-    if (options !== signature) {
-      const previous = select.value;
-      signature = options;
-      select.replaceChildren(
-        new Option(data.projects.length ? '请选择系统' : '暂无已配置发版的系统', ''),
-        ...data.projects.map(project => new Option(project.name, project.id)),
-      );
-      if (data.projects.some(project => String(project.id) === previous)) select.value = previous;
+  function renderTargets() {
+    const query = search.value.trim().toLocaleLowerCase();
+    for (const id of selection) {
+      if (!data.targets.some(target => targetId(target) === id)) selection.delete(id);
     }
+    const targets = data.targets.filter(target => [target.name, target.component, target.pipeline_name, channelName[target.channel]]
+      .some(value => String(value || '').toLocaleLowerCase().includes(query)));
+    const options = JSON.stringify([targets, submitting]);
+    if (options === signature) return;
+    signature = options;
+    const focused = document.activeElement?.dataset.packageId;
+    choices.innerHTML = targets.length ? targets.map(target => {
+      const id = targetId(target);
+      const label = targetName(target.name, target.component);
+      const meta = [channelName[target.channel], branchList(target), target.pipeline_name].filter(Boolean).join(' · ');
+      return `<label class="system-release-choice">
+        <input type="checkbox" name="package" data-package-id="${escape(id)}"
+               ${selection.has(id) ? 'checked' : ''} ${target.active || submitting ? 'disabled' : ''}>
+        <span><b>${escape(label)}</b><small>${escape(meta)}${target.active ? ' · 任务进行中' : ''}</small></span>
+      </label>`;
+    }).join('') : `<p>${data.targets.length ? '没有匹配的打包目标' : '等待执行器同步打包目标'}</p>`;
+    if (focused) [...choices.querySelectorAll('[data-package-id]')].find(node => node.dataset.packageId === focused)?.focus();
+  }
+
+  function render() {
+    renderTargets();
     renderSelection();
     const markup = data.releases.length ? data.releases.map(release => `
       <tr>
-        <td>${escape(release.project_name)}</td>
+        <td>${escape(targetName(release.project_name, release.component))}
+          ${release.channel ? `<span class="system-release-kind">${escape(channelName[release.channel])}</span>` : ''}</td>
         <td>${escape(branchList(release))}</td>
         <td><time datetime="${escape(release.created_at)}">${escape(displayDate(release.created_at))}</time></td>
         <td>${badge(release)}</td>
         <td><button class="text-button" type="button" data-release-id="${escape(release.id)}"
-          aria-label="${escape(`查看 ${release.project_name} 发版详情`)}">查看详情</button></td>
+          aria-label="${escape(`查看 ${targetName(release.project_name, release.component)} 发版详情`)}">查看详情</button></td>
       </tr>`).join('') : '<tr><td colspan="5">暂无发版记录</td></tr>';
     if (markup !== historyMarkup) {
       const focusedId = document.activeElement?.dataset.releaseId;
@@ -143,27 +171,33 @@
   }
 
   function renderDetail(release) {
-    detailTitle.textContent = `${release.project_name} · 发版详情`;
+    detailTitle.textContent = targetName(release.project_name, release.component) + ' · 发版详情';
     const builds = release.builds.map(build => {
       const services = build.deployments.map(service => link(
         service.url, service.environment ? `打开${service.environment}` : 'TFS 部署地址', service.notice,
       )).join('');
       return `<li>
         <b>${escape(build.pipeline || '发版流水线')}</b> · Build #${escape(build.id)}
-        <div class="system-release-build-links">${link(build.results_url, '查看构建')}${link(build.artifacts_url, '查看产物')}${services}</div>
+        <div class="system-release-build-links">${link(build.results_url, '查看构建')}${link(build.artifacts_url, 'TFS 管道产物')}${services}</div>
       </li>`;
     }).join('');
     const output = release.output.map(entry => `<li>
       <time datetime="${escape(entry.at)}">${escape(displayTime(entry.at))}</time>${escape(entry.message)}
     </li>`).join('');
+    const packages = (release.packages || []).map(asset => {
+      const expired = asset.expires_at && new Date(asset.expires_at).getTime() <= Date.now();
+      return `<li><b>${escape(asset.name)}</b> · ${expired ? '下载已到期' : link(asset.url, 'OSS 下载（7 天）')}</li>`;
+    }).join('');
     const markup = `
       <div class="system-release-summary">${badge(release)}
         <span>${escape(branchList(release))}</span><span>${escape(release.environment)}</span>
         <span>${escape(release.requester)} · ${escape(displayDate(release.created_at))}</span>
       </div>
       ${release.error_message ? `<p class="system-release-message system-release-error">${escape(release.error_message)}</p>` : ''}
+      ${release.deployment?.message ? `<p class="system-release-message">${escape(release.deployment.message)}</p>` : ''}
+      ${packages ? `<section><h3>交付包</h3><ul class="system-release-builds">${packages}</ul></section>` : ''}
       ${builds ? `<section><h3>流水线与产物</h3><ul class="system-release-builds">${builds}</ul></section>` : ''}
-      ${release.status === 'succeeded' && release.environment.includes('TFS 自动部署')
+      ${!release.deployment?.message && release.status === 'succeeded' && release.environment.includes('TFS 自动部署')
         ? '<p class="system-release-message muted">TFS 部署由项目配置触发，进度以 TFS 为准。</p>' : ''}
       ${output ? `<section><h3>执行进度</h3><ul class="system-release-output">${output}</ul></section>` : ''}`;
     if (markup !== detailMarkup) {
@@ -191,7 +225,7 @@
   function schedule() {
     clearTimeout(timer);
     if (active() && !document.hidden) {
-      const busy = data.releases.some(isRunning) || data.projects.some(project => project.active);
+      const busy = data.releases.some(isRunning) || data.targets.some(target => target.active);
       timer = setTimeout(open, busy ? 3500 : 15000);
     }
   }
@@ -199,7 +233,7 @@
   function open() {
     if (pending) return pending;
     pending = request(endpoint).then(result => {
-      data = result;
+      data = {...result, targets: result.targets || []};
       loadError = '';
       render();
     }).catch(error => {
@@ -214,39 +248,56 @@
     return pending;
   }
 
-  select.addEventListener('change', () => {
+  search.addEventListener('input', renderTargets);
+  choices.addEventListener('change', event => {
+    const id = event.target.dataset.packageId;
+    if (!id) return;
+    if (event.target.checked) selection.add(id);
+    else selection.delete(id);
     formMessage = '';
     renderSelection();
+  });
+  document.addEventListener('pointerdown', event => {
+    if (picker.open && !form.contains(event.target)) picker.open = false;
+  });
+  picker.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { picker.open = false; picker.querySelector('summary').focus(); }
   });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    const project = selected();
-    if (!project || project.active || submitting) return;
-    if (!attempt || attempt.project_id !== project.id || attempt.plan_sha256 !== project.plan_sha256) {
-      attempt = {id: newId(), project_id: project.id, plan_sha256: project.plan_sha256};
+    const targets = selected();
+    if (!targets.length || targets.some(target => target.active) || submitting) return;
+    const picks = targets.map(target => ({target_key: target.key, runner_id: target.runner_id, plan_sha256: target.plan_sha256}));
+    if (!attempt || JSON.stringify(attempt.targets) !== JSON.stringify(picks)) {
+      attempt = {id: newId(), targets: picks};
     }
     submitting = true;
     formMessage = '';
+    renderTargets();
     renderSelection();
     try {
-      const {release} = await request(endpoint, {method: 'POST', body: JSON.stringify(attempt)});
+      const {releases} = await request(endpoint + '/batches', {method: 'POST', body: JSON.stringify(attempt)});
       attempt = null;
-      if (isRunning(release)) project.active = true;
-      data.releases = [release, ...data.releases.filter(item => item.id !== release.id)];
+      for (const target of targets) target.active = true;
+      const identifiers = new Set(releases.map(release => release.id));
+      data.releases = [...releases, ...data.releases.filter(item => !identifiers.has(item.id))];
+      selection.clear();
+      picker.open = false;
       render();
       if (mobile) {
         const notice = document.getElementById('notice');
-        notice.textContent = '系统发版已提交';
+        notice.textContent = `已提交 ${releases.length} 项发版`;
         clearTimeout(noticeTimer);
         noticeTimer = setTimeout(() => { notice.textContent = ''; }, 4000);
       } else {
-        toast('系统发版已提交');
+        toast(`已提交 ${releases.length} 项发版`);
       }
     } catch (error) {
       formMessage = error.message;
     } finally {
       submitting = false;
+      renderTargets();
       renderSelection();
       if (pending) await pending;
       if (active()) void open();

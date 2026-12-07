@@ -51,6 +51,33 @@ def transaction() -> Iterator[sqlite3.Connection]:
             conn.close()
 
 
+SYSTEM_RELEASES_TABLE = """
+CREATE TABLE IF NOT EXISTS system_releases (
+    id TEXT PRIMARY KEY,
+    project_id INTEGER REFERENCES projects(id),
+    project_name TEXT NOT NULL,
+    requester_id INTEGER NOT NULL REFERENCES users(id),
+    runner_id TEXT NOT NULL,
+    simulation_mode INTEGER NOT NULL,
+    plan TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed','interrupted')),
+    stage TEXT NOT NULL DEFAULT '',
+    claim_token TEXT UNIQUE,
+    lease_until TEXT,
+    output TEXT NOT NULL DEFAULT '[]',
+    builds TEXT NOT NULL DEFAULT '[]',
+    error_message TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    completed_at TEXT,
+    target_key TEXT NOT NULL DEFAULT '',
+    batch_id TEXT NOT NULL DEFAULT '',
+    packages TEXT NOT NULL DEFAULT '[]',
+    deployment TEXT NOT NULL DEFAULT '{}'
+);
+"""
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -403,29 +430,7 @@ CREATE TABLE IF NOT EXISTS release_members (
     request_id TEXT PRIMARY KEY REFERENCES delivery_requests(id) ON DELETE CASCADE,
     scope TEXT NOT NULL, batch_id TEXT REFERENCES release_batches(id), created_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS system_releases (
-    id TEXT PRIMARY KEY,
-    project_id INTEGER NOT NULL REFERENCES projects(id),
-    project_name TEXT NOT NULL,
-    requester_id INTEGER NOT NULL REFERENCES users(id),
-    runner_id TEXT NOT NULL,
-    simulation_mode INTEGER NOT NULL,
-    plan TEXT NOT NULL,
-    status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed','interrupted')),
-    stage TEXT NOT NULL DEFAULT '',
-    claim_token TEXT UNIQUE,
-    lease_until TEXT,
-    output TEXT NOT NULL DEFAULT '[]',
-    builds TEXT NOT NULL DEFAULT '[]',
-    error_message TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL,
-    started_at TEXT,
-    completed_at TEXT
-);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_active_system_release_project
-ON system_releases(project_id) WHERE status IN ('queued','running');
-CREATE INDEX IF NOT EXISTS ix_system_release_runner ON system_releases(runner_id,status,created_at);
-CREATE INDEX IF NOT EXISTS ix_system_release_requester ON system_releases(requester_id,created_at DESC);
+""" + SYSTEM_RELEASES_TABLE + """
 CREATE TABLE IF NOT EXISTS system_release_emails (
     id INTEGER PRIMARY KEY,
     release_id TEXT NOT NULL REFERENCES system_releases(id) ON DELETE CASCADE,
@@ -454,6 +459,7 @@ def init_db() -> None:
     settings.repository_dir.mkdir(parents=True, exist_ok=True)
     with transaction() as conn:
         conn.executescript(SCHEMA)
+        _prepare_system_releases(conn)
         _migrate_schema(conn)
         conn.execute("CREATE VIEW IF NOT EXISTS visible_delivery_requests AS SELECT * FROM delivery_requests WHERE routing_superseded_by IS NULL")
         _seed_user(conn, "admin", "系统管理员", "admin@example.com", "admin", settings.bootstrap_admin_password)
@@ -485,6 +491,41 @@ def init_db() -> None:
     backfill_experiences()
 
 
+def _prepare_system_releases(conn: sqlite3.Connection) -> None:
+    """Allow catalog-only pipelines while preserving release IDs and mail references."""
+    conn.execute("PRAGMA foreign_keys=OFF")
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        columns = {item["name"]: item for item in conn.execute("PRAGMA table_info(system_releases)")}
+        if columns["project_id"]["notnull"]:
+            replacement = SYSTEM_RELEASES_TABLE.replace("system_releases", "system_releases_new", 1)
+            conn.execute(replacement)
+            names = ",".join(columns)
+            conn.execute(f"INSERT INTO system_releases_new({names}) SELECT {names} FROM system_releases")
+            conn.execute("DROP TABLE system_releases")
+            conn.execute("ALTER TABLE system_releases_new RENAME TO system_releases")
+        for table in ("system_releases", "system_release_emails"):
+            if conn.execute(f"PRAGMA foreign_key_check({table})").fetchone():
+                raise RuntimeError("系统发版历史记录迁移校验失败")
+        sql = (
+            """CREATE UNIQUE INDEX IF NOT EXISTS uq_active_legacy_release_project ON system_releases(project_id)
+               WHERE target_key='' AND status IN ('queued','running')""",
+            """CREATE UNIQUE INDEX IF NOT EXISTS uq_active_system_package_target ON system_releases(runner_id,target_key)
+               WHERE target_key<>'' AND status IN ('queued','running')""",
+            "CREATE INDEX IF NOT EXISTS ix_system_release_runner ON system_releases(runner_id,status,created_at)",
+            "CREATE INDEX IF NOT EXISTS ix_system_release_requester ON system_releases(requester_id,created_at DESC)",
+            "CREATE INDEX IF NOT EXISTS ix_system_release_batch ON system_releases(batch_id) WHERE batch_id<>''",
+        )
+        for statement in sql:
+            conn.execute(statement)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys=ON")
+
+
 def _migrate_schema(conn: sqlite3.Connection) -> None:
     """Apply additive migrations so an existing local database remains usable."""
     user_columns = {item["name"] for item in conn.execute("PRAGMA table_info(users)")}
@@ -493,6 +534,11 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
     qa_columns = {item["name"] for item in conn.execute("PRAGMA table_info(project_qa_turns)")}
     if "local_context" not in qa_columns:
         conn.execute("ALTER TABLE project_qa_turns ADD COLUMN local_context INTEGER NOT NULL DEFAULT 0")
+    qa_conversations = {item["name"] for item in conn.execute("PRAGMA table_info(project_qa_conversations)")}
+    if "group_id" not in qa_conversations:
+        conn.execute("ALTER TABLE project_qa_conversations ADD COLUMN group_id TEXT REFERENCES project_qa_groups(id) ON DELETE SET NULL")
+    if "custom_title" not in qa_conversations:
+        conn.execute("ALTER TABLE project_qa_conversations ADD COLUMN custom_title INTEGER NOT NULL DEFAULT 0")
     request_columns = {item["name"] for item in conn.execute("PRAGMA table_info(delivery_requests)")}
     if "routing_superseded_by" not in request_columns:
         conn.execute("ALTER TABLE delivery_requests ADD COLUMN routing_superseded_by TEXT")

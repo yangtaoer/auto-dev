@@ -109,17 +109,51 @@ def _expire(conn, *, conversation_id: str = "", runner_id: str = "") -> None:
 
 def list_conversations(actor: dict, search: str = "", offset: int = 0) -> dict:
     with transaction() as conn:
+        groups = [dict(row) for row in conn.execute(
+            "SELECT id,name FROM project_qa_groups WHERE owner_id=? ORDER BY created_at,id", (actor["id"],),
+        )]
         conversations = [dict(row) for row in conn.execute(
-            """SELECT c.id,c.title,c.project_key,c.updated_at,COALESCE(p.name,'') project_name,
-                      COALESCE((SELECT t.status FROM project_qa_turns t WHERE t.conversation_id=c.id
-                                ORDER BY t.created_at DESC,t.id DESC LIMIT 1),'') latest_status
+            """SELECT c.id,c.title,c.group_id,c.project_key,c.created_at,c.updated_at,
+                      COALESCE(p.name,'') project_name,t.id AS latest_turn_id,COALESCE(t.status,'') latest_status
                FROM project_qa_conversations c LEFT JOIN projects p ON p.project_key=c.project_key
+               LEFT JOIN project_qa_turns t ON t.id=(SELECT last.id FROM project_qa_turns last
+                 WHERE last.conversation_id=c.id ORDER BY last.created_at DESC,last.id DESC LIMIT 1)
                WHERE c.owner_id=? AND (instr(lower(c.title),lower(?))>0
                     OR instr(lower(COALESCE(p.name,'')),lower(?))>0)
                ORDER BY c.updated_at DESC,c.id DESC LIMIT 41 OFFSET ?""",
             (actor["id"], search.strip(), search.strip(), offset),
         )]
-    return {"conversations": conversations[:40], "has_more": len(conversations) > 40}
+    return {"conversations": conversations[:40], "groups": groups, "has_more": len(conversations) > 40}
+
+
+def create_group(actor: dict, name: str) -> dict:
+    name = " ".join(name.split())
+    if not name:
+        raise ValueError("请输入分组名称。")
+    with transaction() as conn:
+        conn.execute(
+            """INSERT INTO project_qa_groups(id,owner_id,name,created_at) VALUES(?,?,?,?)
+               ON CONFLICT(owner_id,name) DO NOTHING""",
+            (str(uuid.uuid4()), actor["id"], name, utc_now()),
+        )
+        return _one(conn, "SELECT id,name FROM project_qa_groups WHERE owner_id=? AND name=?", (actor["id"], name))
+
+
+def edit_conversation(identifier: str, actor: dict, title: str, group_id: str | None) -> dict:
+    title = " ".join(title.split())
+    if not title:
+        raise ValueError("请输入会话标题。")
+    with transaction() as conn:
+        _conversation(conn, identifier, actor)
+        if group_id and not conn.execute(
+            "SELECT 1 FROM project_qa_groups WHERE id=? AND owner_id=?", (group_id, actor["id"]),
+        ).fetchone():
+            raise LookupError("找不到这个分组。")
+        conn.execute(
+            "UPDATE project_qa_conversations SET title=?,custom_title=1,group_id=? WHERE id=?",
+            (title, group_id, identifier),
+        )
+        return _conversation(conn, identifier, actor)
 
 
 def create_conversation(identifier: str, actor: dict, project_key: str) -> dict:
@@ -312,7 +346,7 @@ def queue(conversation_id: str, actor: dict, *, identifier: str, question: str,
             for position, asset_id in enumerate(asset_ids + inherited)
         ])
         title = conversation["title"]
-        if title == "新对话":
+        if title == "新对话" and not conversation["custom_title"]:
             title = re.sub(r"\s+", " ", question)[:45] or assets[0]["filename"][:45]
         conn.execute(
             "UPDATE project_qa_conversations SET title=?,project_key=?,updated_at=? WHERE id=?",
