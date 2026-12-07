@@ -18,6 +18,10 @@ final class WorkspaceViewController: UIViewController, WKNavigationDelegate, WKD
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.websiteDataStore = .default()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+            configuration.applicationNameForUserAgent = [configuration.applicationNameForUserAgent, "AutoDevNative/\(version)"]
+                .compactMap { $0 }.joined(separator: " ")
+        }
         return WKWebView(frame: .zero, configuration: configuration)
     }()
 

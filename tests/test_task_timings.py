@@ -1,6 +1,8 @@
 import json
+import tempfile
 import unittest
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import patch
 
 from app.services.task_timings import intake_timing, stage_timings
@@ -108,3 +110,90 @@ class TaskTimingTests(unittest.TestCase):
         release["metadata"] = json.dumps(identity | {"buildId": 9, "result": "succeeded"})
         with patch("app.services.task_trace.rows", return_value=[receipt, release]):
             self.assertIsNone(for_request("task")["release"]["build_started_at"])
+
+
+class TaskExecutionTests(unittest.TestCase):
+    def setUp(self):
+        from app import db
+        from app.config import settings
+
+        self.db = db
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        original = {key: getattr(settings, key) for key in ("data_dir", "seed_demo", "environment")}
+        for key, value in dict(data_dir=Path(temporary.name), seed_demo=True, environment="development").items():
+            object.__setattr__(settings, key, value)
+        self.addCleanup(lambda: [object.__setattr__(settings, key, value) for key, value in original.items()])
+        db.init_db()
+        self.actor = db.row("SELECT * FROM users WHERE role='admin'")
+        self.project = db.row("SELECT * FROM projects")
+
+    def create(self, work_item=61001):
+        with patch.object(self.db, "utc_now", return_value=stamp("08:00:00")):
+            return self.db.create_delivery_request(self.project, self.actor["id"], work_item, "product_manual_review", [])
+
+    def update(self, request_id, time, **fields):
+        with patch.object(self.db, "utc_now", return_value=stamp(time)):
+            self.db.update_request(request_id, **fields)
+
+    def test_waiting_merge_freezes_totals_across_repeated_polls_and_resumes_after_each_wait(self):
+        from app.main import _analytics, dashboard, mobile_task_summary
+        from app.services.delivery import Mailer
+        from app.services.task_execution import durations
+
+        request_id = self.create()
+        self.update(request_id, "08:01:00", status="developing", started_at=stamp("08:01:00"))
+        self.update(request_id, "08:05:00", status="waiting_merge")
+        self.update(request_id, "08:20:00", status="waiting_merge", pr_id=12)
+        detail = self.db.request_detail(request_id)
+        for time in ("08:20:00", "09:05:00"):
+            self.assertEqual(durations([detail], now=datetime.fromisoformat(stamp(time)))[request_id], 240)
+        self.update(request_id, "09:05:00", status="developing")
+        self.update(request_id, "09:07:00", status="waiting_merge")
+        self.update(request_id, "09:17:00", status="releasing")
+        self.update(request_id, "09:20:00", status="delivered", completed_at=stamp("09:20:00"))
+
+        detail = self.db.request_detail(request_id)
+        self.assertEqual(detail["duration_seconds"], 540)
+        self.assertEqual(mobile_task_summary(detail, "request")["duration_seconds"], 540)
+        recent = next(item for item in dashboard(self.actor, compact=True)["recent"] if item["id"] == request_id)
+        self.assertEqual(recent["duration_seconds"], 540)
+        analytics = _analytics()
+        self.assertEqual(analytics["overview"]["avg_duration_seconds"], 540)
+        self.assertEqual(analytics["project_distribution"][0]["avg_duration_seconds"], 540)
+        self.assertIn(">9 分<", Mailer().delivery_html(detail))
+
+    def test_cancellation_stops_current_wait_and_overlapping_projects_count_work_once(self):
+        from app.services.task_execution import joint_duration
+
+        first, second = self.create(), self.create(61002)
+        self.update(first, "08:04:00", status="waiting_merge")
+        self.update(second, "08:02:00", status="developing", started_at=stamp("08:02:00"))
+        self.update(second, "08:06:00", status="waiting_merge")
+        with self.db.transaction() as conn:
+            end = stamp("08:09:00")
+            conn.execute("UPDATE delivery_requests SET status='cancelled', completed_at=?,updated_at=?",
+                         (end, end))
+        details = [self.db.request_detail(task_id) for task_id in (first, second)]
+        self.assertEqual([item["duration_seconds"] for item in details], [240, 240])
+        self.assertEqual(joint_duration(details), 360)
+
+    def test_existing_delivered_task_backfills_merge_wait_once(self):
+        request_id = self.create()
+        with self.db.transaction() as conn:
+            # Restore the pre-upgrade schema in the isolated fixture.
+            for trigger in ("task_pr_wait_insert", "task_pr_wait_start", "task_pr_wait_finish"):
+                conn.execute(f"DROP TRIGGER {trigger}")
+            conn.execute("DROP TABLE task_pr_waits")
+            conn.executemany(
+                """INSERT INTO delivery_events(request_id,event_type,level,message,created_at) VALUES(?,?,'info','',?)""",
+                [(request_id, event, stamp(time)) for event, time in (
+                    ("pr.waiting_merge", "08:10:00"), ("pr.merged", "09:00:00"), ("pr.merged", "09:00:30"),
+                )],
+            )
+            conn.execute("UPDATE delivery_requests SET status='delivered', completed_at=?,updated_at=? WHERE id=?",
+                         (stamp("09:06:00"), stamp("09:06:00"), request_id))
+        for _ in range(2):
+            self.db.init_db()
+            self.assertEqual(self.db.request_detail(request_id)["duration_seconds"], 960)
+            self.assertEqual(len(self.db.rows("SELECT request_id FROM task_pr_waits")), 1)

@@ -145,6 +145,16 @@ function detailHash(kind, id) {
   return "#detail/" + kind + "/" + id;
 }
 
+function executionTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "";
+  if (!seconds) return "不足 1 秒";
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 24) return Math.floor(hours / 24) + " 天 " + hours % 24 + " 小时";
+  if (hours) return hours + " 小时 " + minutes % 60 + " 分";
+  return minutes ? minutes + " 分 " + seconds % 60 + " 秒" : seconds + " 秒";
+}
+
 function taskCard(task) {
   const item = element("li");
   const link = element("a", "task-card");
@@ -301,7 +311,9 @@ function renderDetail(task) {
   const details = [taskTypes[task.task_type], task.project_name, task.requester_name].filter(Boolean).join(" · ");
   if (details) header.append(element("p", "detail-meta", details));
   const updated = timeLabel(task.updated_at, detailDate);
-  if (updated) header.append(element("p", "detail-meta", "更新于 " + updated));
+  const elapsed = executionTime(task.duration_seconds);
+  const timing = [updated && "更新于 " + updated, elapsed && "执行耗时 " + elapsed].filter(Boolean);
+  if (timing.length) header.append(element("p", "detail-meta", timing.join(" · ")));
   const body = [header];
   if (task.activity) {
     const section = detailSection("当前进展");

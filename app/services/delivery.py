@@ -828,7 +828,9 @@ class Mailer:
             return html.escape(text).replace("\n", "<br>")
 
         try:
-            duration_seconds = max(0, int((_parse_mail_datetime(end_at) - _parse_mail_datetime(started_at)).total_seconds()))
+            duration_seconds = detail.get("duration_seconds")
+            if duration_seconds is None:
+                duration_seconds = max(0, int((_parse_mail_datetime(end_at) - _parse_mail_datetime(started_at)).total_seconds()))
             duration_parts = []
             days, remainder = divmod(duration_seconds, 86400)
             hours, remainder = divmod(remainder, 3600)

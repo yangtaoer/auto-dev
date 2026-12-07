@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -103,6 +104,14 @@ public final class MainActivity extends Activity {
 
     private void configureWebView() {
         WebSettings settings = web.getSettings();
+        try {
+            String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            if (version != null) {
+                settings.setUserAgentString(settings.getUserAgentString() + " AutoDevNative/" + version);
+            }
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // The workspace can still show its web version.
+        }
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);

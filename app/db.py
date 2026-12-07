@@ -19,6 +19,7 @@ from .domain import (
     TaskType,
 )
 from .security import hash_password
+from .services import task_execution
 
 
 _write_lock = threading.RLock()
@@ -448,7 +449,8 @@ CREATE INDEX IF NOT EXISTS ix_system_release_emails_ready ON system_release_emai
 
 from .services.workshop_schema import SCHEMA as WORKSHOP_SCHEMA
 from .services.project_qa_schema import SCHEMA as PROJECT_QA_SCHEMA
-SCHEMA += WORKSHOP_SCHEMA + PROJECT_QA_SCHEMA
+BASE_SCHEMA = SCHEMA + WORKSHOP_SCHEMA + PROJECT_QA_SCHEMA
+SCHEMA = BASE_SCHEMA + task_execution.SCHEMA
 
 
 def init_db() -> None:
@@ -458,8 +460,9 @@ def init_db() -> None:
     settings.delivery_dir.mkdir(parents=True, exist_ok=True)
     settings.repository_dir.mkdir(parents=True, exist_ok=True)
     with transaction() as conn:
-        conn.executescript(SCHEMA)
+        conn.executescript(BASE_SCHEMA)
         _prepare_system_releases(conn)
+        task_execution.initialize(conn)
         _migrate_schema(conn)
         conn.execute("CREATE VIEW IF NOT EXISTS visible_delivery_requests AS SELECT * FROM delivery_requests WHERE routing_superseded_by IS NULL")
         _seed_user(conn, "admin", "系统管理员", "admin@example.com", "admin", settings.bootstrap_admin_password)
@@ -1151,6 +1154,7 @@ def request_detail(request_id: str) -> dict[str, Any] | None:
     request["steps"] = rows("SELECT * FROM delivery_steps WHERE request_id=?", (request_id,))
     request["steps"].sort(key=lambda item: step_order.get(item["step_code"], len(step_order)))
     current_time = datetime.now(UTC)
+    request["duration_seconds"] = task_execution.durations([request], now=current_time)[request_id]
     for step in request["steps"]:
         step["duration_seconds"] = _step_duration_seconds(step, current_time)
     request["events"] = rows("SELECT * FROM delivery_events WHERE request_id=? ORDER BY id DESC LIMIT 100", (request_id,))

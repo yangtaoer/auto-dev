@@ -130,6 +130,15 @@
           <div><h2 id="account-name"></h2><p id="account-username"></p></div>
           <span id="account-role" class="role"></span>
         </div>
+        <div class="panel app-info" aria-label="版本与更新">
+          <div class="app-info-row">
+            <span>{{ 'App 版本' if native_app_version else '工作台版本' }}</span>
+            <strong id="installed-app-version">{{ native_app_version or app_version }}</strong>
+          </div>
+          <a class="app-info-row" href="/official/#download">
+            <span>产品发布与下载</span><span aria-hidden="true">↗</span>
+          </a>
+        </div>
         <p id="account-message" class="message error" role="alert" hidden></p>
         <button id="logout" class="outline" type="button">退出登录</button>
       </section>

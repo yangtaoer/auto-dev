@@ -300,8 +300,12 @@ legend { padding-inline: 5px; font-size: 14px; font-weight: 750; }
 .account-card { display: flex; gap: 12px; align-items: center; }
 .account-card h2 { font-size: 16px; overflow-wrap: anywhere; }
 .account-card p { margin-block-start: 3px; }
+.app-info { margin-block-start: 12px; padding-block: 0; }
+.app-info-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-size: 14px; }
+.app-info-row strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.app-info-row + .app-info-row { border-block-start: 1px solid var(--line); color: var(--accent); }
 .role { margin-inline-start: auto; flex: none; color: var(--accent); font-size: 12px; }
-.account-card + .message { margin-block-start: 12px; }
+.app-info + .message { margin-block-start: 12px; }
 
 .starting { display: grid; min-block-size: 75vh; place-content: center; justify-items: center; gap: 9px; color: var(--muted); }
 .starting img { inline-size: 44px; block-size: 44px; }

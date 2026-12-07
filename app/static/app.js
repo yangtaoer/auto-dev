@@ -20,7 +20,7 @@ const escapeHtml = (value='') => String(value).replace(/[&<>'"]/g, c=>({'&':'&am
 const editorialIcon = name => globalThis.AutoDevThemeIcons?.markup(name) || `<svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#${name}"></use></svg>`;
 const fmt = value => value ? new Intl.DateTimeFormat('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(value)) : '—';
 const fmtStepTime = value => value ? new Intl.DateTimeFormat('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(value)) : '—';
-const fmtDuration = value => {const seconds=Number(value);if(!Number.isFinite(seconds)||seconds<0)return '—';if(seconds<60)return `${Math.max(1,Math.round(seconds))} 秒`;const minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60),days=Math.floor(hours/24);if(days)return `${days} 天 ${hours%24} 小时`;if(hours)return `${hours} 小时 ${minutes%60} 分`;return `${minutes} 分`;};
+const fmtDuration = value => {const seconds=Number(value);if(value==null||!Number.isFinite(seconds)||seconds<0)return '—';if(seconds===0)return '不足 1 秒';if(seconds<60)return `${Math.max(1,Math.round(seconds))} 秒`;const minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60),days=Math.floor(hours/24);if(days)return `${days} 天 ${hours%24} 小时`;if(hours)return `${hours} 小时 ${minutes%60} 分`;return `${minutes} 分`;};
 const stepTiming = step => {if(!step.started_at)return '<div class="timeline-times pending-time"><span>尚未开启</span></div>';const finished=step.finished_at?`<span>完成 <time>${escapeHtml(fmtStepTime(step.finished_at))}</time></span>`:'<span class="running-time">正在运行</span>';return `<div class="timeline-times"><span>开启 <time>${escapeHtml(fmtStepTime(step.started_at))}</time></span>${finished}<strong>耗时 ${escapeHtml(fmtDuration(step.duration_seconds))}</strong></div>`};
 const REVIEW_MODES = new Set(['sichuan_auto_review','product_manual_review']);
 const DELIVERY_OPTION_LABELS = {merge_screenshot:'代码合并截图',license_request:'License 申请',auto_release:'自动发版'};
@@ -61,7 +61,12 @@ function artifactLinks(artifacts, deliveryMode='', deliveryOptions=null) {
     return artifactFileTag(artifact);
   }).join('');
 }
-const requestDuration = record => {if(!record.created_at&&!record.started_at)return Number.isFinite(Number(record.duration_seconds))?Number(record.duration_seconds):null;const start=new Date(record.created_at||record.started_at).getTime(),end=new Date(record.completed_at||Date.now()).getTime();return Number.isFinite(start)&&Number.isFinite(end)?Math.max(0,(end-start)/1000):null};
+const requestDuration = record => {
+  if (Number.isFinite(record.duration_seconds)) return record.duration_seconds;
+  if (record.record_type !== 'intake' && !record.intake_id) return null;
+  const start = Date.parse(record.created_at), finish = record.completed_at ? Date.parse(record.completed_at) : Date.now();
+  return Number.isFinite(start) && Number.isFinite(finish) ? Math.max(0, (finish - start) / 1000) : null;
+};
 const requestPullRequests = record => {const states=Array.isArray(record.repository_states)?record.repository_states:[];const items=states.filter(item=>item.pr_url).map(item=>({repository:item.repository_short_name||item.name||'代码仓库',id:item.pr_id,url:item.pr_url,merged:!!item.merge_commit}));if(!items.length&&record.pr_url)items.push({repository:'主仓库',id:record.pr_id,url:record.pr_url,merged:!!record.merge_commit});return items};
 const pendingPrLinks = record => record.status==='waiting_merge'?requestPullRequests(record).map(item=>`<a class="artifact-link pr-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${escapeHtml(item.repository)} · PR #${escapeHtml(item.id)} ↗</a>`).join(''):'';
 const deliveryLinks = record => (pendingPrLinks(record)+artifactLinks(record.artifacts,record.delivery_mode,record.delivery_options))||'<span class="muted">—</span>';

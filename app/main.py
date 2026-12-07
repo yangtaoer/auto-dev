@@ -72,7 +72,7 @@ from .services.artifact_contract import changed_asset_kind
 from .services.delivery import ArtifactService, Mailer
 from .services.delivery_sql import JOINT_SQL_BUNDLE_NAME, delivery_script_problem, prefer_consolidated_sql
 from .services.blocker_summary import summarize_blocker
-from .services import task_start_mail
+from .services import task_execution, task_start_mail
 from .services.tfs import TfsClient, recoverable_preflight_failure
 from .services import business_logic_diagrams, project_learning, model_settings, release_coordination, stage_recovery, task_controls, task_workbench, request_followups, ui_preferences, ui_media
 from .services.system_release_catalog import PackageTarget, ReleaseTarget, TargetKey
@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.63",
+    version="1.0-Beta.64",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -709,6 +709,7 @@ def joint_child_summary(child: dict[str, Any]) -> dict[str, Any]:
         "started_at": public.get("started_at"),
         "completed_at": public.get("completed_at"),
         "updated_at": public.get("updated_at"),
+        "duration_seconds": public.get("duration_seconds"),
         "joint_project_index": public.get("joint_project_index"),
         "joint_project_count": public.get("joint_project_count"),
     }
@@ -766,6 +767,7 @@ def joint_request_detail(joint_group_id: str) -> dict[str, Any]:
             "created_at": intake.get("created_at") or detail.get("created_at"),
             "started_at": min(started_values) if started_values else detail.get("started_at"),
             "completed_at": max(completed_values) if completed_values else intake.get("completed_at"),
+            "duration_seconds": task_execution.joint_duration(children),
             "notification_emails": intake.get("notification_emails") or detail.get("notification_emails"),
             "classification_summary": intake.get("classification_summary") or [],
             "matched_project_keys": intake.get("matched_project_keys") or [],
@@ -1154,8 +1156,8 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
             tuple(request_ids),
         ):
             artifact_map.setdefault(artifact["request_id"], []).append(public_artifact(artifact))
-    terminal_statuses = {"delivered", "failed", "rejected", "cancelled"}
     current_time = datetime.now(UTC)
+    durations = task_execution.durations([*active_requests, *recent_requests], now=current_time)
     previews = task_trace.dashboard_previews([item["id"] for item in active_requests])
     runner_details = {rid: json_value(runner.get("detail"), {}) for rid, runner in runners_by_id.items()}
     reported_active = {rid: set(details.get("current_request_ids") or []) for rid, details in runner_details.items()}
@@ -1189,16 +1191,7 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
         item["repository_states"] = json_value(item.get("repository_states"), [])
         if compact:
             compact_task_record(item)
-        started_value = item.get("created_at") or item.get("started_at")
-        ended_value = item.get("completed_at")
-        if not ended_value and item.get("status") in terminal_statuses:
-            ended_value = item.get("updated_at")
-        try:
-            started = datetime.fromisoformat(started_value) if started_value else None
-            ended = datetime.fromisoformat(ended_value) if ended_value else current_time
-            item["duration_seconds"] = max(0, int((ended - started).total_seconds())) if started else None
-        except (TypeError, ValueError):
-            item["duration_seconds"] = None
+        item["duration_seconds"] = durations[item["id"]]
     for item in runners:
         item["online"] = online_by_runner[item["runner_id"]]
         runner_detail = runner_details[item["runner_id"]]
@@ -1376,7 +1369,7 @@ def delivery_records(
             artifact_map.setdefault(artifact["request_id"], []).append(public_artifact(artifact))
 
     current_time = datetime.now(UTC)
-    terminal_statuses = {item.value for item in TERMINAL_STATUSES}
+    durations = task_execution.durations(items, now=current_time)
     runners_by_id = {runner["runner_id"]: runner for runner in rows("SELECT runner_id,state,last_seen_at FROM runners")}
     online_by_runner = {key: runner_record_online(runner, now=current_time) for key, runner in runners_by_id.items()}
     for item in items:
@@ -1398,16 +1391,7 @@ def delivery_records(
         item["repository_states"] = json_value(item.get("repository_states"), [])
         if compact:
             compact_task_record(item)
-        started_value = item.get("created_at") or item.get("started_at")
-        ended_value = item.get("completed_at")
-        if not ended_value and item.get("status") in terminal_statuses:
-            ended_value = item.get("updated_at")
-        try:
-            started = datetime.fromisoformat(started_value) if started_value else None
-            ended = datetime.fromisoformat(ended_value) if ended_value else current_time
-            item["duration_seconds"] = max(0, int((ended - started).total_seconds())) if started else None
-        except (TypeError, ValueError):
-            item["duration_seconds"] = None
+        item["duration_seconds"] = durations[item["id"]]
     return {
         "items": items,
         "pagination": {
@@ -1435,14 +1419,21 @@ def admin_analytics(_: Annotated[dict, Depends(admin_user)], response: Response)
 
 
 def _analytics() -> dict:
+    completed = rows("""SELECT id,project_id,started_at,created_at,completed_at
+                         FROM visible_delivery_requests WHERE completed_at IS NOT NULL""")
+    durations = task_execution.durations(completed)
+    by_project: dict[int, list[int]] = {}
+    for item in completed:
+        seconds = durations[item["id"]]
+        if seconds is not None:
+            by_project.setdefault(item["project_id"], []).append(seconds)
+    all_seconds = [seconds for project in by_project.values() for seconds in project]
     overview = row(
         """SELECT COUNT(*) total,
                   SUM(CASE WHEN status='delivered' THEN 1 ELSE 0 END) delivered,
                   SUM(CASE WHEN status IN ('failed','rejected') THEN 1 ELSE 0 END) failed,
                   SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END) cancelled,
-                  SUM(CASE WHEN status NOT IN ('delivered','failed','rejected','cancelled') THEN 1 ELSE 0 END) active,
-                  AVG(CASE WHEN completed_at IS NOT NULL
-                      THEN (julianday(completed_at)-julianday(COALESCE(started_at,created_at)))*86400 END) avg_duration_seconds
+                  SUM(CASE WHEN status NOT IN ('delivered','failed','rejected','cancelled') THEN 1 ELSE 0 END) active
            FROM visible_delivery_requests"""
     ) or {}
     total = int(overview.get("total") or 0)
@@ -1450,7 +1441,7 @@ def _analytics() -> dict:
     overview["success_rate"] = round(delivered * 100 / total, 1) if total else 0
     for key in ("total", "delivered", "failed", "cancelled", "active"):
         overview[key] = int(overview.get(key) or 0)
-    overview["avg_duration_seconds"] = int(overview.get("avg_duration_seconds") or 0)
+    overview["avg_duration_seconds"] = sum(all_seconds) // len(all_seconds) if all_seconds else 0
 
     status_distribution = rows(
         "SELECT status name,COUNT(*) value FROM visible_delivery_requests GROUP BY status ORDER BY value DESC"
@@ -1459,11 +1450,9 @@ def _analytics() -> dict:
         "SELECT delivery_mode name,COUNT(*) value FROM visible_delivery_requests GROUP BY delivery_mode ORDER BY value DESC"
     )
     project_distribution = rows(
-        """SELECT p.name,p.project_key,COUNT(*) total,
+        """SELECT p.id AS project_id,p.name,p.project_key,COUNT(*) total,
                   SUM(CASE WHEN r.status='delivered' THEN 1 ELSE 0 END) delivered,
-                  SUM(CASE WHEN r.status IN ('failed','rejected') THEN 1 ELSE 0 END) failed,
-                  AVG(CASE WHEN r.completed_at IS NOT NULL
-                      THEN (julianday(r.completed_at)-julianday(COALESCE(r.started_at,r.created_at)))*86400 END) avg_duration_seconds
+                  SUM(CASE WHEN r.status IN ('failed','rejected') THEN 1 ELSE 0 END) failed
            FROM visible_delivery_requests r JOIN projects p ON p.id=r.project_id
            GROUP BY p.id,p.name,p.project_key ORDER BY total DESC,p.name LIMIT 20"""
     )
@@ -1471,7 +1460,8 @@ def _analytics() -> dict:
         item["total"] = int(item.get("total") or 0)
         item["delivered"] = int(item.get("delivered") or 0)
         item["failed"] = int(item.get("failed") or 0)
-        item["avg_duration_seconds"] = int(item.get("avg_duration_seconds") or 0)
+        seconds = by_project.get(item.pop("project_id"), [])
+        item["avg_duration_seconds"] = sum(seconds) // len(seconds) if seconds else 0
     requester_distribution = rows(
         """SELECT u.display_name name,COUNT(*) value,
                   SUM(CASE WHEN r.status='delivered' THEN 1 ELSE 0 END) delivered
@@ -1801,6 +1791,8 @@ def get_request_intake(intake_id: str, user: Annotated[dict, Depends(current_use
     intake["runner_online"] = online
     intake["joint"] = len(children) > 1
     intake["children"] = [joint_child_summary(child) for child in children]
+    if children:
+        intake["duration_seconds"] = task_execution.joint_duration(children)
     analysis_task = intake.get("task_type") == TaskType.ANALYSIS.value
     if intake["status"] in {"queued", "claimed"}:
         intake["display_status"] = "routing" if online else "waiting_runner"
@@ -3226,10 +3218,15 @@ def mobile_page(request: Request):
             )
         set_session_cookie(response, token, persistent=True)
         return response
+    native_version = re.search(
+        r"(?:^|\s)AutoDevNative/(\d{1,4}\.\d{1,3}(?:\.\d{1,3}|-Beta\.\d{1,3}))(?=\s|$)",
+        request.headers.get("user-agent", ""),
+    )
     return templates.TemplateResponse(
         request,
         "mobile.html",
-        {"app_version": app.version, "mobile_view": view},
+        {"app_version": app.version, "mobile_view": view,
+         "native_app_version": native_version.group(1) if native_version else ""},
         headers=MOBILE_HEADERS,
     )
 
@@ -3306,6 +3303,7 @@ def mobile_task_summary(item: dict, kind: str) -> dict:
         "activity": public_engine_text(item.get("display_message") or item.get("current_activity")),
         "updated_at": item.get("updated_at") or item.get("created_at"),
         "created_at": item.get("created_at"),
+        "duration_seconds": item.get("duration_seconds"),
     }
 
 

@@ -1,19 +1,19 @@
 {
-  "version": "1.0-Beta.63",
+  "version": "1.0-Beta.64",
   "packages": {
-    "AutoDev-1.0-Beta.63-Android-debug.apk": {
+    "AutoDev-1.0-Beta.64-Android-debug.apk": {
       "bytes": 94695,
-      "sha256": "7219e947d25eb0727afbba6f292563a62ae30060710e3ddfc2772ab617df7512",
+      "sha256": "7ec42c09b67b8679193d9b6e4d19d10f7d038ebed41e33d3453ccf9f13aa109e",
       "media_type": "application/vnd.android.package-archive"
     },
-    "AutoDev-1.0-Beta.63-HarmonyOS-unsigned.hap": {
-      "bytes": 115373,
-      "sha256": "93ba116e87f8c80dc8cc470899f5d5217ad4819b360000abb365f9b35ec8ac25",
+    "AutoDev-1.0-Beta.64-HarmonyOS-unsigned.hap": {
+      "bytes": 116058,
+      "sha256": "ea3468f34c0f6301d47eb524ff54a0fa428e618a4af1d06bb67828cc4e021ff1",
       "media_type": "application/octet-stream"
     },
-    "AutoDev-1.0-Beta.63-iOS-Source.zip": {
-      "bytes": 175339,
-      "sha256": "ccc790b42cb8bd1542dfc9c029368f64310827ab1598b15521c82003b90fb8ca",
+    "AutoDev-1.0-Beta.64-iOS-Source.zip": {
+      "bytes": 175470,
+      "sha256": "868efd38ab0261be7f75e1fb7da294627138106bb405c43ad2c46bf36cf0801b",
       "media_type": "application/zip"
     }
   },
@@ -121,6 +121,21 @@
     "AutoDev-1.0-Beta.62-iOS-Source.zip": {
       "bytes": 175340,
       "sha256": "eed34ff95a3b3c923d322bb8466c4ad5cd733db7a0585b515d612aa65070c4d7",
+      "media_type": "application/zip"
+    },
+    "AutoDev-1.0-Beta.63-Android-debug.apk": {
+      "bytes": 94695,
+      "sha256": "7219e947d25eb0727afbba6f292563a62ae30060710e3ddfc2772ab617df7512",
+      "media_type": "application/vnd.android.package-archive"
+    },
+    "AutoDev-1.0-Beta.63-HarmonyOS-unsigned.hap": {
+      "bytes": 115373,
+      "sha256": "93ba116e87f8c80dc8cc470899f5d5217ad4819b360000abb365f9b35ec8ac25",
+      "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.63-iOS-Source.zip": {
+      "bytes": 175339,
+      "sha256": "ccc790b42cb8bd1542dfc9c029368f64310827ab1598b15521c82003b90fb8ca",
       "media_type": "application/zip"
     }
   }

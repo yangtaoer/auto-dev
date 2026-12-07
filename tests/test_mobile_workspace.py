@@ -36,6 +36,21 @@ def check(response, status):
             )
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
 
+    def test_account_links_to_product_release_and_shows_the_installed_app_version(self):
+        self.check('''
+            with TestClient(app) as client:
+                assert 'id="installed-app-version">' + app.version + '</strong>' in client.get("/mobile/").text
+                for version in ("1.0-Beta.63", "1.0.63"):
+                    page = client.get("/mobile/", headers={"User-Agent": f"Mozilla/5.0 AutoDevNative/{version}"})
+                    assert f'id="installed-app-version">{version}</strong>' in page.text
+                    assert f'name="autodev-version" content="{app.version}"' in page.text
+                    assert "App 版本" in page.text and 'href="/official/#download"' in page.text
+                official = client.get("/official/").text
+                assert 'id="download"' in official
+                for package in ("Android-debug.apk", "HarmonyOS-unsigned.hap", "iOS-Source.zip"):
+                    assert f'href="./downloads/AutoDev-{app.version}-{package}"' in official
+        ''')
+
     def test_mobile_login_persists_and_authenticates_the_shared_workspaces(self):
         self.check('''
             from unittest.mock import patch

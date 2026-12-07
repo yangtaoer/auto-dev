@@ -1,5 +1,5 @@
 import { webview } from '@kit.ArkWeb';
-import { common } from '@kit.AbilityKit';
+import { bundleManager, common } from '@kit.AbilityKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { promptAction } from '@kit.ArkUI';
 import { restoreWorkspaceSession, saveWorkspaceSession } from './DeviceSession';
@@ -93,6 +93,12 @@ struct Index {
         .multiWindowAccess(false)
         .onControllerAttached(() => {
           this.attached = true;
+          try {
+            const bundle = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+            this.controller.setCustomUserAgent(this.controller.getUserAgent() + ' AutoDevNative/' + bundle.versionName);
+          } catch (_) {
+            // The workspace can still show its web version.
+          }
           this.download.onBeforeDownload((item: webview.WebDownloadItem) => {
             if (!DOWNLOAD_PATH.test(item.getUrl())) {
               item.cancel();
