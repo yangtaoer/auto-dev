@@ -3165,6 +3165,7 @@ else:
             "aba-network-command": ("阿坝网络发令", "sichuan_auto_review", 9),
             "guangan-network-command": ("广安网络发令", "sichuan_auto_review", 9),
             "bazhong-network-command": ("巴中网络发令", "sichuan_auto_review", 9),
+            "leshan-network-command": ("乐山网络发令", "sichuan_auto_review", 9),
             "luzhou-network-command": ("泸州网络发令", "sichuan_auto_review", 9),
             "suining-network-command": ("遂宁网络发令", "sichuan_auto_review", 9),
             "ziyang-network-command": ("资阳网络发令", "sichuan_auto_review", 9),
@@ -3205,12 +3206,19 @@ else:
             ],
         )
         self.assertEqual(len(luzhou["repository_tfs_paths"]), 9)
+        leshan = projects["leshan-network-command"]
+        leshan_repositories = {Path(value).name for value in leshan["repository_paths"]}
+        self.assertEqual(set(leshan["repository_tfs_paths"]), leshan_repositories)
+        self.assertIn("dcsd-certify-ui-sichuandd-dm", leshan_repositories)
+        self.assertNotIn("dcsd-notice-srv-sichuandd", leshan_repositories)
+        self.assertEqual(leshan["quality_profile"]["repository_composition"]["maven_profile"], "sichuanls")
         for key in (
             "sichuan-dispatch-network-command",
             "chongqing-dispatch-network-command",
             "aba-network-command",
             "guangan-network-command",
             "bazhong-network-command",
+            "leshan-network-command",
             "luzhou-network-command",
             "suining-network-command",
             "ziyang-network-command",
@@ -3225,6 +3233,9 @@ else:
             ("【阿坝网络发令】功能优化", "aba-network-command", "XiNanArea-New\\四川省区团队"),
             ("【广安网络发令】功能优化", "guangan-network-command", "XiNanArea-New\\四川省区团队"),
             ("【巴中网络发令】功能优化", "bazhong-network-command", "XiNanArea-New\\四川省区团队"),
+            ("【乐山网络发令】功能优化", "leshan-network-command", "XiNanArea-New\\四川省区团队"),
+            ("【乐山网络发令系统】功能优化", "leshan-network-command", "XiNanArea-New\\四川省区团队"),
+            ("【乐山网络发令APP】功能优化", "network-command-app", "XiNanArea-New\\四川省区团队"),
             ("【泸州网络发令】功能优化", "luzhou-network-command", "XiNanArea-New\\四川省区团队"),
             ("【遂宁网络发令】功能优化", "suining-network-command", "XiNanArea-New\\四川省区团队"),
             ("【资阳网络发令】功能优化", "ziyang-network-command", "XiNanArea-New\\四川省区团队"),

@@ -1,0 +1,68 @@
+{
+  "project_key": "leshan-network-command",
+  "name": "乐山网络发令",
+  "enabled": true,
+  "simulation_mode": false,
+  "delivery_mode": "sichuan_auto_review",
+  "allow_requirement_override": false,
+  "tfs_collection_url": "http://dev.tellhowsoft.com/DefaultCollection",
+  "tfs_project": "XiNanArea-New",
+  "tfs_area_path": "XiNanArea-New\\四川省区团队",
+  "reviewer_name": "朱星舟",
+  "routing_title_keywords": ["乐山网络发令系统", "四川乐山网络发令", "乐山网络下令"],
+  "allowed_work_item_types": ["用户情景"],
+  "allowed_states": ["新建", "已评审"],
+  "repository_path": "C:\\work\\workSpaceTellHow\\dcsd-springboot-sichuanls\\dcsd-direct-ui-sichuanls",
+  "repository_paths": [
+    "C:\\work\\workSpaceTellHow\\dcsd-springboot-sichuanls\\dcsd-notice-srv-sichuandd-dm",
+    "C:\\work\\workSpaceTellHow\\dcsd-springboot-sichuanls\\dcsd-notice-ui-sichuanls",
+    "C:\\work\\workSpaceTellHow\\dcsd-springboot-sichuanls\\dcsd-direct-ui-sichuanls",
+    "C:\\work\\workSpaceTellHow\\dcsd-springboot-sichuanls\\dcsd-homepage-ui-sichuanls",
+    "C:\\work\\workSpaceTellHow\\dcsd-springboot-sichuanls\\dcsd-certify-ui-sichuandd-dm",
+    "C:\\work\\workSpaceTellHow\\dcsd-springboot-sichuanls\\dcsd-report-ui-sichuanls",
+    "C:\\work\\workSpaceTellHow\\dcsd-springboot-sichuanls\\dcsd-permit-ui-sichuandd",
+    "C:\\work\\workSpaceTellHow\\dcsd-springboot-sichuanls\\dcsd-extrawork-ui-sichuandd",
+    "C:\\work\\workSpaceTellHow\\dcsd-springboot-sichuanls\\dcsd-springboot-starter"
+  ],
+  "repository_tfs_paths": {
+    "dcsd-notice-srv-sichuandd-dm": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_git/dcsd-notice-srv-sichuandd-dm",
+    "dcsd-notice-ui-sichuanls": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_git/dcsd-notice-ui-sichuanls",
+    "dcsd-direct-ui-sichuanls": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_git/dcsd-direct-ui-sichuanls",
+    "dcsd-homepage-ui-sichuanls": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_git/dcsd-homepage-ui-sichuanls",
+    "dcsd-certify-ui-sichuandd-dm": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_git/dcsd-certify-ui-sichuandd-dm",
+    "dcsd-report-ui-sichuanls": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_git/dcsd-report-ui-sichuanls",
+    "dcsd-permit-ui-sichuandd": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_git/dcsd-permit-ui-sichuandd",
+    "dcsd-extrawork-ui-sichuandd": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_git/dcsd-extrawork-ui-sichuandd",
+    "dcsd-springboot-starter": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_git/dcsd-springboot-starter"
+  },
+  "base_branch": "dev",
+  "repository_base_branches": {},
+  "quality_profile": {
+    "repository_composition": {
+      "starter_repository": "dcsd-springboot-starter",
+      "maven_profile": "sichuanls"
+    }
+  },
+  "build_command": "pwsh.exe -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\yangt\\Documents\\全自助需求研发交付\\local-runner\\project-scripts\\network-command-review.ps1\"",
+  "package_patterns": [],
+  "sql_patterns": ["*.sql", "**/*.sql"],
+  "config_patterns": [
+    "**/*.yml",
+    "**/*.yaml",
+    "**/*.properties",
+    "**/*.conf",
+    "**/*.ini",
+    "**/*.cfg",
+    "**/config/*.js",
+    "**/config/*.json",
+    "**/*config*.xml",
+    "**/application*.xml",
+    "deploy/*.sh",
+    "deploy/*.ps1",
+    "**/*.template",
+    "**/*.example"
+  ],
+  "protected_patterns": ["**/production/**", "**/*prod*.yml", "**/*prod*.yaml", "**/*prod*.properties"],
+  "notification_cc": "",
+  "runner_id": "yangtao-pc"
+}
