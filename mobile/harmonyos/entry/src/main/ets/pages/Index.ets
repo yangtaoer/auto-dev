@@ -5,7 +5,7 @@ import { promptAction } from '@kit.ArkUI';
 import { restoreWorkspaceSession, saveWorkspaceSession } from './DeviceSession';
 
 const WORKSPACE_URL: string = 'https://auto.yangtaoer.com.cn/mobile/';
-const DOWNLOAD_PATH: RegExp = /^https:\/\/auto\.yangtaoer\.com\.cn\/api\/project-qa\/conversations\/[0-9a-f-]{36}\/assets\/[0-9a-f-]{36}\?download=1$/i;
+const DOWNLOAD_PATH: RegExp = /^https:\/\/auto\.yangtaoer\.com\.cn\/api\/project-qa\/conversations\/[0-9a-f-]{36}\/assets\/[0-9a-f-]{36}\?download=1(?:&review=1)?$/i;
 
 function isWorkspace(url: string): boolean {
   return url === WORKSPACE_URL || url.startsWith(WORKSPACE_URL + '?') || url.startsWith(WORKSPACE_URL + '#');

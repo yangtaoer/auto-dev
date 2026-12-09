@@ -53,6 +53,11 @@
           <h1>系统问答</h1>
         </div>
         <div class="qa-top-controls">
+          {% if user.role == 'admin' %}
+          <button class="qa-control qa-review-toggle" type="button" id="qa-review-toggle" aria-expanded="false" aria-controls="qa-review">
+            {{ icon('user') }} <span id="qa-review-toggle-label">问答审阅</span>
+          </button>
+          {% endif %}
           <button type="button" class="qa-control appearance-trigger" id="open-appearance" aria-label="选择个人主题">
             <span aria-hidden="true" class="qa-appearance-icon">◐</span>
             <span id="appearance-current-name">{{ appearance_theme.name }}</span>
@@ -93,6 +98,46 @@
             </form>
           </div>
         </main>
+        {% if user.role == 'admin' %}
+        <section class="qa-review" id="qa-review" aria-label="问答审阅" data-panel="list" hidden>
+          <aside class="qa-review-library" aria-labelledby="qa-review-title">
+            <div class="qa-review-library-head">
+              <h2 id="qa-review-title">问答审阅</h2>
+              <button class="qa-control qa-icon-only" type="button" id="qa-review-refresh" aria-label="刷新审阅列表" title="刷新审阅列表">{{ icon('refresh') }}</button>
+            </div>
+            <label class="qa-search">
+              {{ icon('search') }}
+              <input type="search" id="qa-review-search" placeholder="搜标题、问题或用户名" aria-label="搜索会话标题、问题或用户名" maxlength="140">
+            </label>
+            <label class="qa-review-user-filter" for="qa-review-user">
+              <span>用户</span>
+              <select class="qa-control" id="qa-review-user"><option value="">全部用户</option></select>
+            </label>
+            <div class="qa-review-library-scroll" id="qa-review-list-scroll">
+              <p class="qa-review-note" id="qa-review-list-status" role="status" hidden></p>
+              <ul class="qa-review-list" id="qa-review-list" aria-label="可审阅的会话"></ul>
+              <button class="qa-control qa-review-more" type="button" id="qa-review-more" hidden>加载更多</button>
+            </div>
+          </aside>
+          <section class="qa-review-reader" aria-label="会话详情">
+            <header class="qa-review-context" id="qa-review-context" hidden>
+              <div class="qa-review-context-inner">
+                <button class="qa-control qa-review-back" type="button" id="qa-review-back">{{ icon('arrow-right') }} 会话列表</button>
+                <span class="qa-review-avatar" id="qa-review-avatar" aria-hidden="true"></span>
+                <div class="qa-review-context-info">
+                  <h3 id="qa-review-conversation-title" tabindex="-1"></h3>
+                  <p id="qa-review-conversation-meta"></p>
+                </div>
+                <span class="qa-review-readonly">{{ icon('lock') }} 只读</span>
+              </div>
+            </header>
+            <div class="qa-review-thread" id="qa-review-thread" tabindex="0" aria-label="问答内容">
+              <p class="qa-review-note" id="qa-review-thread-status" role="status">选择一条会话查看问答详情。</p>
+              <div class="qa-review-transcript" id="qa-review-turns"></div>
+            </div>
+          </section>
+        </section>
+        {% endif %}
         <aside class="qa-preview" id="qa-preview" aria-labelledby="qa-preview-title" hidden>
           <header class="qa-preview-head">
             <h2 id="qa-preview-title"></h2>
@@ -131,6 +176,7 @@
   <script type="module" src="/static/appearance-ui.js?v={{ app_version }}"></script>
   <script defer src="/static/vendor/markdown/marked.umd.js?v={{ app_version }}"></script>
   <script defer src="/static/vendor/markdown/purify.min.js?v={{ app_version }}"></script>
+  {% if user.role == 'admin' %}<script defer src="/static/project-qa-review.js?v={{ app_version }}"></script>{% endif %}
   <script defer src="/static/project-qa.js?v={{ app_version }}"></script>
   {% if mobile_workspace %}<script defer src="/static/mobile-update.js?v={{ app_version }}"></script>{% endif %}
 </body>

@@ -126,6 +126,21 @@ def conversations(actor: Actor, response: Response,
     return project_qa.list_conversations(actor, search, offset)
 
 
+@router.get("/api/project-qa/review/conversations")
+def review_conversations(actor: Actor, response: Response,
+                         owner_id: Annotated[int | None, Query(gt=0)] = None,
+                         search: Annotated[str, Query(max_length=140)] = "",
+                         offset: Annotated[int, Query(ge=0)] = 0):
+    response.headers.update(PRIVATE)
+    return learning_call(project_qa.review_conversations, actor, owner_id, search, offset)
+
+
+@router.get("/api/project-qa/review/conversations/{identifier}")
+def review_detail(identifier: UUID, actor: Actor, response: Response):
+    response.headers.update(PRIVATE)
+    return learning_call(project_qa.review_detail, str(identifier), actor)
+
+
 @router.post("/api/project-qa/conversations", status_code=201)
 def create(payload: CreateConversation, actor: Actor):
     return {"conversation": learning_call(project_qa.create_conversation, str(payload.id), actor, payload.project_key)}
@@ -178,15 +193,15 @@ def remove(identifier: UUID, asset_id: UUID, actor: Actor):
 
 
 @router.get("/api/project-qa/conversations/{identifier}/assets/{asset_id}/preview")
-def preview(identifier: UUID, asset_id: UUID, actor: Actor, response: Response):
+def preview(identifier: UUID, asset_id: UUID, actor: Actor, response: Response, review: bool = False):
     response.headers.update(PRIVATE)
-    asset = learning_call(project_qa.user_asset, str(identifier), actor, str(asset_id))
+    asset = learning_call(project_qa.user_asset, str(identifier), actor, str(asset_id), review=review)
     return {"text": asset["preview"], "note": asset["preview_note"]}
 
 
 @router.get("/api/project-qa/conversations/{identifier}/assets/{asset_id}")
-def media(identifier: UUID, asset_id: UUID, actor: Actor, download: bool = False):
-    asset = learning_call(project_qa.user_asset, str(identifier), actor, str(asset_id), content=True)
+def media(identifier: UUID, asset_id: UUID, actor: Actor, download: bool = False, review: bool = False):
+    asset = learning_call(project_qa.user_asset, str(identifier), actor, str(asset_id), content=True, review=review)
     disposition = "inline" if not download and asset["mime"] in material.IMAGE_TYPES.values() else "attachment"
     return Response(asset["content"], media_type=asset["mime"], headers={
         **PRIVATE, "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(asset['filename'], safe='')}",

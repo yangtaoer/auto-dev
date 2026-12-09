@@ -17,6 +17,7 @@ from . import model_settings, project_qa_evidence as evidence, project_qa_materi
 
 ACTIVE = {"queued", "running", "stopping"}
 LEASE_SECONDS = 150
+REVIEW_PAGE_SIZE = 30
 ASSET_COLUMNS = "id,conversation_id,generated_by,filename,mime,size_bytes,sha256,preview,preview_note"
 IMAGE_INTENT = re.compile(
     r"(?:生成|画(?:出|一|个|张)|绘制|制作|设计(?:一|个|张)|出(?:一|个|张)|修改|重绘|优化|补上|调整)"
@@ -124,6 +125,70 @@ def list_conversations(actor: dict, search: str = "", offset: int = 0) -> dict:
             (actor["id"], search.strip(), search.strip(), offset),
         )]
     return {"conversations": conversations[:40], "groups": groups, "has_more": len(conversations) > 40}
+
+
+def _require_reviewer(actor: dict) -> None:
+    if actor["role"] != "admin":
+        raise PermissionError("问答审阅仅向管理员开放。")
+
+
+def review_conversations(actor: dict, owner_id: int | None = None, search: str = "", offset: int = 0) -> dict:
+    _require_reviewer(actor)
+    with transaction() as conn:
+        owners = [dict(row) for row in conn.execute(
+            """SELECT u.id,u.display_name,u.username,COUNT(*) AS conversation_count
+               FROM users u JOIN project_qa_conversations c ON c.owner_id=u.id
+               WHERE u.id<>? AND EXISTS (SELECT 1 FROM project_qa_turns t WHERE t.conversation_id=c.id)
+               GROUP BY u.id ORDER BY u.display_name COLLATE NOCASE,u.username,u.id""", (actor["id"],),
+        )]
+        items = [dict(row) for row in conn.execute(
+            """SELECT c.id,c.title,c.created_at,t.updated_at,c.owner_id,u.display_name AS owner_name,
+                      u.username AS owner_username,COALESCE(p.name,'') AS project_name,
+                      t.status AS latest_status,substr(t.question,1,160) AS preview
+               FROM project_qa_conversations c JOIN users u ON u.id=c.owner_id
+               LEFT JOIN projects p ON p.project_key=c.project_key
+               JOIN project_qa_turns t ON t.id=(SELECT last.id FROM project_qa_turns last
+                   WHERE last.conversation_id=c.id ORDER BY last.created_at DESC,last.id DESC LIMIT 1)
+               WHERE c.owner_id<>:viewer AND (:owner IS NULL OR c.owner_id=:owner)
+                 AND (:search='' OR instr(lower(c.title),:search)>0 OR instr(lower(u.display_name),:search)>0
+                      OR instr(lower(u.username),:search)>0 OR instr(lower(COALESCE(p.name,'')),:search)>0
+                      OR EXISTS (SELECT 1 FROM project_qa_turns question WHERE question.conversation_id=c.id
+                                 AND instr(lower(question.question),:search)>0))
+               ORDER BY t.updated_at DESC,c.id DESC LIMIT :limit OFFSET :offset""",
+            {"viewer": actor["id"], "owner": owner_id, "search": search.strip().lower(),
+             "limit": REVIEW_PAGE_SIZE + 1, "offset": offset},
+        )]
+    return {"owners": owners, "conversations": items[:REVIEW_PAGE_SIZE], "has_more": len(items) > REVIEW_PAGE_SIZE}
+
+
+def _review_conversation(conn, identifier: str, actor: dict) -> dict:
+    _require_reviewer(actor)
+    item = _one(conn, """SELECT c.id,c.title,c.created_at,c.owner_id,u.display_name AS owner_name,
+                                u.username AS owner_username,COALESCE(p.name,'') AS project_name
+                         FROM project_qa_conversations c JOIN users u ON u.id=c.owner_id
+                         LEFT JOIN projects p ON p.project_key=c.project_key
+                         WHERE c.id=? AND c.owner_id<>?
+                           AND EXISTS (SELECT 1 FROM project_qa_turns t WHERE t.conversation_id=c.id)""",
+                (identifier, actor["id"]))
+    if not item:
+        raise LookupError("找不到可审阅的会话。")
+    return item
+
+
+def review_detail(identifier: str, actor: dict) -> dict:
+    with transaction() as conn:
+        conversation = _review_conversation(conn, identifier, actor)
+        turns = []
+        for row in conn.execute(
+            "SELECT * FROM project_qa_turns WHERE conversation_id=? ORDER BY created_at,id", (identifier,),
+        ):
+            turn = _public_turn(conn, dict(row), actor)
+            turn.pop("sources")
+            turns.append(turn)
+        if not turns:
+            raise LookupError("找不到可审阅的会话。")
+        conversation["updated_at"] = turns[-1]["updated_at"]
+    return {"conversation": conversation, "turns": turns}
 
 
 def create_group(actor: dict, name: str) -> dict:
@@ -236,11 +301,19 @@ def remove_upload(conversation_id: str, actor: dict, identifier: str) -> None:
         )
 
 
-def user_asset(conversation_id: str, actor: dict, identifier: str, *, content: bool = False) -> dict:
+def user_asset(conversation_id: str, actor: dict, identifier: str, *, content: bool = False,
+               review: bool = False) -> dict:
     with transaction() as conn:
-        _conversation(conn, conversation_id, actor)
+        sent_only = ""
+        if review:
+            _review_conversation(conn, conversation_id, actor)
+            sent_only = """AND EXISTS (SELECT 1 FROM project_qa_turns t WHERE t.conversation_id=a.conversation_id
+                             AND (t.id=a.generated_by OR EXISTS (
+                               SELECT 1 FROM project_qa_inputs i WHERE i.turn_id=t.id AND i.asset_id=a.id AND i.inherited=0)))"""
+        else:
+            _conversation(conn, conversation_id, actor)
         columns = ASSET_COLUMNS + (",content" if content else "")
-        asset = _one(conn, f"SELECT {columns} FROM project_qa_assets WHERE id=? AND conversation_id=?",
+        asset = _one(conn, f"SELECT {columns} FROM project_qa_assets a WHERE id=? AND conversation_id=? {sent_only}",
                      (identifier, conversation_id))
         if not asset:
             raise LookupError("附件不存在。")

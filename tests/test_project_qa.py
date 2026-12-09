@@ -151,6 +151,71 @@ class ProjectQaTests(unittest.TestCase):
         self.assertEqual(self.client.get(asset_path).status_code, 404)
         self.assertEqual(self.client.get(self.conversations).json()["conversations"], [])
 
+    def test_admin_review_browses_submitted_questions_without_access_to_drafts_or_writes(self):
+        review = "/api/project-qa/review/conversations"
+        sent = self.upload("回执.txt", "回执需核对审核人。".encode())
+        self.send("回执审核流程是什么？", assets=[sent["id"]])
+        self.assertEqual(self.update(self.claim(), status="completed", answer="核对审核人后提交回执。").status_code, 200)
+        draft = self.upload("待发送.txt", b"unsent")
+        draft_conversation = str(uuid4())
+        self.service.create_conversation(draft_conversation, self.actor, "")
+        sent_path = self.path + "/assets/" + sent["id"]
+        draft_path = self.path + "/assets/" + draft["id"]
+        self.assertNotIn('id="qa-review-toggle"', self.client.get("/project-qa").text)
+        self.assertEqual(self.client.get(review).status_code, 403)
+        self.assertEqual(self.client.get(f"{review}/{self.conversation_id}").status_code, 403)
+        self.assertEqual(self.client.get(sent_path, params={"review": 1}).status_code, 403)
+
+        with self.db.transaction() as conn:
+            self.db._seed_user(conn, "second", "第二位项目经理", "second@example.invalid", "pm", "fixture-password")
+        other = self.db.row("SELECT * FROM users WHERE username='second'")
+        other_conversation, other_turn = str(uuid4()), str(uuid4())
+        self.service.create_conversation(other_conversation, other, "")
+        self.service.queue(other_conversation, other, identifier=other_turn, question="交付包保存多久？",
+                           project_key="", asset_ids=[], imagegen=False)
+        with self.db.transaction() as conn:
+            old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+            conn.execute("UPDATE project_qa_turns SET status='running',updated_at=? WHERE id=?", (old, other_turn))
+
+        session, _ = self.db.create_session(self.admin["id"])
+        self.client.cookies.set("autodev_session", session)
+        self.assertIn('id="qa-review-toggle"', self.client.get("/project-qa").text)
+        self.assertIn('id="qa-review-toggle"', self.client.get("/mobile/?view=qa").text)
+        listing = self.client.get(review)
+        self.assertEqual(listing.status_code, 200, listing.text)
+        self.assertEqual(listing.headers["cache-control"], "no-store")
+        self.assertEqual({item["id"] for item in listing.json()["conversations"]},
+                         {self.conversation_id, other_conversation})
+        self.assertEqual({owner["id"]: owner["conversation_count"] for owner in listing.json()["owners"]},
+                         {self.actor["id"]: 1, other["id"]: 1})
+        filtered = self.client.get(review, params={"owner_id": other["id"]}).json()["conversations"]
+        self.assertEqual([item["owner_username"] for item in filtered], ["second"])
+        searched = self.client.get(review, params={"search": "回执"}).json()["conversations"]
+        self.assertEqual([item["id"] for item in searched], [self.conversation_id])
+        self.assertEqual(self.client.get(f"{review}/{draft_conversation}").status_code, 404)
+        other_detail = self.client.get(f"{review}/{other_conversation}").json()
+        self.assertEqual(other_detail["turns"][0]["status"], "running")
+        self.assertEqual(self.db.row("SELECT status FROM project_qa_turns WHERE id=?", (other_turn,))["status"], "running")
+
+        detail = self.client.get(f"{review}/{self.conversation_id}")
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertEqual(detail.headers["cache-control"], "no-store")
+        payload = detail.json()
+        self.assertEqual(payload["conversation"]["owner_username"], self.actor["username"])
+        turn = payload["turns"][0]
+        self.assertEqual(turn["answer"], "核对审核人后提交回执。")
+        self.assertEqual([item["id"] for item in turn["inputs"]], [sent["id"]])
+        self.assertNotIn("sources", turn)
+        self.assertNotIn("draft_assets", payload)
+        download = self.client.get(sent_path, params={"download": 1, "review": 1})
+        self.assertEqual(download.content, "回执需核对审核人。".encode())
+        self.assertIn("attachment;", download.headers["content-disposition"])
+        self.assertIn("核对审核人", self.client.get(sent_path + "/preview?review=1").json()["text"])
+        self.assertEqual(self.client.get(draft_path, params={"review": 1}).status_code, 404)
+        self.assertEqual(self.client.get(sent_path).status_code, 404)
+        self.assertEqual(self.client.patch(self.path, json={"title": "越权修改", "group_id": None}).status_code, 404)
+        self.assertEqual(self.client.delete(draft_path, params={"review": 1}).status_code, 404)
+
     def test_image_queue_native_result_and_generated_reference(self):
         original = self.upload("回执.png", self.png())
         turn = self.send("参考截图，用 ImageGen 优化回执详情页。", assets=[original["id"]])

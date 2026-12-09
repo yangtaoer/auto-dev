@@ -7,6 +7,7 @@
   const thread = $('qa-thread');
   const turns = $('qa-turns');
   const question = $('qa-question');
+  const reviewPanel = $('qa-review');
   const overlay = matchMedia('(max-width: 750px)');
   const appUrl = shell.dataset.baseUrl || '/project-qa';
   const apiUrl = '/api/project-qa/conversations';
@@ -14,7 +15,7 @@
   const viewport = mobileWorkspace && window.visualViewport;
   if (viewport) {
     const fitApp = () => {
-      const typing = document.activeElement === question || document.activeElement === $('qa-search');
+      const typing = [question, $('qa-search'), $('qa-review-search')].includes(document.activeElement);
       const keyboard = typing && window.innerHeight - viewport.height > 110 && viewport.scale === 1;
       shell.parentElement.classList.toggle('qa-keyboard', keyboard);
       if (keyboard) shell.parentElement.style.setProperty('--qa-app-height', Math.round(viewport.height) + 'px');
@@ -189,7 +190,7 @@
 
   function activate(id, isSaved = false, project = '', push = false) {
     clearTimeout(pollTimer);
-    closePreview(false);
+    if (!reviewPanel || reviewPanel.hidden) closePreview(false);
     setAlert('');
     const saved = readStorage().drafts[id] || {};
     const target = draftsInMemory.get(id) || {
@@ -380,8 +381,9 @@
     }
   }
 
-  function assetUrl(id, asset, suffix = '') {
-    return apiUrl + '/' + id + '/assets/' + asset.id + suffix;
+  function assetUrl(target, asset, suffix = '') {
+    const url = apiUrl + '/' + target.id + '/assets/' + asset.id + suffix;
+    return target.readOnly ? url + (suffix.includes('?') ? '&' : '?') + 'review=1' : url;
   }
 
   function saveImage(target, asset, trigger) {
@@ -407,7 +409,7 @@
     const fileButton = editable && file.status !== 'ready' ? element('div', 'qa-attachment-open')
       : button('', event => openAsset(target, asset, event.currentTarget), 'qa-attachment-open');
     fileButton.title = name;
-    const thumbUrl = asset?.mime.startsWith('image/') ? assetUrl(target.id, asset) : file.thumbnail;
+    const thumbUrl = asset?.mime.startsWith('image/') ? assetUrl(target, asset) : file.thumbnail;
     if (thumbUrl) {
       const img = element('img');
       img.alt = '';
@@ -479,7 +481,7 @@
   function xhrUpload(target, file) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('PUT', assetUrl(target.id, file));
+      xhr.open('PUT', assetUrl(target, file));
       xhr.timeout = 90_000;
       xhr.upload.onprogress = event => {
         if (!event.lengthComputable || file.status !== 'uploading') return;
@@ -536,7 +538,7 @@
     renderDraft(target);
     if (file.uploading) return;
     try {
-      if (!file.reference && target.saved) await request(assetUrl(target.id, file), 'DELETE');
+      if (!file.reference && target.saved) await request(assetUrl(target, file), 'DELETE');
       if (file.thumbnail) URL.revokeObjectURL(file.thumbnail);
       target.files.delete(file.id);
     } catch (error) {
@@ -653,7 +655,7 @@
     preview.setAttribute('aria-label', '查看 ' + asset.filename + ' 大图');
     const image = element('img');
     image.alt = asset.filename;
-    image.src = assetUrl(target.id, asset);
+    image.src = assetUrl(target, asset);
     image.loading = 'lazy';
     preview.append(image);
     const footer = element('figcaption', 'qa-result-foot');
@@ -661,10 +663,10 @@
     filename.prepend(icon('image', true));
     const actions = element('div', 'qa-result-actions');
     const download = element('a', 'qa-control', '下载');
-    download.href = assetUrl(target.id, asset, '?download=1');
+    download.href = assetUrl(target, asset, '?download=1');
     download.download = asset.filename;
+    if (!target.readOnly) actions.append(button('基于此图修改', event => saveImage(target, asset, event.currentTarget)));
     actions.append(
-      button('基于此图修改', event => saveImage(target, asset, event.currentTarget)),
       button('查看大图', event => openAsset(target, asset, event.currentTarget)),
       download,
     );
@@ -686,6 +688,17 @@
   function makeTurn(target, turn) {
     const group = element('article', 'qa-turn');
     const user = element('div', 'qa-user-message');
+    if (target.readOnly) {
+      const meta = element('div', 'qa-review-question-meta');
+      meta.append(element('strong', '', '提问'));
+      const date = new Date(turn.created_at);
+      if (Number.isFinite(date.getTime())) {
+        const time = element('time', '', startedAt.format(date));
+        time.dateTime = turn.created_at;
+        meta.append(time);
+      }
+      user.append(meta);
+    }
     if (turn.inputs.length) {
       const attachments = element('div', 'qa-attachment-row');
       attachments.append(...turn.inputs.map(asset => attachmentCard(target, {asset}, false)));
@@ -707,7 +720,7 @@
         + (turn.status === 'failed' ? ' is-failed' : ''), (isImage ? '图像生成 · ' : '') + label);
       header.append(status);
     }
-    if (busy && turn.status !== 'stopping') {
+    if (!target.readOnly && busy && turn.status !== 'stopping') {
       const stop = button(turn.status === 'queued' ? '取消' : '停止', () => act(target, turn, 'stop'),
         'qa-control', ['stop', true]);
       header.append(stop);
@@ -717,8 +730,8 @@
     content.append(...turn.assets.map(asset => resultCard(target, asset)));
     if (turn.status === 'failed' || turn.status === 'stopped') {
       const recovery = element('div', 'qa-recovery');
-      recovery.append(element('span', '', turn.error_message || '本轮已停止。'),
-        button(isImage ? '重试生成' : '重试回答', () => act(target, turn, 'retry')));
+      recovery.append(element('span', '', turn.error_message || '本轮已停止。'));
+      if (!target.readOnly) recovery.append(button(isImage ? '重试生成' : '重试回答', () => act(target, turn, 'retry')));
       content.append(recovery);
     }
     assistant.append(orb, content);
@@ -754,7 +767,7 @@
     $('qa-download').hidden = true;
     $('qa-preview-body').replaceChildren();
     $('qa-preview-body').scrollTop = 0;
-    chat.inert = overlay.matches;
+    updatePreviewInert();
     $('qa-close-preview').focus();
     return version;
   }
@@ -763,15 +776,22 @@
     previewVersion += 1;
     $('qa-preview').hidden = true;
     shell.dataset.preview = 'closed';
-    chat.inert = false;
-    if (restore) (previewTrigger?.isConnected ? previewTrigger : question).focus();
+    updatePreviewInert();
+    const fallback = reviewPanel && !reviewPanel.hidden ? $('qa-review-thread') : question;
+    if (restore) (previewTrigger?.isConnected ? previewTrigger : fallback).focus();
     previewTrigger = null;
+  }
+
+  function updatePreviewInert() {
+    const blocked = overlay.matches && !$('qa-preview').hidden;
+    chat.inert = blocked;
+    if (reviewPanel) reviewPanel.inert = blocked;
   }
 
   async function openAsset(target, asset, trigger) {
     const version = showPreview(asset.filename, trigger);
     const download = $('qa-download');
-    download.href = assetUrl(target.id, asset, '?download=1');
+    download.href = assetUrl(target, asset, '?download=1');
     download.download = asset.filename;
     download.hidden = false;
     const body = $('qa-preview-body');
@@ -784,7 +804,7 @@
         $('qa-zoom').hidden = true;
         body.replaceChildren(element('p', 'qa-history-note', '图片暂时无法预览，可尝试下载原图。'));
       });
-      image.src = assetUrl(target.id, asset);
+      image.src = assetUrl(target, asset);
       stage.append(image);
       body.append(stage);
       $('qa-zoom').value = 'fit';
@@ -793,7 +813,7 @@
     }
     body.append(element('p', 'qa-history-note', '正在读取预览…'));
     try {
-      const data = await request(assetUrl(target.id, asset, '/preview'));
+      const data = await request(assetUrl(target, asset, '/preview'));
       if (version !== previewVersion) return;
       body.replaceChildren();
       if (data.note || !data.text) body.append(element('p', 'qa-history-note', data.note || '可下载原文件查看。'));
@@ -862,7 +882,7 @@
   });
   overlay.addEventListener('change', event => {
     setHistory(!event.matches);
-    chat.inert = event.matches && !$('qa-preview').hidden;
+    updatePreviewInert();
   });
   $('qa-form').addEventListener('submit', send);
   question.addEventListener('input', () => {
@@ -954,6 +974,7 @@
   window.addEventListener('popstate', () => openFromUrl());
   setHistory(!overlay.matches);
   updateAccent();
+  if (reviewPanel) window.initProjectQaReview({request, makeTurn, closePreview, element, button});
   const initial = new URLSearchParams(location.search);
   openFromUrl();
   const initialView = view;
