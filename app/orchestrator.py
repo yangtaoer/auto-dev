@@ -41,8 +41,8 @@ from .services.delivery import (
     repository_short_name,
     run_command,
 )
-from .services.tfs import TfsClient, TfsConnectionError
-from .services import java_code_checks, pr_validation_recovery
+from .services.tfs import TIANFU_REVIEW_PROJECT, TfsClient, TfsConnectionError
+from .services import java_code_checks, pr_validation_recovery, tfs_merge_checks
 from .services.analysis_sync import report_ready
 from .services.command_logs import bounded_log
 from .services.pipeline_release import TfsPipelineReleaseError, TfsPipelineReleaseService
@@ -913,7 +913,7 @@ class Worker:
                         work_item,
                         state["branch"],
                         target_branch=state["base_branch"],
-                        defer_auto_complete=bool(java_code_checks.required_merge_builds(project, state)),
+                        defer_auto_complete=bool(tfs_merge_checks.required_build_definitions(project, state)),
                     )
                     state.update({"pr_id": pr["id"], "pr_url": pr["url"], "status": "waiting_merge"})
                     self.store.update_request(request_id, repository_states=repository_states)
@@ -930,7 +930,7 @@ class Worker:
                 else:
                     self._approve_sichuan_pull_requests(
                         request_id,
-                        TfsClient(project["tfs_collection_url"]),
+                        TfsClient(project["tfs_collection_url"], review_project=project.get("project_key", "")),
                         pull_requests,
                         project,
                     )
@@ -1108,7 +1108,7 @@ class Worker:
                         "pr_url": detail["pr_url"],
                     }
                 ]
-            tfs = TfsClient(project["tfs_collection_url"])
+            tfs = TfsClient(project["tfs_collection_url"], review_project=project.get("project_key", ""))
             automatic_review = detail.get("delivery_mode") in SICHUAN_APPROVAL_DELIVERY_MODES
             completed: list[tuple[dict, dict]] = []
             pending: list[int] = []
@@ -1742,11 +1742,12 @@ class Worker:
             self._check_cancelled(request_id)
             pr_id = pr["id"]
             metadata = {"pr_id": pr_id, "repository": state["name"]}
-            if pr.get("status") != "completed" and java_code_checks.required_merge_builds(project, state):
+            if pr.get("status") != "completed" and tfs_merge_checks.required_build_definitions(project, state):
                 self.store.add_event(request_id, "pr.merge_checks_waiting",
                                      f"PR #{pr_id} 等待合并预览的正式构建扫描回执", metadata=metadata)
                 continue
-            if pr.get("status") != "completed" and tfs.approve_pull_request(state["repository_path"], pr_id):
+            expected = {"expected_source": state.get("commit_hash")} if project.get("project_key") == TIANFU_REVIEW_PROJECT else {}
+            if pr.get("status") != "completed" and tfs.approve_pull_request(state["repository_path"], pr_id, **expected):
                 self.store.add_event(request_id, "pr.approved", f"四川审核人 {reviewer} 已批准 PR #{pr_id}", metadata=metadata)
             else:
                 self.store.add_event(

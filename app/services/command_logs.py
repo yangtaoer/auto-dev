@@ -41,7 +41,8 @@ def progress_text(value: str, limit: int = 440) -> str:
     text = re.sub(r"(https?://)[^/\s@]+@", r"\1", text, flags=re.I)
     text = re.sub(r"(https?://[^\s?<>\"']+)\?[^\s<>\"']+", r"\1", text, flags=re.I)
     text = _CREDENTIAL.sub(r"\1[已隐藏]", text)
-    for name in ("tfs_pat", "tfs_reviewer_pat", "runner_token", "smtp_password", "aliyun_access_key_secret"):
+    for name in ("tfs_pat", "tfs_reviewer_pat", "tfs_tianfu_reviewer_pat", "runner_token",
+                 "smtp_password", "aliyun_access_key_secret"):
         secret = getattr(settings, name, "")
         if isinstance(secret, str) and len(secret) >= 8:
             text = text.replace(secret, "[已隐藏]")

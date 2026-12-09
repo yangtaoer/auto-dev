@@ -433,7 +433,7 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
                 worker.store.update_request(request_id, repository_states=states)
         return repair["message"]
 
-    definitions = java_code_checks.required_merge_builds(detail.get("policy_snapshot") or {}, state)
+    definitions = tfs_merge_checks.required_build_definitions(detail.get("policy_snapshot") or {}, state)
     gate = record_java_merge_checks(worker, detail, state, pr, tfs, definitions)
     if definitions and gate["status"] == "pending":
         message = tfs_merge_checks.waiting_message(gate)

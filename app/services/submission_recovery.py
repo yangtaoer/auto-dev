@@ -8,10 +8,10 @@ from urllib.parse import quote
 from ..config import settings
 from ..domain import SICHUAN_APPROVAL_DELIVERY_MODES
 from .artifact_contract import enforce_artifact_policy
-from .java_code_checks import required_merge_builds
 from .delivery import git, run_command
 from .execution_recovery import submission_ready
 from .tfs import TfsClient
+from .tfs_merge_checks import required_build_definitions
 
 
 def reconcile_pr(
@@ -70,7 +70,7 @@ def resume(worker, request_id: str) -> None:
     automatic_review = detail['delivery_mode'] in SICHUAN_APPROVAL_DELIVERY_MODES
     states=detail['repository_states']
     changed=[state for state in states if state.get('commit_hash') or state.get('pr_id')]
-    tfs=TfsClient(project['tfs_collection_url'])
+    tfs=TfsClient(project['tfs_collection_url'], review_project=project.get("project_key", ""))
     item=tfs.get_work_item(detail['work_item_id'])
     normalize=lambda value:' '.join(str(value or '').split())
     if normalize(item.get('title'))!=normalize(detail['title']) or normalize(worker._plain_text(item.get('description',''))) != normalize(detail.get('requirement_summary')):
@@ -108,7 +108,7 @@ def resume(worker, request_id: str) -> None:
         worker._check_cancelled(request_id)
         pr = reconcile_pr(
             tfs, state, detail['work_item_id'], f"自动研发任务 {request_id} 中断恢复\n{detail.get('result_summary','')}",
-            auto_complete=not automatic_review and not required_merge_builds(project, state),
+            auto_complete=not automatic_review and not required_build_definitions(project, state),
         )
         state.update(pr_id=pr['id'],pr_url=pr['url'],status='waiting_merge')
         worker.store.update_request(request_id,repository_states=states)

@@ -94,6 +94,59 @@ class TfsPullRequestTests(unittest.TestCase):
             self.tfs.approve_pull_request("repo", 123, expected_source="a" * 40)
         self.assert_requests(("GET", self.pr_path))
 
+    def test_tianfu_approval_uses_only_its_verified_reviewer_and_checked_source(self) -> None:
+        tfs = self.tfs_module
+        self.tfs.base_url = "http://dev.tellhowsoft.com/DefaultCollection"
+        self.tfs.review_project = tfs.TIANFU_REVIEW_PROJECT
+        self.repo.project = "DCOMS"
+        self.repo.name = "th-oms-po-limit-vue"
+        tfs.settings.tfs_tianfu_reviewer_id = "tianfu-id"
+        tfs.settings.tfs_tianfu_reviewer_pat = "tianfu-pat"
+        source = "a" * 40
+        merge = "b" * 40
+        reviewed = {**self.active, "lastMergeSourceCommit": {"commitId": source},
+                    "lastMergeCommit": {"commitId": merge},
+                    "reviewers": [{"id": "reviewer-id", "vote": 10}]}
+        self.respond((200, reviewed), (200, {"authenticatedUser": {"id": "tianfu-id"}}),
+                     (200, reviewed), (200, {"vote": 10}), (200, reviewed), (200, self.completed))
+        self.assertTrue(self.tfs.approve_pull_request(self.repo.name, 123, expected_source=source, expected_merge=merge))
+        calls = [(item.method, item.url.path) for item in self.requests]
+        self.assertEqual([method for method, _ in calls], ["GET", "GET", "GET", "PUT", "GET", "PATCH"])
+        self.assertTrue(calls[3][1].endswith("/reviewers/tianfu-id"))
+        self.assertEqual([call.args for call in self.client.call_args_list],
+                         [(None,), ("tianfu-pat",), (None,), ("tianfu-pat",), (None,), (None,)])
+
+    def test_tianfu_reviewer_cannot_vote_with_the_default_pat_or_outside_registered_repositories(self) -> None:
+        tfs = self.tfs_module
+        self.tfs.base_url = "http://dev.tellhowsoft.com/DefaultCollection"
+        self.tfs.review_project = tfs.TIANFU_REVIEW_PROJECT
+        source = "a" * 40
+        reviewed = {**self.active, "lastMergeSourceCommit": {"commitId": source}}
+        self.respond((200, reviewed))
+        with self.assertRaisesRegex(tfs.TfsError, "登记的 DCOMS 仓库"):
+            self.tfs.approve_pull_request(self.repo.name, 123, expected_source=source)
+        self.repo.project = "DCOMS"
+        self.repo.name = "th-oms-po-limit"
+        tfs.settings.tfs_tianfu_reviewer_pat = ""
+        tfs.settings.tfs_tianfu_reviewer_id = ""
+        self.respond((200, reviewed))
+        with self.assertRaisesRegex(tfs.TfsError, "独立审核账号"):
+            self.tfs.approve_pull_request(self.repo.name, 123, expected_source=source)
+        self.assertEqual([item.method for item in self.requests], ["GET"])
+
+    def test_tianfu_formal_sonar_requirement_applies_only_to_the_configured_branch(self) -> None:
+        from app.services import tfs_merge_checks
+
+        project = {"quality_profile": {"tfs_merge_builds": [
+            {"repository": "th-oms-po-limit", "target_branch": "dev", "definition_ids": [10348]},
+        ]}}
+        self.assertEqual(tfs_merge_checks.required_build_definitions(
+            project, {"name": "th-oms-po-limit", "base_branch": "dev"},
+        ), (10348,))
+        self.assertEqual(tfs_merge_checks.required_build_definitions(
+            project, {"name": "th-oms-po-limit", "base_branch": "dev-limit"},
+        ), ())
+
     def test_validation_diagnostics_require_the_exact_pr_merge_preview(self) -> None:
         build = {"status": "completed", "result": "failed", "sourceBranch": "refs/pull/123/merge",
                  "sourceVersion": "b" * 40, "definition": {"id": 17}}

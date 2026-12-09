@@ -27,6 +27,11 @@ LICENSE_PRODUCT_FIELD = "Custom.e6ec2a4e-66c5-4d4d-85fc-72a4cfb8abaf"
 LICENSE_PRODUCT_LINE_FIELD = "Custom.ba3bada3-5db5-489c-8566-6ef7e5790912"
 LICENSE_REGION_FIELD = "Custom.4662e0f8-1a77-4dea-babc-04ddef70fb46"
 LICENSE_PURPOSE_FIELD = "Custom.979182e5-279b-40ad-92bf-8876c59b5c78"
+TIANFU_REVIEW_PROJECT = "tianfu-section"
+TIANFU_REVIEW_REPOSITORIES = frozenset({
+    "th-oms-po-limit-module-parent", "th-oms-po-limit-vue", "th-oms-starter-vue",
+    "th-oms-tile-starter", "th-oms-po-limit",
+})
 LICENSE_REQUESTED_AT_FIELD = "Custom.19699ae0-2390-4bf6-9052-47a7649c9481"
 
 
@@ -65,9 +70,15 @@ def recoverable_preflight_failure(detail: dict) -> bool:
 class TfsClient:
     REQUIREMENT_IMAGE_BYTES = 20 * 1024 * 1024
 
-    def __init__(self, base_url: str, pat: str | None = None) -> None:
+    def __init__(self, base_url: str, pat: str | None = None, *, review_project: str = "") -> None:
         self.base_url = base_url.rstrip("/")
         self.pat = pat if pat is not None else settings.tfs_pat
+        self.review_project = review_project
+
+    def _review_credentials(self) -> tuple[str, str]:
+        if self.review_project == TIANFU_REVIEW_PROJECT:
+            return settings.tfs_tianfu_reviewer_id, settings.tfs_tianfu_reviewer_pat
+        return settings.tfs_reviewer_id, settings.tfs_reviewer_pat
 
     def _client(self, pat: str | None = None) -> httpx.Client:
         token = self.pat if pat is None else pat
@@ -687,15 +698,37 @@ class TfsClient:
             return False
         if status != "active":
             raise TfsError(f"PR #{pr_id} 状态为 {status or '未知'}，无法自动审核")
+        scoped = self.review_project == TIANFU_REVIEW_PROJECT
+        if scoped:
+            collection = self.base_url.casefold()
+            if (collection not in {"http://dev.tellhowsoft.com/defaultcollection", "https://dev.tellhowsoft.com/defaultcollection"}
+                    or repo.project.casefold() != "dcoms" or repo.name.casefold() not in TIANFU_REVIEW_REPOSITORIES):
+                raise TfsError("天府断面审核凭据仅适用于登记的 DCOMS 仓库")
+            if not re.fullmatch(r"[a-fA-F0-9]{40}", expected_source or ""):
+                raise TfsError(f"PR #{pr_id} 缺少已通过校验的源提交")
         self._require_pull_request_commits(pr, pr_id, expected_source, expected_merge)
-        if not settings.tfs_reviewer_pat or not settings.tfs_reviewer_id:
+        reviewer_id, reviewer_pat = self._review_credentials()
+        if scoped and not (reviewer_id and reviewer_pat):
+            raise TfsError("天府断面自动审核需要配置独立审核账号与 PAT")
+        if not (reviewer_id and reviewer_pat):
             raise TfsError("四川自动审核需要配置 TFS_REVIEWER_PAT 和 TFS_REVIEWER_ID")
-        if not self._reviewer_approved(pr):
+        if not self._reviewer_approved(pr, reviewer_id):
+            if scoped:
+                identity = self._request("GET", f"{self.base_url}/_apis/connectionData?connectOptions=1",
+                                         pat=reviewer_pat).get("authenticatedUser") or {}
+                if str(identity.get("id") or "").casefold() != reviewer_id.casefold():
+                    raise TfsError("天府断面审核 PAT 的实际身份与配置不一致")
+                pr = self._request("GET", pr_url)
+                if pr.get("status") == "completed":
+                    return False
+                if pr.get("status") != "active":
+                    raise TfsError(f"PR #{pr_id} 已停止审核")
+                self._require_pull_request_commits(pr, pr_id, expected_source, expected_merge)
             try:
                 reviewer = self._request(
                     "PUT",
-                    f"{url}/reviewers/{settings.tfs_reviewer_id}?api-version=2.0",
-                    pat=settings.tfs_reviewer_pat,
+                    f"{url}/reviewers/{reviewer_id}?api-version=2.0",
+                    pat=reviewer_pat,
                     json={"vote": 10},
                 )
             except TfsPullRequestNotEditableError as exc:
@@ -704,7 +737,7 @@ class TfsClient:
             if reviewer.get("vote") != 10:
                 raise TfsError(f"TFS 未确认 PR #{pr_id} 的批准票")
         if not pr.get("autoCompleteSetBy"):
-            if expected_merge:
+            if expected_merge or scoped:
                 pr = self._request("GET", pr_url)
                 if pr.get("status") == "completed":
                     return False
@@ -725,8 +758,8 @@ class TfsClient:
             self._enable_auto_complete(url, pr)
 
     @staticmethod
-    def _reviewer_approved(pr: dict) -> bool:
-        reviewer_id = settings.tfs_reviewer_id.casefold()
+    def _reviewer_approved(pr: dict, reviewer_id: str) -> bool:
+        reviewer_id = reviewer_id.casefold()
         return bool(reviewer_id) and any(
             str(reviewer.get("id") or "").casefold() == reviewer_id and reviewer.get("vote") == 10
             for reviewer in pr.get("reviewers") or []
@@ -751,7 +784,7 @@ class TfsClient:
             "merge_status": data.get("mergeStatus") or "",
             "project": repo.project,
             "project_id": (data.get("repository", {}).get("project") or {}).get("id") or getattr(repo, "project_id", ""),
-            "reviewer_approved": self._reviewer_approved(data),
+            "reviewer_approved": self._reviewer_approved(data, self._review_credentials()[0]),
             "auto_complete_enabled": bool(
                 auto_complete_set_by.get("id")
                 or auto_complete_set_by.get("uniqueName")

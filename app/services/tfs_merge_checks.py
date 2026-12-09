@@ -3,8 +3,27 @@ from __future__ import annotations
 
 import re
 
+from .java_code_checks import required_merge_builds
+
 
 _SHA = re.compile(r"[0-9a-fA-F]{40}")
+
+
+def required_build_definitions(project: dict, state: dict) -> tuple[int, ...]:
+    definitions = list(required_merge_builds(project, state))
+    if project.get("simulation_mode"):
+        return ()
+    configured = (project.get("quality_profile") or {}).get("tfs_merge_builds") or []
+    if not isinstance(configured, list) or any(not isinstance(profile, dict) for profile in configured):
+        raise RuntimeError("TFS 合并验证须按仓库及目标分支配置")
+    for profile in configured:
+        if profile.get("repository") != state.get("name") or profile.get("target_branch") != state.get("base_branch"):
+            continue
+        ids = profile.get("definition_ids")
+        if not isinstance(ids, list) or not ids or any(type(item) is not int or item <= 0 for item in ids):
+            raise RuntimeError("TFS 合并验证流水线编号无效")
+        definitions.extend(ids)
+    return tuple(dict.fromkeys(definitions))
 
 
 def current_build_policies(tfs, pr: dict) -> list[dict]:
