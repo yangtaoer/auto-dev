@@ -949,11 +949,13 @@ class Mailer:
               <tr><td colspan="2" style="padding:0 14px 14px"><a href="{console_url}" style="display:inline-block;padding:8px 12px;background:#ff582c;border-radius:6px;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700">打开 AutoDev 继续执行 →</a></td></tr>
             </table>"""
         elif action_required:
+            permission_notice = detail.get("review_permission_only")
             review_items = [
                 {
                     "repository": state.get("repository_short_name") or repository_short_name(state.get("name", "")),
                     "pr_id": state.get("pr_id"),
                     "pr_url": state.get("pr_url"),
+                    "reason": (state.get("pr_validation") or {}).get("review_permission_error") if permission_notice else "",
                 }
                 for state in detail.get("repository_states", [])
                 if state.get("pr_url") and state.get("status") != "completed"
@@ -962,10 +964,14 @@ class Mailer:
                 review_items = [{"repository": "主仓库", "pr_id": detail.get("pr_id"), "pr_url": pr_url}]
             review_links = "".join(
                 f"<a href=\"{html.escape(str(item['pr_url']), quote=True)}\" style=\"display:inline-block;margin:7px 7px 0 0;padding:7px 10px;background:#257e65;color:#ffffff;text-decoration:none;font-weight:700;font-size:12px;white-space:nowrap\">{safe_text(item['repository'])} · PR #{safe_text(item['pr_id'])} →</a>"
+                + (f"<div style=\"margin-top:4px;font-size:12px\">{safe_text(item['reason'], limit=300)}</div>"
+                   if item.get("reason") else "")
                 for item in review_items
             )
+            guidance = ("请联系有权限的同事审核并合并以下 PR。合并后 AutoDev 将继续发版和交付。"
+                        if permission_notice else "请逐个联系有权限的同事审核并合并以下 PR；AutoDev 将持续检测。")
             action = f"""<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;background:#e3f1e7;border-left:4px solid #257e65">
-              <tr><td style="padding:11px 13px;color:#355e56;font-size:13px;line-height:1.55"><b style="display:block;color:#082c30;font-size:13px">需要项目经理协同处理：</b> 请逐个联系有权限的同事审核并合并以下 PR；AutoDev 将持续检测。<div>{review_links}</div></td></tr>
+              <tr><td style="padding:11px 13px;color:#355e56;font-size:13px;line-height:1.55"><b style="display:block;color:#082c30;font-size:13px">需要项目经理协同处理：</b> {guidance}<div>{review_links}</div></td></tr>
             </table>"""
         elif terminal:
             reason = safe_text(detail.get("error_message"), "任务已终止，暂无更多错误说明。", limit=3000)

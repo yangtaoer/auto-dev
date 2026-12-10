@@ -55,6 +55,14 @@ class TfsPullRequestNotEditableError(TfsError):
     """TFS rejected an edit because of the pull request's state."""
 
 
+class TfsPermissionError(TfsError):
+    """TFS explicitly denied authentication or access."""
+
+
+class TfsReviewPermissionError(TfsError):
+    """The configured reviewer cannot satisfy this pull request's review policy."""
+
+
 def recoverable_preflight_failure(detail: dict) -> bool:
     """Only resume a failed read before any new submission, never uncertain writes."""
     message = str(detail.get("error_message") or "").lower()
@@ -111,6 +119,8 @@ class TfsClient:
         if response.is_error:
             detail = response.text[:1000]
             message = f"TFS {method} {url} 返回 {response.status_code}: {detail}"
+            if response.status_code in {401, 403} or (response.status_code == 400 and "TF401027:" in detail):
+                raise TfsPermissionError(message)
             if response.status_code == 400 and "TF401181:" in detail:
                 raise TfsPullRequestNotEditableError(message)
             raise TfsError(message)
@@ -685,6 +695,35 @@ class TfsClient:
         if expected_merge and (pr.get("lastMergeCommit") or {}).get("commitId") != expected_merge:
             raise TfsError(f"PR #{pr_id} 的合并预览已变化，正在等待重新扫描")
 
+    @staticmethod
+    def _pending_required_reviewers(pr: dict) -> list[dict]:
+        return [item for item in (pr.get("reviewers") or [])
+                if item.get("isRequired") is True and item.get("id") and (item.get("vote") or 0) < 5]
+
+    def _require_tianfu_review_groups(self, pr: dict, reviewer_id: str, reviewer_pat: str, pr_id: int) -> set[str]:
+        required = {item["id"].casefold(): item for item in self._pending_required_reviewers(pr)
+                    if item["id"].casefold() != reviewer_id.casefold()}
+        if not required:
+            return set()
+        account_id = reviewer_id.casefold()
+        directory = self._request(
+            "GET", f"{self.base_url}/_apis/identities", pat=reviewer_pat,
+            params={"identityIds": ",".join([account_id, *required]), "queryMembership": "Expanded", "api-version": "4.1"},
+        )
+        identities = {str(item.get("id") or "").casefold(): item for item in directory.get("value", [])}
+        actor = identities.get(account_id)
+        if not actor or not actor.get("descriptor") or any(not identities.get(key, {}).get("descriptor") for key in required):
+            raise TfsError(f"PR #{pr_id} 暂无法核对 TFS 必审组资格")
+        missing = []
+        for key, reviewer in required.items():
+            group = identities[key]
+            if (actor["descriptor"] not in (group.get("members") or [])
+                    and group.get("descriptor") not in (actor.get("memberOf") or [])):
+                missing.append(reviewer.get("displayName") or group.get("providerDisplayName") or key)
+        if missing:
+            raise TfsReviewPermissionError(f"PR #{pr_id} 需要「{'、'.join(missing)}」审核，自动审核账号缺少对应资格")
+        return set(required)
+
     def approve_pull_request(
         self, repo_path: str, pr_id: int, *, expected_source: str | None = None, expected_merge: str | None = None,
     ) -> bool:
@@ -714,8 +753,11 @@ class TfsClient:
             raise TfsError("四川自动审核需要配置 TFS_REVIEWER_PAT 和 TFS_REVIEWER_ID")
         if not self._reviewer_approved(pr, reviewer_id):
             if scoped:
-                identity = self._request("GET", f"{self.base_url}/_apis/connectionData?connectOptions=1",
-                                         pat=reviewer_pat).get("authenticatedUser") or {}
+                try:
+                    identity = self._request("GET", f"{self.base_url}/_apis/connectionData?connectOptions=1",
+                                             pat=reviewer_pat).get("authenticatedUser") or {}
+                except TfsPermissionError as exc:
+                    raise TfsReviewPermissionError(f"PR #{pr_id} 的天府断面审核 PAT 未获 TFS 授权") from exc
                 if str(identity.get("id") or "").casefold() != reviewer_id.casefold():
                     raise TfsError("天府断面审核 PAT 的实际身份与配置不一致")
                 pr = self._request("GET", pr_url)
@@ -724,6 +766,18 @@ class TfsClient:
                 if pr.get("status") != "active":
                     raise TfsError(f"PR #{pr_id} 已停止审核")
                 self._require_pull_request_commits(pr, pr_id, expected_source, expected_merge)
+                checked_groups = self._require_tianfu_review_groups(pr, reviewer_id, reviewer_pat, pr_id)
+                if checked_groups:
+                    pr = self._request("GET", pr_url)
+                    if pr.get("status") == "completed":
+                        return False
+                    if pr.get("status") != "active":
+                        raise TfsError(f"PR #{pr_id} 已停止审核")
+                    self._require_pull_request_commits(pr, pr_id, expected_source, expected_merge)
+                    pending = {item["id"].casefold() for item in self._pending_required_reviewers(pr)
+                               if item["id"].casefold() != reviewer_id.casefold()}
+                    if not pending.issubset(checked_groups):
+                        raise TfsError(f"PR #{pr_id} 的必审要求发生变化，正在等待重新核对")
             try:
                 reviewer = self._request(
                     "PUT",
@@ -734,8 +788,14 @@ class TfsClient:
             except TfsPullRequestNotEditableError as exc:
                 self._completed_pull_request_after_edit_error(pr_url, exc)
                 return False
+            except TfsPermissionError as exc:
+                if scoped:
+                    raise TfsReviewPermissionError(f"PR #{pr_id} 的自动审核投票被 TFS 权限策略拒绝") from exc
+                raise
             if reviewer.get("vote") != 10:
                 raise TfsError(f"TFS 未确认 PR #{pr_id} 的批准票")
+        elif scoped:
+            self._require_tianfu_review_groups(pr, reviewer_id, reviewer_pat, pr_id)
         if not pr.get("autoCompleteSetBy"):
             if expected_merge or scoped:
                 pr = self._request("GET", pr_url)
@@ -785,6 +845,7 @@ class TfsClient:
             "project": repo.project,
             "project_id": (data.get("repository", {}).get("project") or {}).get("id") or getattr(repo, "project_id", ""),
             "reviewer_approved": self._reviewer_approved(data, self._review_credentials()[0]),
+            "has_pending_required_review": bool(self._pending_required_reviewers(data)),
             "auto_complete_enabled": bool(
                 auto_complete_set_by.get("id")
                 or auto_complete_set_by.get("uniqueName")

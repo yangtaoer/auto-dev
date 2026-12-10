@@ -9,7 +9,7 @@ from typing import Literal
 from .. import db
 
 
-def send_next(table: Literal["task_start_emails", "system_release_emails"], *, deliver, record) -> bool:
+def send_next(table: Literal["task_start_emails", "system_release_emails", "pr_permission_emails"], *, deliver, record) -> bool:
     key = "target_id" if table == "task_start_emails" else "id"
     now = datetime.now(UTC)
     job = db.row(

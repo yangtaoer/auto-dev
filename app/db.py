@@ -252,6 +252,18 @@ CREATE TABLE IF NOT EXISTS task_start_emails (
     next_attempt_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_task_start_emails_ready ON task_start_emails(status,next_attempt_at);
+CREATE TABLE IF NOT EXISTS pr_permission_emails (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id TEXT NOT NULL REFERENCES delivery_requests(id) ON DELETE CASCADE,
+    pr_ids TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','sending','sent','failed','uncertain','skipped')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    next_attempt_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pr_permission_emails_request ON pr_permission_emails(request_id);
+CREATE INDEX IF NOT EXISTS ix_pr_permission_emails_ready ON pr_permission_emails(status,next_attempt_at);
 CREATE TABLE IF NOT EXISTS delivery_steps (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     request_id TEXT NOT NULL REFERENCES delivery_requests(id) ON DELETE CASCADE,

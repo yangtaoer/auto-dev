@@ -18,12 +18,13 @@ from .commit_policy import committable_changes
 from .delivery import git, protected_changes, run_command
 from .process_env import git_authenticated_env
 from .task_cancellation import TaskCancelled
-from .tfs import TfsClient
+from .tfs import TIANFU_REVIEW_PROJECT, TfsClient, TfsReviewPermissionError
 from . import java_code_checks, tfs_merge_checks
 
 
 MAX_BUILD_REPAIRS = 2
 REPAIR_TIMEOUT = 12 * 60
+TIANFU_REVIEW_RECHECK_SECONDS = 90
 DIAGNOSIS_VERSION = 2
 SHA = re.compile(r"[0-9a-f]{40}")
 ERROR_LINE = re.compile(r"\[ERROR\]|##\[error\]|\berror(?:\s+[A-Z]+\d+)?:|\bcompilation (?:error|failure)\b", re.I)
@@ -410,6 +411,10 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
             or pr.get("source_branch") != state["branch"] or pr.get("target_branch") != state.get("base_branch")):
         return ""
     if current != expected:
+        review = state.get("pr_validation")
+        if review:
+            review.pop("review_permission_error", None)
+            review.pop("review_permission_source", None)
         return f"PR #{pr_id} 正在核对 TFS 的源提交，继续监控合并"
 
     verified = (detail.get("recovery_context") or {}).get("verified_commits") or {}
@@ -433,7 +438,9 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
                 worker.store.update_request(request_id, repository_states=states)
         return repair["message"]
 
-    definitions = tfs_merge_checks.required_build_definitions(detail.get("policy_snapshot") or {}, state)
+    project = detail.get("policy_snapshot") or {}
+    tianfu_review = automatic_review and project.get("project_key") == TIANFU_REVIEW_PROJECT
+    definitions = tfs_merge_checks.required_build_definitions(project, state)
     gate = record_java_merge_checks(worker, detail, state, pr, tfs, definitions)
     if definitions and gate["status"] == "pending":
         message = tfs_merge_checks.waiting_message(gate)
@@ -446,28 +453,54 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
                                         expected_merge=pr["merge_commit"])
         repair["check_status"] = "passed"
         return f"PR #{pr_id} 已通过正式扫描，正在等待审核与自动完成"
-    if automatic_review and ready and (pr.get("reviewer_approved") is False or not pr.get("auto_complete_enabled")):
+    review_pending = pr.get("reviewer_approved") is False or not pr.get("auto_complete_enabled")
+    if tianfu_review and (pr.get("has_pending_required_review") or repair.get("review_permission_error")):
+        review_pending = True
+    if automatic_review and ready and review_pending:
         repair["check_status"] = "passed"
         approval_source = current + ":" + pr["merge_commit"] if definitions else current
         if repair.get("approval_source") != approval_source:
             repair.update(approval_source=approval_source, approval_attempts=0, approval_error="")
+            for key in ("approval_retry_at", "review_permission_error", "review_permission_source"):
+                repair.pop(key, None)
         attempts = int(repair.get("approval_attempts") or 0)
-        if attempts < 2 and (not attempts or repair.get("approval_error")):
+        should_check = (
+            (repair.get("approval_retry_at") or "") <= datetime.now(UTC).isoformat()
+            if tianfu_review else attempts < 2 and (not attempts or repair.get("approval_error"))
+        )
+        if should_check:
             repair["approval_attempts"] = attempts + 1
+            if tianfu_review:
+                repair["approval_retry_at"] = (
+                    datetime.now(UTC) + timedelta(seconds=TIANFU_REVIEW_RECHECK_SECONDS)
+                ).isoformat()
             worker.store.update_request(request_id, repository_states=states)
             try:
                 expected = {"expected_source": current}
                 if definitions:
                     expected["expected_merge"] = pr["merge_commit"]
-                if tfs.approve_pull_request(state["repository_path"], pr_id, **expected):
-                    repair["approval_error"] = ""
-                    worker.store.update_request(request_id, repository_states=states)
+                approved = tfs.approve_pull_request(state["repository_path"], pr_id, **expected)
+                repair["approval_error"] = ""
+                repair.pop("review_permission_error", None)
+                repair.pop("review_permission_source", None)
+                worker.store.update_request(request_id, repository_states=states)
+                if approved and (not tianfu_review or pr.get("reviewer_approved") is False or not pr.get("auto_complete_enabled")):
                     worker.store.add_event(request_id, "pr.approved", f"PR #{pr_id} 已由审核账号确认，继续自动完成")
+            except TfsReviewPermissionError as exc:
+                reason = _safe_text(str(exc), 500)
+                if tianfu_review:
+                    if repair.get("review_permission_error") != reason:
+                        worker.store.add_event(request_id, "pr.review_permission_required", reason, level="warning",
+                                               metadata={"pr_id": pr_id, "repository": state["name"]})
+                    repair.update(review_permission_error=reason, review_permission_source=current)
+                repair["approval_error"] = reason
+                worker.store.update_request(request_id, repository_states=states)
             except Exception as exc:
                 repair["approval_error"] = _safe_text(str(exc), 500)
                 worker.store.update_request(request_id, repository_states=states)
                 worker.store.add_event(request_id, "pr.auto_approval_blocked", repair["approval_error"], level="warning")
-        return repair.get("approval_error") or f"PR #{pr_id} 正在核对自动审核和自动完成"
+        return (repair.get("review_permission_error") or repair.get("approval_error")
+                or f"PR #{pr_id} 正在核对自动审核和自动完成")
 
     if not SHA.fullmatch(str(pr.get("merge_commit") or "")):
         repair["check_status"] = "checking"

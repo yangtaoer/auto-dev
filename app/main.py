@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.68",
+    version="1.0-Beta.69",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -2889,6 +2889,12 @@ def runner_notify(request_id: str, payload: RunnerNotifyInput) -> dict:
         )
         add_event(request_id, event_type, message, level="warning" if payload.terminal else "info")
     return {"ok": True, "sent": sent}
+
+
+@app.post("/api/runner/requests/{request_id}/review-permission-notify", dependencies=[Depends(runner_auth)])
+def runner_notify_review_permission(request_id: str) -> dict:
+    from .services.pr_permission_mail import queue
+    return {"queued_pr_ids": learning_call(queue, request_id)}
 
 
 @app.post("/api/runner/requests/{request_id}/joint-review-notify", dependencies=[Depends(runner_auth)])

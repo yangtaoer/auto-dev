@@ -134,6 +134,55 @@ class TfsPullRequestTests(unittest.TestCase):
             self.tfs.approve_pull_request(self.repo.name, 123, expected_source=source)
         self.assertEqual([item.method for item in self.requests], ["GET"])
 
+    def test_tianfu_missing_required_group_does_not_cast_a_vote(self) -> None:
+        tfs = self.tfs_module
+        self.tfs.base_url = "http://dev.tellhowsoft.com/DefaultCollection"
+        self.tfs.review_project = tfs.TIANFU_REVIEW_PROJECT
+        self.repo.project = "DCOMS"
+        self.repo.name = "th-oms-tile-starter"
+        tfs.settings.tfs_tianfu_reviewer_id = "tianfu-id"
+        tfs.settings.tfs_tianfu_reviewer_pat = "tianfu-pat"
+        source = "a" * 40
+        reviewed = {**self.active, "lastMergeSourceCommit": {"commitId": source}, "reviewers": [
+            {"id": "required-group", "isRequired": True, "vote": 0, "displayName": "公共库审核组"},
+        ]}
+        directory = {"value": [
+            {"id": "tianfu-id", "descriptor": "person"},
+            {"id": "required-group", "descriptor": "group", "members": ["another-person"]},
+        ]}
+        self.respond((200, reviewed), (200, {"authenticatedUser": {"id": "tianfu-id"}}),
+                     (200, reviewed), (200, directory))
+        with self.assertRaisesRegex(tfs.TfsReviewPermissionError, "公共库审核组"):
+            self.tfs.approve_pull_request(self.repo.name, 123, expected_source=source)
+        self.assertEqual([item.method for item in self.requests], ["GET"] * 4)
+
+        directory["value"][1]["members"].append("person")
+        self.respond((200, reviewed), (200, {"authenticatedUser": {"id": "tianfu-id"}}),
+                     (200, reviewed), (200, directory), (200, reviewed), (200, {"vote": 10}),
+                     (200, reviewed), (200, self.completed))
+        self.assertTrue(self.tfs.approve_pull_request(self.repo.name, 123, expected_source=source))
+        self.assertEqual([item.method for item in self.requests],
+                         ["GET", "GET", "GET", "GET", "GET", "PUT", "GET", "PATCH"])
+
+    def test_tianfu_vote_denial_is_distinct_from_an_author_read_denial(self) -> None:
+        tfs = self.tfs_module
+        self.tfs.base_url = "http://dev.tellhowsoft.com/DefaultCollection"
+        self.tfs.review_project = tfs.TIANFU_REVIEW_PROJECT
+        self.repo.project = "DCOMS"
+        self.repo.name = "th-oms-po-limit-vue"
+        tfs.settings.tfs_tianfu_reviewer_id = "tianfu-id"
+        tfs.settings.tfs_tianfu_reviewer_pat = "tianfu-pat"
+        source = "a" * 40
+        denied = (403, {"message": "access denied"})
+        self.respond(denied)
+        with self.assertRaises(tfs.TfsPermissionError):
+            self.tfs.approve_pull_request(self.repo.name, 123, expected_source=source)
+        reviewed = {**self.active, "lastMergeSourceCommit": {"commitId": source}}
+        self.respond((200, reviewed), (200, {"authenticatedUser": {"id": "tianfu-id"}}), (200, reviewed), denied)
+        with self.assertRaises(tfs.TfsReviewPermissionError):
+            self.tfs.approve_pull_request(self.repo.name, 123, expected_source=source)
+        self.assertEqual([item.method for item in self.requests], ["GET", "GET", "GET", "PUT"])
+
     def test_tianfu_formal_sonar_requirement_applies_only_to_the_configured_branch(self) -> None:
         from app.services import tfs_merge_checks
 

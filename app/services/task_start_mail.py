@@ -7,7 +7,7 @@ from threading import Event, Thread
 from time import monotonic
 
 from .. import db
-from . import mail_outbox, system_release_mail
+from . import mail_outbox, pr_permission_mail, system_release_mail
 from .delivery import Mailer
 
 
@@ -74,7 +74,8 @@ def _dispatch(stop: Event, mailer: Mailer, recipients: list[str]) -> None:
                 next_expiry_check = monotonic() + 30
             started = bool(recipients) and send_next(mailer, recipients)
             released = system_release_mail.send_next(mailer)
-            if started or released:
+            reviewed = pr_permission_mail.send_next(mailer)
+            if started or released or reviewed:
                 continue
         except Exception:
             logger.exception("读取或记录任务邮件失败")

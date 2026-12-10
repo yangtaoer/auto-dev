@@ -1149,6 +1149,11 @@ class Worker:
                             auto_complete_waiting.append(pr_id)
             if pending:
                 self.store.update_request(request_id, repository_states=repository_states)
+                if (automatic_review and project.get("project_key") == TIANFU_REVIEW_PROJECT
+                        and any(state.get("status") == "waiting_merge"
+                                and (state.get("pr_validation") or {}).get("review_permission_error")
+                                for state in repository_states)):
+                    self.store.queue_tianfu_review_notice(request_id)
                 if auto_complete_waiting:
                     waiting_numbers = "、".join(f"#{pr_id}" for pr_id in auto_complete_waiting)
                     validation_notes.append(
@@ -1737,6 +1742,9 @@ class Worker:
     def _approve_sichuan_pull_requests(
         self, request_id: str, tfs: TfsClient, pull_requests: list[tuple[dict, dict]], project: dict,
     ) -> None:
+        if project.get("project_key") == TIANFU_REVIEW_PROJECT:
+            self.store.add_event(request_id, "pr.auto_review_queued", "天府断面已进入逐 PR 自动审核")
+            return
         reviewer = project.get("reviewer_name") or settings.tfs_reviewer_name
         for state, pr in pull_requests:
             self._check_cancelled(request_id)
@@ -1746,8 +1754,7 @@ class Worker:
                 self.store.add_event(request_id, "pr.merge_checks_waiting",
                                      f"PR #{pr_id} 等待合并预览的正式构建扫描回执", metadata=metadata)
                 continue
-            expected = {"expected_source": state.get("commit_hash")} if project.get("project_key") == TIANFU_REVIEW_PROJECT else {}
-            if pr.get("status") != "completed" and tfs.approve_pull_request(state["repository_path"], pr_id, **expected):
+            if pr.get("status") != "completed" and tfs.approve_pull_request(state["repository_path"], pr_id):
                 self.store.add_event(request_id, "pr.approved", f"四川审核人 {reviewer} 已批准 PR #{pr_id}", metadata=metadata)
             else:
                 self.store.add_event(

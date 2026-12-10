@@ -34,6 +34,39 @@ class ExecutionPolicyTests(unittest.TestCase):
         self.db.update_request(request_id, status=status, **fields)
         return request_id
 
+    def test_tianfu_review_email_is_deduplicated_and_filters_resolved_or_unblocked_prs(self):
+        from app.services import pr_permission_mail
+        from app.services.delivery import Mailer
+
+        source = "a" * 40
+        states = [
+            {"name": f"repo-{number}", "pr_id": number, "pr_url": f"https://tfs.example.invalid/pr/{number}",
+             "status": "waiting_merge", "commit_hash": source,
+             "pr_validation": {"review_permission_error": "需要公共库审核组", "review_permission_source": source}
+             if number in {11, 12} else {"approval_error": "TFS 暂时不可用"}}
+            for number in (11, 12, 13)
+        ]
+        request_id = self.request(
+            "waiting_merge", policy_snapshot={"project_key": "tianfu-section"},
+            repository_states=states, pr_id=13, pr_url=states[2]["pr_url"],
+        )
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            results = list(pool.map(pr_permission_mail.queue, [request_id] * 3))
+        self.assertEqual([pr for batch in results for pr in batch], [11, 12])
+        states[0]["status"] = "completed"
+        self.db.update_request(request_id, repository_states=states)
+        mailer = Mailer()
+        with patch.object(mailer, "send") as send:
+            self.assertTrue(pr_permission_mail.send_next(mailer))
+            self.assertFalse(pr_permission_mail.send_next(mailer))
+        send.assert_called_once()
+        rendered = send.call_args.kwargs["html_body"]
+        self.assertIn("https://tfs.example.invalid/pr/12", rendered)
+        self.assertIn("需要公共库审核组", rendered)
+        self.assertNotIn("https://tfs.example.invalid/pr/11", rendered)
+        self.assertNotIn("https://tfs.example.invalid/pr/13", rendered)
+        self.assertEqual(pr_permission_mail.queue(request_id), [])
+
     def test_same_project_defers_then_shares_one_batch(self):
         from app.services import release_coordination as releases
         first, second = self.request('capturing'), self.request()

@@ -230,6 +230,34 @@ class PullRequestValidationRecoveryTests(unittest.TestCase):
             "main-repo", 12, expected_source=self.original, expected_merge=self.preview,
         )
 
+    def test_tianfu_permission_wait_does_not_stop_the_other_pr(self) -> None:
+        from app.orchestrator import Worker
+        from app.services.tfs import TfsReviewPermissionError
+
+        source = self.original
+        blocked = {**self.state, "name": "library", "repository_path": "library", "status": "waiting_merge"}
+        eligible = {**self.state, "name": "frontend", "repository_path": "frontend", "pr_id": 13, "status": "waiting_merge"}
+        self.detail.update(status="waiting_merge", delivery_mode="sichuan_auto_review",
+                           repository_states=[blocked, eligible],
+                           recovery_context={"verified_commits": {"library": source, "frontend": source}})
+        self.detail["policy_snapshot"].update(project_key="tianfu-section", tfs_collection_url="https://tfs.test/DefaultCollection")
+        store = self.worker.store
+        store.detail.return_value = self.detail
+        runner = Worker(store)
+        self.tfs.get_pull_request.side_effect = lambda _path, pr_id: {
+            **self.pr, "id": pr_id, "reviewer_approved": False, "auto_complete_enabled": False,
+        }
+        self.tfs.approve_pull_request.side_effect = [TfsReviewPermissionError("需要公共库审核组"), True]
+        with patch("app.orchestrator.TfsClient", return_value=self.tfs), patch.object(runner, "_check_cancelled"), patch.object(
+            runner, "_schedule_next_poll"
+        ):
+            runner.poll_merge("job")
+        self.assertEqual([call.args[1] for call in self.tfs.approve_pull_request.call_args_list], [12, 13])
+        self.assertEqual(blocked["pr_validation"]["review_permission_error"], "需要公共库审核组")
+        self.assertEqual(blocked["pr_validation"]["review_permission_source"], source)
+        self.assertNotIn("review_permission_error", eligible["pr_validation"])
+        store.queue_tianfu_review_notice.assert_called_once_with("job")
+
     def test_changed_remote_source_stays_read_only(self) -> None:
         self.pr["source_commit"] = "d" * 40
         self.assertIn("核对", self.maintain())

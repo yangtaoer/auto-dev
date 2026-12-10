@@ -222,6 +222,11 @@ class LocalStore:
     def notify(self, request_id: str, *, action_required: bool, terminal: bool = False) -> None:
         raise RuntimeError("本地存储不使用远程通知接口")
 
+    @staticmethod
+    def queue_tianfu_review_notice(request_id: str) -> list[int]:
+        from .services.pr_permission_mail import queue
+        return queue(request_id)
+
 
 class RemoteStore:
     """Cloud control-plane adapter used by the outbound-only Windows runner."""
@@ -596,6 +601,10 @@ class RemoteStore:
                 json={"action_required": action_required, "terminal": terminal},
             )
         )
+
+    def queue_tianfu_review_notice(self, request_id: str) -> list[int]:
+        response = self._request("POST", f"/api/runner/requests/{request_id}/review-permission-notify")
+        return self._json(response)["queued_pr_ids"]
 
     def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         transient_statuses = {429, 502, 503, 504}
