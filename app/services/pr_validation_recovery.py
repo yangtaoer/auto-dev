@@ -334,6 +334,22 @@ def _write_patch(root: Path, patch, *, restore=False) -> None:
             path.write_bytes(content)
 
 
+def check_repair_whitespace(root: Path, patch: dict[str, tuple[bytes | None, bytes | None]]) -> None:
+    # Check CRLF files separately so a repository's existing line endings don't
+    # look like newly added whitespace. Keep its other whitespace rules.
+    crlf = [name for name, (_, content) in patch.items()
+            if content and b"\r\n" in content and content.count(b"\r\n") == content.count(b"\n")]
+    if not crlf:
+        git(root, "diff", "--cached", "--check")
+        return
+    if ordinary := sorted(set(patch) - set(crlf)):
+        git(root, "--literal-pathspecs", "diff", "--cached", "--check", "--", *ordinary)
+    configured = git(root, "config", "--default", "", "--get", "core.whitespace")
+    whitespace = f"{configured},cr-at-eol" if configured else "cr-at-eol"
+    git(root, "-c", f"core.whitespace={whitespace}", "--literal-pathspecs",
+        "diff", "--cached", "--check", "--", *crlf)
+
+
 def _sonar_event(worker, detail, state, repair, status, message, **extra) -> None:
     if repair.get("kind") != "sonar" or not repair.get("sonar_attempts"):
         return
@@ -660,7 +676,7 @@ def _repair_source(worker, detail: dict, states: list[dict], state: dict, pr: di
             raise RuntimeError("修复范围与工作区差异不一致")
         git(root, "--literal-pathspecs", "add", "--", *sorted(patch))
         staged = True
-        git(root, "diff", "--cached", "--check")
+        check_repair_whitespace(root, patch)
         if set(git(root, "-c", "core.quotepath=false", "diff", "--no-renames", "--cached", "--name-only").splitlines()) != set(patch):
             raise RuntimeError("暂存区存在修复范围之外的改动")
         if CHECK_SUPPRESSION.search(git(root, "diff", "--cached", "--unified=0")):

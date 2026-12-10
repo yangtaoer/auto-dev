@@ -302,14 +302,16 @@ class CodexRunResult:
 
 class CodexRunner:
     def repair_pr_validation(self, *, cwd: Path, detail: dict, sources: dict[str, str], diagnostics: str,
-                             model_config: dict | None, on_event: Callable, is_cancelled: Callable) -> dict:
+                             model_config: dict | None, on_event: Callable, is_cancelled: Callable,
+                             before_submission: bool = False) -> dict:
         from openai_codex import ApprovalMode, Codex, CodexConfig, Sandbox, TextInput
 
         execution = model_config or default_codex_execution(settings)
         runtime = resolve_codex_runtime(model=execution["model"])
         scope = {key: detail.get(key) for key in ("work_item_id", "title", "requirement_summary")}
+        task = "修复当前任务在提交 PR 前的 Java 编译错误。" if before_submission else "修复当前任务 PR 的必需构建或 Sonar 验证错误。"
         prompt = (
-            "修复当前任务 PR 的必需构建或 Sonar 验证错误。保留需求行为，只修复证据对应的问题。"
+            task + "保留需求行为，只修复证据对应的问题。"
             "只提出最小源码修改，平台会核对原文后应用替换并独立编译。每条 replacement 的 old 必须是该文件中"
             "唯一出现的精确连续原文，new 是完整替换文本。保留缩进和换行，不要包含代码围栏或片段说明。"
             "若 Sonar java:S120 需要迁移 Java 包，先在 replacements 中替换声明与相关 import，"

@@ -42,9 +42,9 @@ from .services.delivery import (
     run_command,
 )
 from .services.tfs import TIANFU_REVIEW_PROJECT, TfsClient, TfsConnectionError
-from .services import java_code_checks, pr_validation_recovery, tfs_merge_checks
+from .services import java_code_checks, pr_validation_recovery, submission_verification, tfs_merge_checks
 from .services.analysis_sync import report_ready
-from .services.command_logs import bounded_log
+from .services.command_logs import bounded_log, progress_text
 from .services.pipeline_release import TfsPipelineReleaseError, TfsPipelineReleaseService
 from .services.process_env import git_authenticated_env, sanitized_process_env
 from .project_catalog import load_project_presets, resolve_projects_for_work_item
@@ -819,11 +819,16 @@ class Worker:
             ):
                 raise RuntimeError("已配置 TFS 合并验证的仓库需要使用 PR 交付")
             self.store.update_request(request_id, status=RunStatus.SUBMITTING.value, current_step="submit", progress=62)
-            submit_message = (
-                "本地交付策略已锁定：正在提交代码并同步至最新目标分支"
-                if mode == DeliveryMode.LOCAL_PACKAGE
-                else "正在提交并推送代码"
-            )
+            verification_command = str(project.get("verification_command") or project.get("build_command") or "").strip()
+            verify_before_push = (mode != DeliveryMode.LOCAL_PACKAGE and not project.get("simulation_mode")
+                                  and bool(verification_command))
+            if mode.value in SICHUAN_APPROVAL_DELIVERY_MODES and not project.get("simulation_mode") and not verification_command:
+                raise RuntimeError("四川自动审核交付必须配置构建/校验命令，校验通过后才允许服务账号批准")
+            submit_message = "正在提交并推送代码"
+            if verify_before_push:
+                submit_message = "正在准备本地提交"
+            elif mode == DeliveryMode.LOCAL_PACKAGE:
+                submit_message = "本地交付策略已锁定：正在提交代码并同步至最新目标分支"
             self.store.update_step(request_id, "submit", "running", submit_message)
             if mode == DeliveryMode.LOCAL_PACKAGE:
                 self.store.add_event(
@@ -834,20 +839,38 @@ class Worker:
             if project.get("simulation_mode"):
                 commit_hash = "demo" + request_id.replace("-", "")[:8]
             else:
-                commits: list[str] = []
                 for state in changed_states:
                     state_worktree = Path(state["worktree_path"])
                     scanned = {"java_report": state["java_code_check"]} if state.get("java_code_check") else {}
                     commit_hash = self._commit_and_push(
-                        state_worktree, detail, work_item, project, state["branch"], base_commit=state["base_commit"], **scanned
+                        state_worktree, detail, work_item, project, state["branch"], base_commit=state["base_commit"],
+                        push=not verify_before_push, **scanned,
                     )
                     state["commit_hash"] = commit_hash
-                    state["status"] = "pushed"
+                    if not verify_before_push:
+                        state["status"] = "pushed"
                     self.store.update_request(request_id, repository_states=repository_states)
-                    commits.append(commit_hash)
+
+                if verify_before_push:
+                    self.store.update_step(request_id, "submit", "running", "正在执行 PR 前构建和校验")
+                    output = submission_verification.verify(self, detail, project, worktree, changed_states, verification_command)
+                    fingerprints = {state["name"]: state["commit_hash"] for state in changed_states}
+                    self.store.update_request(
+                        request_id, repository_states=repository_states,
+                        recovery_context={"kind": "submission", "state": "checkpoint", "verified_commits": fingerprints},
+                    )
+                    self.store.add_event(request_id, "verification.completed", "PR 前构建/校验通过",
+                                         metadata={"output_tail": progress_text(output, 1000), "commits": fingerprints})
+                    self.store.update_step(request_id, "submit", "running", "校验通过，正在推送已验证的提交")
+                    for state in changed_states:
+                        self._push_feature_commit(Path(state["worktree_path"]), request_id, state["branch"], state["commit_hash"])
+                        state["status"] = "pushed"
+                        self.store.update_request(request_id, repository_states=repository_states)
+
+                for state in changed_states:
                     self.artifacts.collect_changed_assets(
                         request_id,
-                        state_worktree,
+                        Path(state["worktree_path"]),
                         state["base_commit"],
                         project,
                         repository_name=state["name"],
@@ -855,6 +878,7 @@ class Worker:
                         changed_paths=[item["path"] for item in quality_gate.get("delivery_assets") or []
                                        if item["repository"] == state["name"]],
                     )
+                commits = [state["commit_hash"] for state in changed_states]
                 if mode == DeliveryMode.LOCAL_PACKAGE:
                     commits = self._merge_local_package_to_base(
                         request_id,
@@ -878,26 +902,6 @@ class Worker:
                 )
                 self._deliver_local_package(request_id, detail, project, worktree, work_item)
                 return
-
-            verification_command = str(
-                project.get("verification_command") or project.get("build_command") or ""
-            ).strip()
-            if mode.value in SICHUAN_APPROVAL_DELIVERY_MODES and not project.get("simulation_mode") and not verification_command:
-                raise RuntimeError("四川自动审核交付必须配置构建/校验命令，校验通过后才允许服务账号批准")
-            if not project.get("simulation_mode") and verification_command:
-                self.store.update_step(request_id, "submit", "running", "代码已推送，正在执行 PR 前构建和校验")
-                output = run_command(
-                    verification_command,
-                    worktree,
-                    env_overrides=self._build_environment(detail, changed_states),
-                    cancel_check=lambda: self._check_cancelled(request_id),
-                    on_output=self.progress_output(request_id, "build.output"),
-                )
-                self.store.add_event(request_id, "verification.completed", "PR 前构建/校验通过", metadata={"output_tail": output[-1000:]})
-                self.store.update_request(request_id,recovery_context={
-                    'kind':'submission','state':'checkpoint',
-                    'verified_commits':{state['name']:state['commit_hash'] for state in changed_states},
-                })
 
             if project.get("simulation_mode"):
                 pr = self._create_pr(request_id, detail, project, worktree, work_item, branch)
@@ -1523,7 +1527,7 @@ class Worker:
 
     def _commit_and_push(
         self, worktree: Path, detail: dict, work_item: dict, project: dict, branch: str, *,
-        base_commit: str | None = None, java_report: dict | None = None,
+        base_commit: str | None = None, java_report: dict | None = None, push: bool = True,
     ) -> str:
         self._check_cancelled(detail['id'])
         title = re.sub(r"[\r\n]+", " ", work_item["title"]).strip()[:72]
@@ -1550,11 +1554,23 @@ class Worker:
             raise RuntimeError("没有可提交的代码变更")
         git(worktree, "commit", "--no-verify", "-m", subject)
         commit_hash = git(worktree, "rev-parse", "HEAD")
-        push_env = git_authenticated_env(settings.tfs_pat) if settings.tfs_pat else sanitized_process_env()
-        self._check_cancelled(detail['id'])
-        git(worktree, "push", "--no-verify", "-u", "origin", branch, env=push_env)
-        self.store.add_event(detail["id"], "git.pushed", subject, metadata={"branch": branch, "commit": commit_hash})
+        if push:
+            self._push_feature_commit(worktree, detail["id"], branch, commit_hash, subject=subject)
         return commit_hash
+
+    def _push_feature_commit(self, worktree: Path, request_id: str, branch: str, commit_hash: str, *,
+                             subject: str | None = None) -> None:
+        if git(worktree, "branch", "--show-current") != branch or git(worktree, "rev-parse", "HEAD") != commit_hash:
+            raise RuntimeError("待推送的任务分支或提交已变化")
+        if subject is None:
+            subject = git(worktree, "log", "-1", "--format=%s", commit_hash)
+        push_env = git_authenticated_env(settings.tfs_pat) if settings.tfs_pat else sanitized_process_env()
+        self._check_cancelled(request_id)
+        ref = f"refs/heads/{branch}"
+        git(worktree, "push", "--no-verify", "origin", f"{commit_hash}:{ref}", env=push_env)
+        git(worktree, "config", f"branch.{branch}.remote", "origin")
+        git(worktree, "config", f"branch.{branch}.merge", ref)
+        self.store.add_event(request_id, "git.pushed", subject, metadata={"branch": branch, "commit": commit_hash})
 
     def _merge_local_package_to_base(
         self,

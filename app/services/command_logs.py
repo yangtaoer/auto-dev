@@ -13,6 +13,12 @@ from pathlib import Path
 from ..config import settings
 
 
+class CommandFailure(RuntimeError):
+    def __init__(self, message: str, output: str) -> None:
+        super().__init__(message)
+        self.output = output
+
+
 def clean_log(value: str) -> str:
     value = re.sub(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)", "", str(value))
     value = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", value)
@@ -130,7 +136,7 @@ def decode_output(value: bytes | str | None) -> str:
     return "".join(lines)
 
 
-def command_failure(code: int, stdout: bytes | str, stderr: bytes | str, request_id: str = "") -> RuntimeError:
+def command_failure(code: int, stdout: bytes | str, stderr: bytes | str, request_id: str = "") -> CommandFailure:
     output = clean_log(decode_output(stdout) + "\n" + decode_output(stderr))
     key = re.sub(r"[^a-zA-Z0-9_-]", "_", request_id)[:80] or "unassigned"
     folder = settings.data_dir / "build-logs" / key
@@ -146,4 +152,4 @@ def command_failure(code: int, stdout: bytes | str, stderr: bytes | str, request
     message = f"本地构建命令失败（退出码 {code}）。\n{tail}"
     if log_path:
         message += f"\n完整构建日志：{log_path}"
-    return RuntimeError(bounded_log(message, 1800))
+    return CommandFailure(bounded_log(message, 1800), output)
