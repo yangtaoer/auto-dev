@@ -14,6 +14,10 @@
   <link rel="icon" href="/static/brand/autodev-mark-64.png">
   <link rel="stylesheet" href="/static/mobile.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/followup-ui.css?v={{ app_version }}">
+  <script src="/static/vendor/markdown/marked.umd.js?v={{ app_version }}" defer></script>
+  <script src="/static/vendor/markdown/purify.min.js?v={{ app_version }}" defer></script>
+  <script src="/static/followup-ui.js?v={{ app_version }}" defer></script>
   <script src="/static/mobile.js?v={{ app_version }}" defer></script>
   <script src="/static/mobile-update.js?v={{ app_version }}" defer></script>
 </head>
@@ -121,6 +125,16 @@
         <h1 id="detail-title" class="page-title" tabindex="-1">任务详情</h1>
         <p id="detail-message" class="message" role="status" hidden></p>
         <div id="detail-body"></div>
+      </section>
+
+      <section id="followup" class="mobile-followup-screen" aria-labelledby="followup-title" hidden>
+        <div class="mobile-followup-bar">
+          <a id="followup-back" href="#board" class="text-button">
+            <span aria-hidden="true">‹</span>任务详情
+          </a>
+          <span id="followup-task-number"></span>
+        </div>
+        <div id="task-followup-mount"></div>
       </section>
 
       <section id="account" aria-labelledby="account-title" hidden>

@@ -981,7 +981,11 @@ function loadTaskStage(stage) {
   const detail = displayedDetail;
   if (!detail || !state.selectedRequest) return;
   if (stage === 'acceptance') window.ProjectLearning?.renderRequest(detail);
-  if (stage === 'followup') window.RequestFollowups?.mount(detail);
+  if (stage === 'followup') {
+    window.RequestFollowups?.mount(detail, {actorId: USER.id, onOverview: () => {
+      TaskDialog.select(document.querySelector('#task-tab-overview') ? 'overview' : 'delivery', true);
+    }});
+  }
 }
 document.addEventListener('autodev:task-stage', event => loadTaskStage(event.detail.stage));
 
@@ -1090,7 +1094,7 @@ function renderDetail(d){
     return [node.id,node.label,`<div class="workflow-content"><div class="workflow-stage-head"><h3>${escapeHtml(node.label)}</h3><span data-phase="${node.state}">${escapeHtml(node.statusLabel)}${node.note?` · ${escapeHtml(node.note)}`:''}</span></div>${context}${maps[node.id]||''}${renderStageOutput(d,node)}</div>`];
   });
   const panels=overview?[['overview','完成轨迹',`<div class="workflow-content">${overview}</div>`],...responsive]:responsive;
-  if(d.can_followup||isDelivered)panels.push(['followup','需求追问','<div id="task-followup-mount"></div>']);
+  if(d.can_followup)panels.push(['followup','需求追问','<div id="task-followup-mount"></div>']);
   const initialPanel=isDelivered?(overview?'overview':'delivery'):selected;
   document.querySelector('#detail-content').innerHTML=TaskDialog.render(d.id,head,panels,phases,initialPanel,brief);
   TaskDialog.bind();

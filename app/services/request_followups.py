@@ -9,6 +9,10 @@ from .. import db
 from . import model_settings
 
 
+def available(request: dict) -> bool:
+    return request["status"] == "delivered" and not request.get("routing_superseded_by")
+
+
 def _public(item: dict) -> dict:
     result = {key: value for key, value in item.items() if key not in {
         "claim_token", "idempotency_key", "runner_id", "model_config", "thread_id",

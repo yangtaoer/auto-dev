@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.70",
+    version="1.0-Beta.71",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -1849,7 +1849,7 @@ def get_request(request_id: str, user: Annotated[dict, Depends(current_user)]) -
     from .services.task_timings import stage_timings
     detail["task_trace"]["stage_timings"] = stage_timings(detail)
     detail.update(acceptance_permissions(detail, user))
-    detail["can_followup"] = detail["status"] == RunStatus.DELIVERED.value
+    detail["can_followup"] = request_followups.available(detail)
     detail["can_generate_business_logic"] = business_logic_diagrams.eligible(original)
     if detail["can_generate_business_logic"]:
         diagram = business_logic_diagrams.status(request_id)
@@ -1900,7 +1900,7 @@ def get_request(request_id: str, user: Annotated[dict, Depends(current_user)]) -
 def get_followups(request_id: str, user: Annotated[dict, Depends(current_user)]) -> dict:
     detail = can_access_request(user, request_id, allow_acceptance_owner=True)
     return {"items": request_followups.list_for_request(request_id),
-            "can_submit": detail["status"] == RunStatus.DELIVERED.value,
+            "can_submit": request_followups.available(detail),
             "runner_online": runner_is_online(str(detail["runner_id"]))}
 
 
@@ -3336,6 +3336,7 @@ def mobile_task(
     else:
         detail = get_request(str(task_id), user)["request"]
     task = mobile_task_summary(detail, kind)
+    task["can_followup"] = kind == "request" and bool(detail.get("can_followup"))
     task["activity"] = task["activity"] or (detail.get("task_progress") or {}).get("message")
     task["result"] = public_engine_text(detail.get("error_message") or detail.get("result_summary"))
     task["steps"] = [

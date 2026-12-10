@@ -65,6 +65,7 @@ async function api(path, options = {}) {
 }
 
 function showLogin(message = "") {
+  window.RequestFollowups?.stop({clear: true});
   Object.assign(state, {
     generation: state.generation + 1, user: null, screen: "", filter: "all", board: null, boardBusy: false,
     options: null, optionsBusy: false, detailKey: "", detail: null, detailBusy: false,
@@ -314,6 +315,11 @@ function renderDetail(task) {
   const elapsed = executionTime(task.duration_seconds);
   const timing = [updated && "更新于 " + updated, elapsed && "执行耗时 " + elapsed].filter(Boolean);
   if (timing.length) header.append(element("p", "detail-meta", timing.join(" · ")));
+  if (task.can_followup) {
+    const link = element("a", "mobile-followup-link", "需求追问 →");
+    link.href = detailHash("request", task.id) + "/followup";
+    header.append(link);
+  }
   const body = [header];
   if (task.activity) {
     const section = detailSection("当前进展");
@@ -375,27 +381,41 @@ async function refreshDetail(passive = false) {
   }
 }
 
+function fitFollowupViewport() {
+  const viewport = window.visualViewport;
+  const shell = byId("followup");
+  if (state.screen === "followup" && viewport?.scale === 1) {
+    shell.style.setProperty("--followup-viewport", Math.round(viewport.height) + "px");
+  } else {
+    shell.style.removeProperty("--followup-viewport");
+  }
+}
+
 function renderRoute() {
   if (!state.user) return;
   const hash = location.hash.slice(1);
-  const match = /^detail\/(request|intake)\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(hash);
-  const screen = match ? "detail" : (["submit", "account"].includes(hash) ? hash : "board");
+  const match = /^detail\/(request|intake)\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/followup)?$/i.exec(hash);
+  const followup = match?.[1] === "request" && Boolean(match[3]);
+  const screen = followup ? "followup" : match ? "detail" : (["submit", "account"].includes(hash) ? hash : "board");
   const key = match ? match[1] + "/" + match[2] : "";
   if (state.screen === screen && state.detailKey === key) return;
   const from = state.screen;
+  const linkedTask = key === state.detailKey ? state.detail : null;
+  if (from === "followup") window.RequestFollowups?.stop();
   state.screen = screen;
   state.detailKey = key;
   state.detailRevision += 1;
   state.detail = null;
   state.detailBusy = false;
-  for (const name of ["board", "submit", "detail", "account"]) byId(name).hidden = screen !== name;
+  for (const name of ["board", "submit", "detail", "followup", "account"]) byId(name).hidden = screen !== name;
+  byId("workspace").toggleAttribute("data-followup-open", followup);
   for (const name of ["board", "submit", "account"]) {
     const tab = byId("tab-" + name);
-    if (name === screen || (name === "board" && screen === "detail")) tab.setAttribute("aria-current", "page");
+    if (name === screen || (name === "board" && (screen === "detail" || followup))) tab.setAttribute("aria-current", "page");
     else tab.removeAttribute("aria-current");
   }
   window.scrollTo(0, 0);
-  if (from) byId(screen + "-title").focus({ preventScroll: true });
+  if (from && !followup) byId(screen + "-title").focus({ preventScroll: true });
   if (screen === "board") {
     renderBoard();
     void refreshBoard();
@@ -405,6 +425,12 @@ function renderRoute() {
   } else if (screen === "detail") {
     byId("detail-body").replaceChildren();
     void refreshDetail();
+  } else if (followup) {
+    byId("followup-back").href = detailHash("request", match[2]);
+    byId("followup-task-number").textContent = linkedTask ? taskNumber(linkedTask) : "";
+    fitFollowupViewport();
+    window.RequestFollowups.mount({id: match[2]}, {actorId: state.user.id, onSessionError: handleSessionError});
+    byId("followup-title").focus({preventScroll: true});
   }
 }
 
@@ -505,6 +531,7 @@ byId("refresh-detail").addEventListener("click", () => { void refreshDetail(); }
 byId("retry-options").addEventListener("click", () => { void loadOptions(); });
 byId("task-form").addEventListener("change", updateTaskType);
 window.addEventListener("hashchange", renderRoute);
+window.visualViewport?.addEventListener("resize", fitFollowupViewport);
 
 function refreshVisible() {
   if (document.hidden || !state.user) return;

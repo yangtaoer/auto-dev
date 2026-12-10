@@ -135,6 +135,18 @@ class FollowupTests(unittest.TestCase):
         self.queue('recovery-question')
         self.assertEqual(len(self.client.get(self.path).json()['items']), 2)
 
+    def test_mobile_and_desktop_expose_the_same_followup_availability(self):
+        mobile = f'/api/mobile/tasks/request/{self.request}'
+        self.assertTrue(self.client.get(mobile).json()['task']['can_followup'])
+        self.assertTrue(self.client.get(self.path).json()['can_submit'])
+        replacement = self.db.create_delivery_request(self.project, self.owner['id'], 1707177,
+                                                      self.project['delivery_mode'], [])
+        self.db.update_request(self.request, routing_superseded_by=replacement)
+        self.assertFalse(self.client.get(mobile).json()['task']['can_followup'])
+        self.assertFalse(self.client.get(f'/api/requests/{self.request}').json()['request']['can_followup'])
+        self.assertFalse(self.client.get(self.path).json()['can_submit'])
+        self.assertEqual(self.client.post(self.path, json={'question': '可追问吗？', 'idempotency_key': 'superseded'}).status_code, 422)
+
     def test_worker_executes_separate_conversation_and_failure_is_not_task_failure(self):
         from app.orchestrator import Worker
         from app.store import LocalStore
