@@ -31,6 +31,21 @@ test('random itineraries change over minutes but retain seed reproducibility',as
   assert.notDeepEqual(themeItinerary('sky',93,7),themeItinerary('sky',94,7));
 });
 
+test('no habitat goes quiet for a long tail between two cycles', async () => {
+  const {THEME_STORIES, themeItinerary} = await motion();
+  for (const kind of Object.keys(THEME_STORIES)) {
+    let end = 0;
+    for (let cycle = 0; cycle < 4; cycle++) {
+      const schedule = themeItinerary(kind, 31, cycle);
+      for (const story of schedule.events) {
+        const gap = cycle * schedule.duration + story.start - end;
+        assert.ok(gap >= 0 && gap < 3.1, kind + ' gap ' + gap);
+        end = cycle * schedule.duration + story.end;
+      }
+    }
+  }
+});
+
 test('static preferences freeze body and prop beats; gentle and working keep much smaller gestures',async()=>{
   const {ThemePerformanceDirector,themeItinerary}=await motion();
   for(const kind of ['garden','moon','sky','autumn','paper','ocean','space','porcelain','arcade','gallery']){

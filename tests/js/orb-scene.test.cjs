@@ -10,12 +10,13 @@ async function gardenScene({seed = 17, cryptoSeed = 4321, theme} = {}) {
   // All three modules use the real Three geometry, materials and transforms.
   // Only browser ownership and the GPU renderer are stubbed for Node.
   const moduleURL = file => pathToFileURL(path.join(__dirname, '../../app/static', file));
-  const [THREE, {AutoDevGarden}, gardenMotion, {ThemeDiorama}, {ThemePerformanceDirector}] = await Promise.all([
+  const [THREE, {AutoDevGarden}, gardenMotion, {ThemeDiorama}, {ThemePerformanceDirector}, companion] = await Promise.all([
     import(moduleURL('vendor/three/three.module.js')),
     import(moduleURL('orb-garden.js')),
     import(moduleURL('garden-motion.js')),
     import(moduleURL('theme-scenes.js')),
     import(moduleURL('theme-choreography.js')),
+    import(moduleURL('orange-companion.js')),
   ]);
   const {GardenDirector, sampleGarden, gardenEpisodes, gardenDuration, GARDEN_DURATIONS} = gardenMotion;
   let rendererOptions, canceled = 0, now = 100;
@@ -44,7 +45,7 @@ async function gardenScene({seed = 17, cryptoSeed = 4321, theme} = {}) {
   const Observer = class {observe() {} disconnect() {this.disconnected = true;}};
   const source = fs.readFileSync(path.join(__dirname, '../../app/static/orb-scene.js'), 'utf8')
     .replace(/^import .*$/gm, '').replace('export class AutoDevOrbScene', 'class AutoDevOrbScene');
-  vm.runInNewContext(source, {THREE: {...THREE, WebGLRenderer: Renderer}, AutoDevGarden, GardenDirector, ThemeDiorama, ThemePerformanceDirector,
+  vm.runInNewContext(source, {THREE: {...THREE, WebGLRenderer: Renderer}, AutoDevGarden, GardenDirector, ThemeDiorama, ThemePerformanceDirector, ...companion,
     document, window, ResizeObserver: Observer, IntersectionObserver: Observer, performance: {now: () => now},
     requestAnimationFrame: () => 1, cancelAnimationFrame() {canceled++;}});
   const scene = new window.AutoDevOrbScene(orb);
@@ -63,6 +64,32 @@ test('the mascot renders every display frame while expensive shadows retain a se
   assert.ok(scene.renderer.shadowDraws - shadows >= 29 && scene.renderer.shadowDraws - shadows <= 31);
   assert.equal(scene.renderer.shadowMap.autoUpdate, false);
   assert.ok(Math.abs(scene.director.clock - 1000) < .001);
+  scene.destroy();
+});
+
+test('the orange, sprout and habitat move without any task, then freeze together', async () => {
+  const {scene, advance, orb} = await gardenScene();
+  for (const theme of themes) {
+    scene.setTheme(theme);
+    const {sprout, sides} = scene.companion;
+    const position = scene.ball.position.clone();
+    const particles = scene.drift.cloud.instanceMatrix.array.slice();
+    const tilt = sprout.rotation.z;
+    const hand = sides[1].paw.position.clone();
+    advance(900);
+    assert.ok(scene.ball.position.distanceTo(position) > .001, theme.id);
+    assert.notEqual(sprout.rotation.z, tilt);
+    assert.ok(sides[1].paw.position.distanceTo(hand) > .001);
+    assert.notDeepEqual(scene.drift.cloud.instanceMatrix.array, particles);
+    assert.equal(scene.director.mode, 'idle');
+  }
+  orb.reducedMotion = true;
+  scene.invalidate();
+  const particles = scene.drift.cloud.instanceMatrix.array.slice();
+  const position = scene.ball.position.clone();
+  advance(600);
+  assert.deepEqual(scene.drift.cloud.instanceMatrix.array, particles);
+  assert.deepEqual(scene.ball.position, position);
   scene.destroy();
 });
 
@@ -88,7 +115,9 @@ test('orange body keeps one soft highlight and a smooth, enlarged sidebar silhou
   assert.ok(scene.body.material.specularIntensity < .5);
   assert.ok(scene.body.geometry.parameters.widthSegments >= 96);
   assert.ok(scene.body.geometry.parameters.heightSegments >= 64);
-  const diameterPixels = 2 * scene.radius / (scene.camera.top - scene.camera.bottom) * scene.renderer.height;
+  assert.ok(scene.camera.isPerspectiveCamera);
+  const diameterPixels = scene.radius * scene.renderer.height /
+    (Math.tan(scene.camera.fov * Math.PI / 360) * (scene.camera.position.z - scene.ball.position.z));
   assert.ok(diameterPixels >= 90 && diameterPixels <= 125, 'ball remains legible alongside its garden');
   assert.equal(rendererOptions.alpha, true);
   assert.equal(rendererOptions.antialias, true);

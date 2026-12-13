@@ -9,6 +9,13 @@
   const clamp = (value, low, high) => min(high, max(low, value));
   const surfaces = new Map();
   const animations = new Set();
+  const sceneByTheme = {
+    'mint-garden': 'garden', 'moon-courtyard': 'moon', 'sky-atelier': 'sky', 'autumn-court': 'autumn',
+    'paper-workshop': 'paper', 'deep-ocean': 'ocean', 'orbital-station': 'space',
+    'porcelain-studio': 'porcelain', 'pixel-arcade': 'arcade', 'ink-gallery': 'gallery',
+  };
+  let habitat = 'garden';
+  let pulse = 0;
   const cursor = {x: .5, y: .5, goalX: .5, goalY: .5};
   let mode, frameId = 0, previousFrame = 0, elapsed = 0, impulse = 0;
 
@@ -95,15 +102,81 @@
     ctx.restore();
   }
 
-  // The rear and front halves are drawn separately so the crossing has depth.
+  // Match the silhouettes drifting around the 3D fruit, at a much lower density.
+  function mote(ctx, x, y, radius, color, angle, alpha) {
+    if (habitat === 'space' || habitat === 'moon') {
+      glimmer(ctx, x, y, radius, color, alpha);
+      return;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = ctx.fillStyle = color;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (habitat === 'arcade') {
+      const n = Math.round(radius / 2);
+      ctx.fillRect(-n * 2, -n / 2, n * 4, n);
+      ctx.fillRect(-n / 2, -n * 2, n, n * 4);
+    } else if (habitat === 'gallery' || habitat === 'ocean') {
+      ctx.arc(0, 0, radius, 0, tau);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-radius * .28, -radius * .32, radius * .22, 0, tau);
+      ctx.fill();
+    } else if (habitat === 'sky') {
+      ctx.arc(0, 0, radius, -.2, Math.PI * 1.4);
+      ctx.quadraticCurveTo(-radius, -radius, -radius * 3, 0);
+      ctx.stroke();
+    } else if (habitat === 'paper') {
+      ctx.rotate(angle * .4);
+      ctx.moveTo(-radius, -radius);
+      ctx.lineTo(1.7 * radius, 0);
+      ctx.lineTo(-radius, radius);
+      ctx.lineTo(-radius * .42, 0);
+      ctx.fill();
+    } else {
+      ctx.rotate(angle);
+      ctx.scale(radius, radius * (.58 + .24 * cos(angle)));
+      ctx.moveTo(-1.4, 0);
+      ctx.quadraticCurveTo(0, -1.86, 1.4, 0);
+      ctx.quadraticCurveTo(0, 1.86, -1.4, 0);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function signature(surface, t) {
+    const {ctx, width, height, ink, paints} = surface;
+    const amp = height * (.21 + .053 * pulse);
+    const path = (u, lane) => {
+      const angle = u * 7.1 - t * .73;
+      const y = height * .5 + amp * sin(angle) * sin(u * Math.PI)
+        + lane * height * .13 * cos(angle * 1.55 + t * .4);
+      return [u * width, y];
+    };
+    for (let i = -5; i <= 5; i++) {
+      ctx.strokeStyle = paints[i < 0 ? 1 : 0];
+      ctx.globalAlpha = i === 0 ? .7 : .24;
+      ctx.lineWidth = i === 0 ? 1.2 : .75;
+      ctx.beginPath();
+      for (let step = 0; step <= 60; step++) ctx.lineTo(...path(step / 60, i / 5));
+      ctx.stroke();
+    }
+    for (let i = 0; i < 5; i++) {
+      const u = (t * .068 + i * .2) % 1;
+      const [x, y] = path(u, cos(i * 3.8) * 1.4);
+      mote(ctx, x, y, 3.8 + pulse, i % 2 ? ink.sun : ink.sea, t * 1.2 + i, sin(u * Math.PI) * .9);
+    }
+  }
+
   function loop(surface, t) {
-    const {ctx, width, height, ink, paints, kind} = surface;
-    const signature = kind === 'signature';
-    const reach = min(width * .43, height * (signature ? 2.9 : 2.1));
+    const {ctx, width, height, ink, paints} = surface;
+    const reach = min(width * .43, height * 2.1);
     const lift = min(height * .31, reach * .34);
     const center = width * .5 + reach * (cursor.x - .5) * .09;
     const twist = .23 * sin(t * .64) + (cursor.y - .5) * .23;
-    const thickness = lift * (.35 + .065 * sin(t * 1.1) + impulse * .11);
+    const thickness = lift * (.32 + .065 * sin(t * 1.1) + pulse * .06 + impulse * .09);
     const travel = t * .66;
     const point = (angle, lane) => {
       const spread = thickness * lane;
@@ -114,7 +187,7 @@
           + spread * (1.15 * cos(3 * angle + t * .75) + .38 * depth),
       ];
     };
-    const count = signature ? 11 : 17;
+    const count = 14;
     for (let side = 0; side < 2; side++) {
       const start = Math.PI * side;
       ctx.strokeStyle = paints[side];
@@ -142,7 +215,7 @@
     }
     for (let i = 0; i < 2; i++) {
       const a = travel + Math.PI * i;
-      const radius = (signature ? 3.1 : 5.3) + .75 * cos(a) + impulse * 1.6;
+      const radius = 4.8 + .75 * cos(a) + pulse * .45 + impulse * 1.6;
       const path = Array.from({length: 22}, (_, j) => point(a - j * .027, .27 * sin(t + i)));
       tracer(ctx, sin(a) < 0 ? ink.sun : ink.sea, radius, path);
     }
@@ -154,8 +227,8 @@
     const {ctx, width, height, ink, paints, kind} = surface;
     const banner = kind === 'banner';
     const steps = Math.ceil(clamp(width / 11, 52, 170));
-    const bands = banner ? 2 : 3;
-    const amplitude = .17 + .055 * impulse;
+    const bands = 2;
+    const amplitude = .135 + .018 * pulse + .038 * impulse;
     const pointer = (cursor.y - .5) * .17;
     for (let band = 0; band < bands; band++) {
       const phase = t * (.32 + band * .046) + band * 2.08;
@@ -169,7 +242,7 @@
         spine.push([u * width, height * crest, height * fold]);
       }
       ctx.strokeStyle = paints[band % 2];
-      const strands = banner ? 12 : 23;
+      const strands = banner ? 10 : 16;
       ctx.beginPath();
       for (const [x, y, spread] of spine) ctx.lineTo(x, y + spread);
       for (let j = steps; j >= 0; j--) {
@@ -178,11 +251,11 @@
       }
       ctx.closePath();
       ctx.fillStyle = paints[band % 2];
-      ctx.globalAlpha = band === 2 ? .032 : .075;
+      ctx.globalAlpha = .06;
       ctx.fill();
       for (let i = 0; i <= strands; i++) {
         const lane = i / strands * 2 - 1;
-        ctx.globalAlpha = (i % 6 === 0 ? .39 : .17) * (band === 2 ? .6 : 1);
+        ctx.globalAlpha = i % 6 === 0 ? .32 : .14;
         ctx.lineWidth = i % 6 === 0 ? 1.15 : .7;
         ctx.beginPath();
         for (const [x, y, spread] of spine) ctx.lineTo(x, y + spread * lane);
@@ -203,7 +276,7 @@
       if (path.length && distance <= 1) {
         tracer(ctx, band === 1 ? ink.sun : ink.sea, banner ? 3.5 : 5.4 + impulse * 3, path);
       }
-      for (let i = 0; i < (banner ? 10 : 30); i++) {
+      for (let i = 0; i < (banner ? 8 : 19); i++) {
         const u = (t * (.026 + (i % 5) * .006) + i * .618 + band * .271) % 1;
         const j = Math.floor(steps * u);
         const blend = steps * u - j;
@@ -211,7 +284,13 @@
           + spine[j][2] * sin(i * 18.4) - (.5 + .5 * sin(i * 7.3)) * height * .22;
         const alpha = min(1, u * 16, (1 - u) * 16) * (.55 + .4 * sin(t * 1.24 + i * 2));
         const color = band === 1 ? ink.sun : ink.sea;
-        if (i % 6 === 0) glimmer(ctx, width * u, y, 2.3 + 1.3 * sin(i + t) + impulse, color, alpha);
+        if (i % 3 === 0) {
+          const drift = (t * .083 + i * .37) % 1;
+          const rising = ['ocean', 'moon', 'sky', 'space'].includes(habitat);
+          const altitude = (rising ? drift : 1 - drift) * height * .23;
+          mote(ctx, width * u, y - altitude, (banner ? 2.8 : 4.4) + .8 * sin(i + t) + pulse,
+            color, i + t * .85, alpha * sin(Math.PI * drift));
+        }
         else {
           ctx.globalAlpha = alpha * .73;
           ctx.fillStyle = color;
@@ -237,6 +316,9 @@
     }
     previousFrame = now;
     elapsed += min(delta, 75) * .001 * (1 + impulse * 1.6);
+    const scene = window.sidebarCharacter?.scene;
+    const beat = scene && !scene.paused() ? scene.pulse : max(0, sin(elapsed * 2.08 - .38)) ** 2;
+    pulse = mode === 'full' ? beat : 0;
     impulse *= .93;
     cursor.x += (cursor.goalX - cursor.x) * .09;
     cursor.y += (cursor.goalY - cursor.y) * .09;
@@ -247,7 +329,8 @@
       ctx.clearRect(0, 0, width, height);
       ctx.save();
       const time = mode === 'full' ? elapsed : 0;
-      if (kind === 'horizon' || kind === 'banner') tide(surface, time);
+      if (kind === 'signature') signature(surface, time);
+      else if (kind === 'horizon' || kind === 'banner') tide(surface, time);
       else loop(surface, time);
       ctx.restore();
       surface.dirty = false;
@@ -264,6 +347,7 @@
   }
 
   function configure() {
+    habitat = window.__THEME__?.scene || html.dataset.habitat || sceneByTheme[html.dataset.theme] || 'garden';
     mode = media.matches ? 'static' : html.dataset.motion || 'full';
     html.dataset.effects = mode;
     if (mode !== 'full') {

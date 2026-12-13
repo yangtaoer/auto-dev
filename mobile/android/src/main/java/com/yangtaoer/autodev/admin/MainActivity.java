@@ -52,10 +52,12 @@ public final class MainActivity extends Activity {
     private boolean failed;
     private ValueCallback<Uri[]> attachmentPicker;
     private DeviceSession deviceSession;
+    private MobileUpdates updates;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        updates = new MobileUpdates(this);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.window_background));
@@ -78,28 +80,28 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        MobileUpdates.check(this, null);
-        acceptUpdate(getIntent());
+        updates.resume(takeUpdateRequest(getIntent()));
+    }
+
+    @Override
+    protected void onPause() {
+        updates.pause();
+        super.onPause();
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        acceptUpdate(intent);
+        if (hasWindowFocus() && takeUpdateRequest(intent)) updates.resume(true);
     }
 
-    private void acceptUpdate(Intent intent) {
+    private boolean takeUpdateRequest(Intent intent) {
         if (intent != null && MobileUpdates.INSTALL_ACTION.equals(intent.getAction())) {
             intent.setAction(null);
-            MobileUpdates.install(this, true);
+            return true;
         }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
-        super.onRequestPermissionsResult(request, permissions, grants);
-        if (request == MobileUpdates.NOTIFICATIONS_REQUEST) MobileUpdates.check(this, null);
+        return false;
     }
 
     private void configureWebView() {
@@ -107,7 +109,7 @@ public final class MainActivity extends Activity {
         try {
             String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (version != null) {
-                settings.setUserAgentString(settings.getUserAgentString() + " AutoDevNative/" + version);
+                settings.setUserAgentString(settings.getUserAgentString() + " AutoDevNative/" + version + " AutoDevUpdater/1");
             }
         } catch (PackageManager.NameNotFoundException ignored) {
             // The workspace can still show its web version.
@@ -312,6 +314,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        updates.close();
         if (attachmentPicker != null) {
             attachmentPicker.onReceiveValue(null);
             attachmentPicker = null;
@@ -340,7 +343,6 @@ public final class MainActivity extends Activity {
                 deviceSession.save();
                 CookieManager.getInstance().flush();
                 connectionPanel.setVisibility(View.GONE);
-                MobileUpdates.requestNotifications(MainActivity.this);
             }
         }
 

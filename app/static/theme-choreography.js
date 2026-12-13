@@ -1,6 +1,7 @@
 /* Each habitat has its own shuffled, multi-beat performance, not a long video
  * or a reskinned sine wave. Scene props and face/body sample the SAME beat. */
 const TAU = Math.PI * 2;
+const cycleSeconds = 48;
 const finite = n => Number.isFinite(n) ? n : 0;
 const clamp = n => Math.max(0, Math.min(1, finite(n)));
 const smooth = n => { const x = clamp(n); return x * x * (3 - 2 * x); };
@@ -35,14 +36,13 @@ export function themeItinerary(kind = 'garden', seed = 0, cycle = 0) {
   const random = () => { state = hash(state); return state / 0x100000000; };
   // Every cycle contains every story once. Vary timing, direction, amplitude,
   // and order; individual actions stay snappy instead of being time-stretched.
-  let cursor = 1.0 + random() * 1.3;
-  const events = stories.map(id => {
-    const length = 5.4 + random() * 3.7;
-    const event = {id, start:cursor, end:cursor + length, direction:random() > .5 ? 1 : -1, strength:.78 + random() * .22};
-    cursor += length + 2.5 + random() * 3.8;
-    return event;
+  const slot = cycleSeconds / stories.length;
+  const events = stories.map((id, index) => {
+    const length = 7.45 + random() * 1.45;
+    const start = index * slot + (slot - length) * (.3 + random() * .4);
+    return {id, start, end:start + length, direction:random() > .5 ? 1 : -1, strength:.78 + random() * .22};
   });
-  return {events, duration:96, cycle};
+  return {events, duration:cycleSeconds, cycle};
 }
 
 function neutral() {
@@ -127,10 +127,10 @@ export class ThemePerformanceDirector {
   }
   sample({time = 0, mode = 'idle', frozen = false, gentle = false, attachment = 0} = {}) {
     if(frozen) return this.moment;
-    const t = Math.max(0, finite(time)), cycle = Math.floor(t / 96);
+    const t = Math.max(0, finite(time)), cycle = Math.floor(t / cycleSeconds);
     if(cycle !== this.cycle) { this.itinerary = themeItinerary(this.kind, this.seed, cycle); this.cycle = cycle; }
     this.lastTime = t;
-    const local = t % 96, event = this.itinerary.events.find(e => local >= e.start && local <= e.end);
+    const local = t % cycleSeconds, event = this.itinerary.events.find(e => local >= e.start && local <= e.end);
     const intensity = (mode === 'quiet' ? .13 : mode === 'working' ? .30 : mode === 'success' ? .50 : 1) * (gentle ? .18 : 1) * (1 - clamp(attachment));
     const moment = event ? sampleThemeStory(this.kind, event, local, intensity) : neutral();
     if(!gentle && mode !== 'quiet') {

@@ -95,7 +95,7 @@ struct Index {
           this.attached = true;
           try {
             const bundle = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
-            this.controller.setCustomUserAgent(this.controller.getUserAgent() + ' AutoDevNative/' + bundle.versionName);
+            this.controller.setCustomUserAgent(this.controller.getUserAgent() + ' AutoDevNative/' + bundle.versionName + ' AutoDevHarmony/1');
           } catch (_) {
             // The workspace can still show its web version.
           }

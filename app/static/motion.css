@@ -8,6 +8,11 @@
 }
 :root[data-theme="mint-garden"] { --motion-sea: #079378; --motion-sky: #4bbdac; --motion-glint: #eba436; }
 :root[data-theme-mode="dark"] { --motion-glint: #ffe099; }
+:root[data-theme="moon-courtyard"] { --motion-sun: #ffde89; --motion-sea: #88d2c4; }
+:root[data-theme="autumn-court"] { --motion-sea: #b6802c; --motion-sky: #cfad51; --motion-sun: #c95125; }
+:root[data-theme="deep-ocean"] { --motion-sea: #6ce0e3; --motion-sun: #75b9ff; --motion-glint: #b6fff1; }
+:root[data-theme="porcelain-studio"] { --motion-sea: #419386; --motion-sun: #e58173; --motion-glint: #d4b88a; }
+:root[data-theme="ink-gallery"] { --motion-sea: #64615e; --motion-sky: #938f88; --motion-glint: #b7a37b; }
 [data-ribbon], .motion-flight, .motion-burst, .motion-petal, .motion-comet {
   pointer-events: none;
   user-select: none;
@@ -19,8 +24,8 @@
   z-index: -1;
   inset: auto 0 0;
   width: 100%;
-  height: clamp(190px, 37vh, 410px);
-  opacity: .83;
+  height: clamp(160px, 30vh, 335px);
+  opacity: .72;
   background:
     radial-gradient(ellipse 62% 70% at 26% 110%, color-mix(in srgb, var(--motion-sky) 17%, transparent), transparent),
     radial-gradient(ellipse 45% 65% at 84% 100%, color-mix(in srgb, var(--motion-glint) 14%, transparent), transparent);
@@ -30,8 +35,11 @@ body:not([data-view="dashboard"], [data-view="system-releases"]) .motion-horizon
 html[data-theme-mode="dark"] .motion-horizon { opacity: .6; }
 .motion-horizon.is-covered { visibility: hidden; }
 .mint-workspace #view-dashboard .control-strip .metric b, .board-hero .metric strong { display: inline-block; }
-.mint-workspace .workspace-name { max-width: 390px; }
-.workspace-name [data-ribbon] { width: 100%; height: 45px; }
+.mint-workspace .workspace-name { max-width: 310px; }
+.workspace-name [data-ribbon], .release-signature {
+  mask-image: linear-gradient(90deg, transparent, black 15% 84%, transparent);
+}
+.workspace-name [data-ribbon] { width: 100%; height: 43px; }
 .release-signature { width: min(36vw, 215px); height: 38px; }
 :is(.board-hero,.login-hero) [data-ribbon="banner"] {
   --motion-sea: #76f6ca;
@@ -70,6 +78,37 @@ html[data-theme-mode="dark"] .motion-horizon { opacity: .6; }
   background: radial-gradient(ellipse closest-side, color-mix(in srgb, var(--motion-sea) 13%, transparent), transparent);
 }
 .qa-constellation .qa-orb { z-index: 1; }
+.qa-workspace .qa-orb {
+  background:
+    radial-gradient(ellipse at 31% 20%, #fffaba 0%, #ffab3a 21%, #ff780f 54%, #d7420d 81%, #9c2c08 100%);
+  box-shadow: inset -.07em -.05em .15em #9b27094a, 0 .12em .24em #ab46092a;
+}
+.qa-workspace .qa-orb::before {
+  content: "";
+  position: absolute;
+  top: -.12em;
+  left: .44em;
+  width: .38em;
+  height: .2em;
+  transform-origin: bottom left;
+  border-radius: 98% 10% 95% 0;
+  background: linear-gradient(145deg, #bfdf5a, #54903c 62%, #356133);
+  box-shadow: inset 0 -.03em .055em #255a3652;
+}
+.mint-workspace .sidebar-character-stage .theme-scene-note { display: none; }
+.mint-workspace .sidebar-character-stage .autodev-orb[data-renderer="svg"]::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  width: 21%;
+  height: 11%;
+  left: 49%;
+  top: 9%;
+  background: linear-gradient(142deg,#bcd95c,#438537 68%,#2a562f);
+  border-radius: 98% 12% 92% 0;
+  transform-origin: bottom left;
+  pointer-events: none;
+}
 
 /* Beam and landing particles only exist for the duration of a real reaction. */
 .motion-burst, .motion-flight {
@@ -241,6 +280,11 @@ html[data-theme="pixel-arcade"] :is(.motion-petal,.motion-comet) { border-radius
   45% { translate: 0 -5px; rotate: 4deg; }
   64% { translate: 0 -4px; rotate: 2deg; }
 }
+@keyframes sprout-sway {
+  0%, 100% { rotate: -9deg; }
+  38% { rotate: 11deg; }
+  66% { rotate: -2deg; }
+}
 @keyframes motion-tilt { 0%,100% { rotate: -18deg; } 50% { rotate: -7deg; } }
 @keyframes motion-track { from { background-position-x: -240%; } to { background-position-x: 340%; } }
 @keyframes motion-pulse {
@@ -313,7 +357,10 @@ html[data-effects="full"] {
   }
   .system-release-state[data-status="running"]::after { animation: motion-thread 1.65s ease-in-out infinite; }
   .qa-constellation .qa-orb, .qa-response:has(.is-running) .qa-orb {
-    animation: motion-float 3.7s ease-in-out infinite;
+    animation: motion-float 3.02s ease-in-out infinite;
+  }
+  .qa-orb::before, .sidebar-character-stage .autodev-orb[data-renderer="svg"]::after {
+    animation: sprout-sway 3.02s ease-in-out infinite;
   }
   .qa-status.is-running::before, .followup-answer[data-state="running"] .followup-state::before {
     animation: motion-think 1.35s ease-in-out infinite;

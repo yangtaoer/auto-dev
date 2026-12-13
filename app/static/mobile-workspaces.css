@@ -25,22 +25,47 @@
   line-height: 1.25;
   text-decoration: none;
 }
-.mobile-version-notice {
+.mobile-version-prompt {
   position: fixed;
-  z-index: 20;
-  top: calc(max(8px, env(safe-area-inset-top)) + 52px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100vw - 24px);
-  padding: 8px 12px;
+  inset: 0;
+  z-index: 100;
+  margin: auto;
+  width: min(356px, calc(100vw - 36px));
+  max-height: calc(100dvh - 44px);
+  overflow: auto;
+  padding: 24px;
   border: 1px solid var(--app-tab-line, #d6e0dd);
-  border-radius: 12px;
+  border-radius: 21px;
   background: var(--app-tab-bg, #f9fcfa);
   color: var(--app-tab-active, #152a2a);
-  font-size: 13px;
-  box-shadow: 0 4px 16px #10221b24;
-  pointer-events: none;
+  text-align: center;
+  box-shadow: 0 16px 64px #10221b33;
+}
+.mobile-version-prompt::backdrop { background: #0e242575; backdrop-filter: blur(6px); }
+.mobile-version-prompt img { width: 46px; height: 46px; object-fit: contain; }
+.mobile-version-prompt h2 { margin: 10px 0; font-size: 19px; line-height: 1.4; }
+.mobile-version-prompt p { margin: 0; color: var(--app-tab-muted, #48635d); font-size: 14px; line-height: 1.6; }
+.mobile-version-prompt > div { display: flex; margin-top: 20px; gap: 10px; }
+.mobile-version-prompt :is(a, button) {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 8px;
+  color: inherit;
+  border: 1px solid var(--app-tab-line, #d6e0dd);
+  border-radius: 12px;
+  background: transparent;
+  font: inherit;
+  font-weight: 650;
+  font-size: 14px;
+  line-height: 1.5;
+  text-decoration: none;
+}
+.mobile-version-prompt .mobile-version-go {
+  color: #fff;
+  border-color: #11654f;
+  background: #11654f;
 }
 .app-tabbar a[aria-current="page"] {
   color: var(--app-tab-active, #085742);

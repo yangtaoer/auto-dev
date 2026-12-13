@@ -1,9 +1,10 @@
 /* The orange character and its physically connected miniature garden. */
 import * as THREE from './vendor/three/three.module.js';
-import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.72';
-import {GardenDirector} from './garden-motion.js?v=1.0-Beta.72';
-import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.72';
-import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.72';
+import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.73';
+import {GardenDirector} from './garden-motion.js?v=1.0-Beta.73';
+import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.73';
+import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.73';
+import {OrangeCompanion, HabitatDrift} from './orange-companion.js?v=1.0-Beta.73';
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const instanceSeed = () => {
@@ -50,9 +51,9 @@ export class AutoDevOrbScene {
       // refresh independently at 30 Hz; contact shadows still move every frame.
       this.renderer.shadowMap.autoUpdate = false;
       this.scene = new THREE.Scene();
-      this.camera = new THREE.OrthographicCamera(-2, 2, 1.7, -1.7, .1, 30);
-      this.camera.position.set(0, .83, 7);
-      this.camera.lookAt(0, .38, 0);
+      this.camera = new THREE.PerspectiveCamera(23, 1, .1, 30);
+      this.camera.position.set(0, .96, 9);
+      this.camera.lookAt(0, .35, 0);
       this.buildScene();
       this.onAppearance = event => {
         this.orb.setAppearanceMotion?.(event.detail.appearance.motion);
@@ -98,11 +99,11 @@ export class AutoDevOrbScene {
   }
 
   buildScene() {
-    this.ambientLight = new THREE.HemisphereLight(0xfff9e9, 0xd6cbb3, 1.8);
+    this.ambientLight = new THREE.HemisphereLight(0xfff9e9, 0xe9a583, 1.27);
     this.scene.add(this.ambientLight);
     const key = new THREE.DirectionalLight(0xfff4df, 2.7);
     this.keyLight = key;
-    key.position.set(-3, 5, 5);
+    key.position.set(-4.3, 5.4, 3.8);
     key.castShadow = true;
     Object.assign(key.shadow.camera, {left: -3.1, right: 3.1, top: 3.1, bottom: -2, near: .1, far: 16});
     key.shadow.mapSize.set(1024, 1024);
@@ -115,11 +116,15 @@ export class AutoDevOrbScene {
     this.scene.add(this.ball);
     const sphere = new THREE.SphereGeometry(1, 96, 64);
     const positions = sphere.getAttribute('position'), colors = [];
-    const lower = new THREE.Color(0xfa480e), upper = new THREE.Color(0xff7925), color = new THREE.Color();
+    const lower = new THREE.Color(0xeb4109), upper = new THREE.Color(0xff9521), color = new THREE.Color();
     for (let i = 0; i < positions.count; i++) {
-      color.copy(lower).lerp(upper, clamp((positions.getY(i) + .8) / 1.5, 0, 1));
+      const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+      const lobes = Math.cos(9 * Math.atan2(x, z)) * .009 * Math.abs(y) ** 3;
+      positions.setXYZ(i, x * (1 + lobes), y - .069 * Math.max(0, y) ** 18, z * (1 + lobes));
+      color.copy(lower).lerp(upper, clamp((y + .8) / 1.5, 0, 1));
       colors.push(color.r, color.g, color.b);
     }
+    sphere.computeVertexNormals();
     sphere.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     this.body = this.mesh(sphere, new THREE.MeshPhysicalMaterial({color: 0xffffff,
       vertexColors: true, roughness: .40, metalness: 0, clearcoat: 0,
@@ -127,8 +132,9 @@ export class AutoDevOrbScene {
     this.body.castShadow = true;
     this.body.receiveShadow = true;
     this.eyes = [0, 1].map(() => this.mesh(new THREE.BufferGeometry(), new THREE.MeshPhysicalMaterial({
-      color: 0x122b20, roughness: .57, metalness: 0, clearcoat: 0, specularIntensity: .15,
+      color: 0x231817, roughness: .29, metalness: 0, clearcoat: .26, specularIntensity: .35,
       side: THREE.DoubleSide}), this.ball));
+    this.companion = new OrangeCompanion(this);
     this.groundY = this.origin.y - this.radius - .025;
     this.floor = this.mesh(new THREE.PlaneGeometry(6, 4), new THREE.ShadowMaterial({color: 0x527d60, opacity: .13}));
     this.floor.rotation.x = -Math.PI / 2;
@@ -146,11 +152,13 @@ export class AutoDevOrbScene {
     this.garden = ['garden','moon','autumn'].includes(kind) ? new AutoDevGarden(host) : new ThemeDiorama(host);
     this.scenery = ['moon','garden','autumn'].includes(kind) ? new ThemeDiorama(host) : null;
     this.performance = new ThemePerformanceDirector(kind, this.motionSeed);
+    this.drift = new HabitatDrift(this);
     this.environmentResources = new Set([...this.resources].filter(item=>!before.has(item)));
     const palette = this.theme.scenePalette;
+    this.companion.rim.set(palette?.ambient || 0xfff5dc);
     if (palette) {
       this.ambientLight.color.set(palette.ambient);
-      this.ambientLight.intensity = kind === 'moon' ? 1.12 : 1.8;
+      this.ambientLight.intensity = kind === 'moon' ? .98 : 1.27;
       this.keyLight.color.set(palette.key);this.keyLight.intensity=palette.intensity;
       this.floor.material.color.set(palette.ground);
     }
@@ -160,6 +168,7 @@ export class AutoDevOrbScene {
     if(this.disposed || !theme) return;
     if(this.theme.id !== theme.id || this.theme.revision_id !== theme.revision_id) {
       this.garden?.destroy();this.scenery?.destroy();
+      this.drift.destroy();
       this.environmentResources.forEach(resource=>{resource.dispose();this.resources.delete(resource);});
       this.theme=theme;this.buildEnvironment();
     }
@@ -171,9 +180,9 @@ export class AutoDevOrbScene {
     canvas.width = canvas.height = 128;
     const context = canvas.getContext('2d');
     const gradient = context.createRadialGradient(64, 64, 4, 64, 64, 62);
-    gradient.addColorStop(0, 'rgba(78,125,92,.58)');
-    gradient.addColorStop(.38, 'rgba(117,160,126,.3)');
-    gradient.addColorStop(1, 'rgba(151,192,160,0)');
+    gradient.addColorStop(0, 'rgba(69,48,23,.87)');
+    gradient.addColorStop(.38, 'rgba(77,63,35,.43)');
+    gradient.addColorStop(1, 'rgba(83,75,43,0)');
     context.fillStyle = gradient;
     context.fillRect(0, 0, 128, 128);
     const texture = new THREE.CanvasTexture(canvas);
@@ -222,6 +231,7 @@ export class AutoDevOrbScene {
       }));
     }
     polygons.forEach((points, index) => {
+      this.companion.catchlight(index, points, this.gaze, 1 - Math.max(joy, squeeze) * 1.6);
       const triangles = THREE.ShapeUtils.triangulateShape(points, []), positions = [], normals = [];
       const project = p => {
         const x = clamp(p.x + this.gaze.x * .11, -.8, .8);
@@ -258,7 +268,8 @@ export class AutoDevOrbScene {
     this.renderer.setSize(box.width, box.height, false);
     const aspect = box.width / box.height;
     const width = Math.max(3.8, 3.08 * aspect), height = width / aspect;
-    Object.assign(this.camera, {left: -width / 2, right: width / 2, top: height / 2, bottom: -height / 2});
+    this.camera.aspect = aspect;
+    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / (2 * this.camera.position.z)));
     this.camera.updateProjectionMatrix();
     this.invalidate();
   }
@@ -312,6 +323,22 @@ export class AutoDevOrbScene {
     body.stretch=clamp(body.stretch+moment.pose.stretch,.78,1.19);
     body.joy=Math.max(body.joy,moment.pose.joy);body.squeeze=Math.max(body.squeeze,moment.pose.squeeze);
     body.wink=Math.min(body.wink,moment.pose.wink);
+    const time = this.director.clock / 1000;
+    // A single continuous beat carries the fruit and scenery through the rests
+    // between stories. Reduce its amplitude while a prop is taking the lead.
+    const strength = this.orb.reducedMotion ? 0 : this.orb.appearanceMotion === 'reduced' ? .16 : 1;
+    const beat = time * 2.08;
+    const sway = Math.sin(beat * .5);
+    const rest = strength * (1 - .62 * Math.max(moment.amount, frame.hat, frame.crown, frame.peek));
+    const leap = Math.max(0, Math.sin(beat - .38)) ** 2;
+    body.hop += (.022 + .106 * leap) * rest;
+    body.depth += .14 * Math.cos(beat * .5) * rest;
+    body.stretch += .038 * Math.sin(beat - .83) * rest;
+    body.sway += .115 * sway * rest;
+    body.yaw += (.17 * sway + .046 * Math.cos(beat * 1.5)) * rest;
+    body.roll += .069 * Math.sin(beat * .5 - .53) * rest;
+    body.pitch += .054 * Math.cos(beat - .38) * rest;
+    this.pulse = leap * rest;
     // The folded crown uses the same physical attachment path as a caught leaf.
     frame={...frame,hat:Math.max(frame.hat,moment.id==='folded-crown'?moment.reveal:0),body,themeMoment:moment};
     this.gardenFrame = frame;
@@ -333,12 +360,14 @@ export class AutoDevOrbScene {
     this.ball.scale.set(this.radius / Math.sqrt(stretch), yRadius, this.radius / Math.sqrt(stretch));
     this.ball.rotation.set(pose.pitch + this.gaze.y * .08, pose.yaw + this.gaze.x * .15, pose.roll);
     this.ball.updateMatrixWorld(true);
+    this.companion.animate(frame, time, strength);
+    this.drift.update(time, strength, this.pulse);
     this.paintEyes(this.orb.reducedMotion ? driver?.t0 || now : now);
     const altitude = Math.max(0, pose.hop);
     this.contactShadow.position.x = this.ball.position.x;
     this.contactShadow.position.z = this.ball.position.z;
     this.contactShadow.scale.setScalar(1 + altitude * .75);
-    this.contactShadow.material.opacity = clamp(.60 - altitude * .6, .16, .60);
+    this.contactShadow.material.opacity = clamp(.82 - altitude * 1.25, .17, .82);
     this.garden.update(environmentFrame);
     this.scenery?.update(environmentFrame);
     this.root.dataset.gardenMode = this.mode();
@@ -363,6 +392,7 @@ export class AutoDevOrbScene {
     document.removeEventListener?.('autodev:appearance',this.onAppearance);
     this.garden?.destroy?.();
     this.scenery?.destroy?.();
+    this.drift?.destroy();
     this.resources.forEach(resource => resource.dispose());
     this.resources.clear();
     this.scene?.traverse(object => { if (object.isLight) object.shadow?.dispose(); });
