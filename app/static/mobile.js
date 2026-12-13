@@ -209,6 +209,7 @@ function renderBoard() {
     );
   });
   for (const key of ["active", "attention", "done"]) byId("count-" + key).textContent = counts[key];
+  window.AutoDevMotion?.metrics(byId("board"), [counts.active, counts.attention, counts.done]);
   byId("task-list").replaceChildren(...matches.map(taskCard));
   byId("board-scope").hidden = !tasks.length;
   showMessage("board-message", matches.length ? "" : (tasks.length ? "没有符合条件的任务。" : "当前还没有任务。"));
@@ -223,8 +224,16 @@ async function refreshBoard(passive = false) {
   try {
     const result = await api("/api/mobile/tasks");
     if (generation !== state.generation) return;
+    const previous = state.board;
     state.board = result;
     renderBoard();
+    if (!previous) {
+      byId("task-list").querySelectorAll(".task-card").forEach((card, index) => window.AutoDevMotion?.reveal(card, index));
+    } else if (state.screen === "board" && result.tasks.some(task =>
+      task.status === "delivered" && previous.tasks.some(old => old.id === task.id && tone(old.status) === "active")
+    )) {
+      window.AutoDevMotion?.burst(byId("count-done"));
+    }
   } catch (error) {
     if (generation === state.generation && !handleSessionError(error)) {
       showMessage("board-message", state.board ? "任务上次刷新失败。" + error.message : error.message, true);

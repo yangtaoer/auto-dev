@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.71",
+    version="1.0-Beta.72",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -3212,15 +3212,16 @@ def mobile_page(request: Request):
     if view not in {"qa", "release"}:
         view = ""
     token = request.cookies.get(SESSION_COOKIE)
-    user = get_session_user(token) if view else None
-    if user and token and keep_mobile_session(token, user):
+    user = get_session_user(token) if token else None
+    if view and user and token and keep_mobile_session(token, user):
         if view == "qa":
             from .project_qa_api import render_workspace
 
             response = render_workspace(request, user, mobile=True)
         else:
             response = templates.TemplateResponse(
-                request, "mobile-release.html", {"app_version": app.version}, headers=MOBILE_HEADERS,
+                request, "mobile-release.html", {"app_version": app.version, "motion": ui_preferences.get(user["id"])["motion"]},
+                headers=MOBILE_HEADERS,
             )
         set_session_cookie(response, token, persistent=True)
         return response
@@ -3232,6 +3233,7 @@ def mobile_page(request: Request):
         request,
         "mobile.html",
         {"app_version": app.version, "mobile_view": view,
+         "motion": ui_preferences.get(user["id"])["motion"] if user else ui_preferences.DEFAULTS["motion"],
          "native_app_version": native_version.group(1) if native_version else ""},
         headers=MOBILE_HEADERS,
     )

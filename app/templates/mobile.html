@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-motion="{{ motion | default('full') }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/static/mobile.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/followup-ui.css?v={{ app_version }}">
+  {% include 'motion-head.html' %}
   <script src="/static/vendor/markdown/marked.umd.js?v={{ app_version }}" defer></script>
   <script src="/static/vendor/markdown/purify.min.js?v={{ app_version }}" defer></script>
   <script src="/static/followup-ui.js?v={{ app_version }}" defer></script>
@@ -29,6 +30,7 @@
 
   <main id="sign-in" class="sign-in" hidden>
     <div class="login-hero">
+      <canvas data-ribbon="banner" aria-hidden="true"></canvas>
       <div class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt=""> AutoDev</div>
       <h1>任务工作台</h1>
       <p>提交任务、系统问答和发版都在一个工作台。</p>
@@ -54,6 +56,7 @@
     <main id="mobile-main">
       <section id="board" aria-labelledby="board-title">
         <div class="board-hero">
+          <canvas data-ribbon="banner" aria-hidden="true"></canvas>
           <div class="hero-top">
             <h1 id="board-title" tabindex="-1">任务看板</h1>
             <span id="runner" class="runner">连接中</span>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" class="release-mobile-document">
+<html lang="zh-CN" class="release-mobile-document" data-motion="{{ motion | default('full') }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/static/mobile.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/system-release.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">
+  {% include 'motion-head.html' %}
   <script src="/static/system-release.js?v={{ app_version }}" defer></script>
   <script src="/static/mobile-update.js?v={{ app_version }}" defer></script>
 </head>
@@ -17,6 +18,7 @@
   <div class="workspace release-workspace">
     <header class="topbar">
       <a href="/mobile/" class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt="">AutoDev</a>
+      <canvas class="release-signature" data-ribbon="signature" aria-hidden="true"></canvas>
       <button class="text-button" id="system-release-refresh" type="button">刷新</button>
     </header>
     <main id="mobile-main">

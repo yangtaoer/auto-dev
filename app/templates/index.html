@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="/static/themes.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/theme-components.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/workshop-ui.css?v={{ app_version }}">
+  {% include 'motion-head.html' %}
   {% include 'media-head.html' %}
 </head>
 <body class="mint-ui mint-workspace" data-view="dashboard" data-app-version="{{ app_version }}">
@@ -73,8 +74,9 @@
     </aside>
 
     <main class="main-stage">
+      <canvas class="motion-horizon" data-ribbon="horizon" aria-hidden="true"></canvas>
       <header class="topbar">
-        <span class="workspace-name">AUTONOMOUS SOFTWARE DEVELOPMENT AND DELIVERY PLATFORM</span>
+        <span class="workspace-name" aria-hidden="true"><canvas data-ribbon="signature"></canvas></span>
         <div class="top-actions">
           <span class="platform-version" title="当前平台版本">V{{ app_version }}</span>
           <div class="project-guide" id="project-guide" tabindex="0" aria-label="悬浮查看支持项目和别名">

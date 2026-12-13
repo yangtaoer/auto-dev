@@ -751,7 +751,12 @@
       const card = makeTurn(target, turn);
       if (previous) previous.card.replaceWith(card);
       else turns.append(card);
-      target.nodes.set(turn.id, {card, signature});
+      if (previous && activeStatuses.has(previous.status) && turn.status === 'completed') {
+        window.AutoDevMotion?.reveal(card.querySelector('.qa-response'));
+      } else if (!previous && activeStatuses.has(turn.status)) {
+        window.AutoDevMotion?.reveal(card.querySelector('.qa-user-message'));
+      }
+      target.nodes.set(turn.id, {card, signature, status: turn.status});
     }
     if (scroll || atBottom) thread.scrollTop = thread.scrollHeight;
     syncComposer(target);

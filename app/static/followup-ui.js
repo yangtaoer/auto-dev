@@ -224,9 +224,11 @@ window.RequestFollowups = (() => {
       const key = JSON.stringify([item.status, item.actor_name, item.question, item.answer, item.progress,
         item.error_message, item.started_at, item.completed_at, item.status === 'queued' && session.online]);
       if (entry?.key !== key) {
+        const answered = entry && ['running', 'queued'].includes(entry.item.status) && item.status === 'completed';
         entry?.turn.remove();
         entry = {...createTurn(view, item), key};
         turns.set(item.id, entry);
+        if (answered) window.AutoDevMotion?.reveal(entry.turn.querySelector('.followup-answer'));
       } else {
         entry.item = item;
       }

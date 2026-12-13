@@ -347,9 +347,15 @@
   function open() {
     if (pending) return pending;
     pending = request(endpoint).then(result => {
+      const running = new Set(data.releases.filter(isRunning).map(release => release.id));
       data = {...result, targets: result.targets || []};
       loadError = '';
       render();
+      const completed = data.releases.find(item => running.has(item.id) && item.status === 'succeeded');
+      if (completed && active() && !detailOpen()) {
+        const row = history.querySelector(`[data-release-row="${CSS.escape(completed.id)}"]`);
+        window.AutoDevMotion?.burst(row?.querySelector('[data-column="state"]'));
+      }
     }).catch(error => {
       loadError = error.message;
       renderSelection();

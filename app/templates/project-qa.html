@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/static/theme-components.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/project-qa.css?v={{ app_version }}">
   {% if mobile_workspace %}<link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">{% endif %}
+  {% include 'motion-head.html' %}
   {% include 'media-head.html' %}
 </head>
 <body class="mint-ui qa-workspace{% if mobile_workspace %} qa-mobile{% endif %}">
@@ -68,7 +69,10 @@
         <main class="qa-chat is-empty" id="qa-chat">
           <div id="qa-thread" class="qa-thread" tabindex="0" aria-label="对话内容">
             <div class="qa-welcome" id="qa-welcome">
-              <span class="qa-orb" aria-hidden="true"></span>
+              <div class="qa-constellation" aria-hidden="true">
+                <canvas data-ribbon="halo"></canvas>
+                <span class="qa-orb"></span>
+              </div>
               <h2>你想问什么？</h2>
               <p class="qa-welcome-hint">{% if local_knowledge %}可以查 Codex 会话、代码、文件和数据库。{% else %}可以直接提问，也可以附上资料一起问。{% endif %}</p>
             </div>

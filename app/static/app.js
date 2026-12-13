@@ -361,19 +361,61 @@ function syncSidebarOrbState(activeRuns,runners){
 }
 function orbMotionReduced(){return ['static','reduced'].includes(document.documentElement.dataset.motion)||window.matchMedia('(prefers-reduced-motion: reduce)').matches}
 function orbSignalLayer(){let layer=document.querySelector('#orb-signal-layer');if(!layer){layer=document.createElement('div');layer.id='orb-signal-layer';layer.className='orb-signal-layer';layer.setAttribute('aria-hidden','true');document.body.appendChild(layer)}return layer}
-function launchOrbSignal(target,tone='progress'){
-  const source=document.querySelector('#sidebar-orb-character');if(orbMotionReduced()||!source||!target?.isConnected)return;
-  const from=source.getBoundingClientRect(),to=target.getBoundingClientRect();if(!from.width||!to.width)return;
-  const start={x:from.left+from.width/2,y:from.top+from.height/2},end={x:to.left+Math.min(to.width*.22,88),y:to.top+Math.min(to.height*.42,72)},dx=end.x-start.x,dy=end.y-start.y,angle=Math.atan2(dy,dx)*180/Math.PI,bend=Math.min(74,Math.max(24,Math.abs(dx)*.08));
-  const signal=document.createElement('i');signal.className='orb-flight-signal';signal.dataset.tone=tone;signal.style.left=`${start.x}px`;signal.style.top=`${start.y}px`;orbSignalLayer().appendChild(signal);
-  const transform=(x,y,scale)=>`translate3d(${x}px,${y}px,0) rotate(${angle}deg) scale(${scale})`;
-  const animation=signal.animate([{transform:transform(0,0,.35),opacity:0},{transform:transform(dx*.12,dy*.05,.9),opacity:1,offset:.14},{transform:transform(dx*.58,dy*.42-bend,1),opacity:1,offset:.58},{transform:transform(dx,dy,1.35),opacity:0}],{duration:tone==='success'?920:760,easing:'cubic-bezier(.22,.82,.28,1)',fill:'forwards'});
-  animation.onfinish=()=>{signal.remove();target.classList.remove('orb-impact');void target.offsetWidth;target.classList.add('orb-impact');setTimeout(()=>target.classList.remove('orb-impact'),900)};
+function launchOrbSignal(target, tone) {
+  const source = document.querySelector('#sidebar-orb-character');
+  window.AutoDevMotion?.signal(source, target, tone);
 }
 function deliveryTokenLabels(record){const labels=[];const aliases={sql:'SQL',config:'CONFIG',release_artifact:'RELEASE',analysis_report:'REPORT'};visibleArtifacts(record?.artifacts,record?.delivery_mode,record?.delivery_options).forEach(item=>{let label=aliases[item.kind];if(item.kind==='package')label=String(item.name||'').split('.').pop().toUpperCase()||'BUILD';if(label&&!labels.includes(label))labels.push(label)});return (labels.length?labels:['DONE']).slice(0,3)}
 function releaseDeliveryTokens(target,record){if(orbMotionReduced()||!target?.isConnected)return;const rect=target.getBoundingClientRect(),layer=orbSignalLayer();deliveryTokenLabels(record).forEach((label,index)=>{const token=document.createElement('b');token.className='orb-delivery-token';token.textContent=label;token.style.left=`${rect.left+Math.min(rect.width*.24,106)+index*9}px`;token.style.top=`${rect.top+Math.min(rect.height*.48,42)}px`;layer.appendChild(token);const drift=(index-1)*34;const animation=token.animate([{transform:'translate3d(0,10px,0) scale(.6)',opacity:0},{transform:`translate3d(${drift*.35}px,-28px,0) scale(1)`,opacity:1,offset:.32},{transform:`translate3d(${drift}px,-7px,0) scale(.92)`,opacity:1,offset:.76},{transform:`translate3d(${drift}px,4px,0) scale(.82)`,opacity:0}],{duration:1250+index*90,delay:index*90,easing:'cubic-bezier(.2,.75,.24,1)',fill:'forwards'});animation.onfinish=()=>token.remove()})}
-function collectOrbTransitions(runs){const experience=state.orbExperience,current=new Map();runs.forEach(run=>{const key=activeRunKey(run),status=runVisualStatus(run);current.set(key,{status,record:run});if(!experience.initialized)return;const previous=experience.runs.get(key);const target=document.querySelector(`[data-run-key="${CSS.escape(key)}"]`);if(!previous)experience.pending.push({type:'dispatch',target,record:run});else if(previous.status!==status)experience.pending.push({type:status==='waiting_approval'?'blocked':'progress',target,record:run})});if(experience.initialized)experience.runs.forEach((previous,key)=>{if(current.has(key))return;const record=(state.dashboard.recent||[]).find(item=>activeRunKey(item)===key),status=record?runVisualStatus(record):'';if(status==='delivered')experience.pending.push({type:'success',key,record});else if(['failed','rejected'].includes(status))experience.pending.push({type:'blocked',key,record})});experience.runs=current;experience.initialized=true}
-function flushOrbTransitions(){const experience=state.orbExperience,character=window.sidebarCharacter;if(!character||!experience.pending.length)return;const priority={success:4,blocked:3,dispatch:2,progress:1},event=experience.pending.sort((a,b)=>priority[b.type]-priority[a.type])[0];experience.pending=[];requestAnimationFrame(()=>{const target=event.target?.isConnected?event.target:document.querySelector(`#recent-table [data-run-key="${CSS.escape(event.key||'')}"]`);if(event.type==='success'){character.celebrateOnce(target);launchOrbSignal(target,'success');releaseDeliveryTokens(target,event.record)}else if(event.type==='blocked'){character.alertOnce(target);launchOrbSignal(target,'blocked')}else if(event.type==='dispatch'){character.dispatchOnce(target);launchOrbSignal(target,'dispatch')}else{character.progressOnce(target);launchOrbSignal(target,'progress')}})}
+function collectOrbTransitions(runs) {
+  const experience = state.orbExperience;
+  const current = new Map();
+  for (const run of runs) {
+    const key = activeRunKey(run);
+    const status = runVisualStatus(run);
+    current.set(key, status);
+    if (!experience.initialized || experience.runs.get(key) === status) continue;
+    const blocked = ['waiting_approval', 'waiting_input', 'waiting_stage_recovery', 'runner_disconnected'].includes(status);
+    const type = !experience.runs.has(key) ? 'dispatch' : blocked ? 'blocked' : 'progress';
+    experience.pending.push({key, type, record: run});
+  }
+  if (experience.initialized) {
+    for (const key of experience.runs.keys()) {
+      if (current.has(key)) continue;
+      const record = state.dashboard.recent.find(item => activeRunKey(item) === key);
+      if (!record) continue;
+      const status = runVisualStatus(record);
+      if (status === 'delivered') experience.pending.push({key, type: 'success', record});
+      if (['failed', 'rejected'].includes(status)) experience.pending.push({key, type: 'blocked', record});
+    }
+  }
+  experience.runs = current;
+  experience.initialized = true;
+}
+
+function flushOrbTransitions() {
+  const {pending} = state.orbExperience;
+  if (!pending.length) return;
+  const priorities = {success: 4, blocked: 3, dispatch: 2, progress: 1};
+  const event = pending.sort((a, b) => priorities[b.type] - priorities[a.type])[0];
+  pending.length = 0;
+  requestAnimationFrame(() => {
+    if (document.hidden || document.body.dataset.view !== 'dashboard' || document.body.classList.contains('task-dialog-open')) return;
+    const selector = '[data-run-key="' + CSS.escape(event.key) + '"]';
+    const card = document.querySelector('#active-runs ' + selector);
+    const row = document.querySelector('#recent-table ' + selector);
+    const target = card || (row?.getClientRects().length ? row : document.querySelector('#dashboard-recent > summary'));
+    const character = window.sidebarCharacter;
+    if (event.type === 'success') {
+      character?.celebrateOnce(target);
+      window.AutoDevMotion?.burst(target, true);
+      if (target === row) releaseDeliveryTokens(target, event.record);
+    } else if (event.type === 'blocked') character?.alertOnce(target);
+    else if (event.type === 'dispatch') character?.dispatchOnce(target);
+    else character?.progressOnce(target);
+    launchOrbSignal(target, event.type);
+  });
+}
 let dashboardHasCards = null;
 function syncDashboardFold(hasCards){
   if(dashboardHasCards===hasCards)return;
@@ -399,6 +441,7 @@ function renderDashboard(){
   const cards=state.dashboard.active;
   activePipeline.hidden=!cards.length;
   syncDashboardFold(cards.length>0);
+  window.AutoDevMotion?.metrics(metrics, metricData.map(([, value]) => value));
   renderActiveRuns(activeEl,cards);
   document.body.classList.toggle('has-active-runs',cards.length>0);
   document.querySelector('#active-summary').textContent=`${cards.length} 个任务`;
@@ -495,13 +538,17 @@ function renderActiveRuns(container,runs) {
     const key=activeRunKey(run),status=runVisualStatus(run),phases=TaskWorkflow.stages(run);
     const stage=phases.find(node=>node.active);
     let card=remaining.get(key);
+    const isNew = !card;
     remaining.delete(key);
     if(!card){
       card=document.createElement('article');
       card.className='execution-card';
       card.dataset.runKey=key;
       card.style.setProperty('--execution-wave-delay',`-${(index%9)*.53}s`);
-      card.innerHTML=`<div class="execution-card-heading"><div><span></span><h3></h3></div><div class="execution-card-orb" aria-hidden="true">${TaskWorkflow.asset('current-stage',46)}</div></div>
+      card.innerHTML=`<div class="execution-card-heading"><div><span></span><h3></h3></div>
+        <div class="execution-card-orb" aria-hidden="true">
+          <i class="execution-orbit"></i>${TaskWorkflow.asset('current-stage',46)}<i class="execution-orbit front"></i>
+        </div></div>
         <div class="execution-card-body">
           <div class="execution-card-meta"><span></span><span></span></div>
           <div class="execution-card-progress"><b>最新进展</b><div class="execution-card-line">
@@ -535,7 +582,12 @@ function renderActiveRuns(container,runs) {
     card.querySelector('.execution-card-footer button').onclick=()=>Promise.resolve(openRun(run)).catch(error=>toast(error.message));
     const route=card.querySelector('.execution-card-route');
     const markup=TaskWorkflow.miniRoute(phases);
-    if(route._routeMarkup!==markup){route.innerHTML=markup;route._routeMarkup=markup;}
+    if (route._routeMarkup !== markup) {
+      route.innerHTML = markup;
+      route._routeMarkup = markup;
+      if (!isNew) window.AutoDevMotion?.advance(card);
+    }
+    if (isNew) window.AutoDevMotion?.reveal(card, index);
     writeCardProgress(card,TaskWorkflow.concise(engineText(TaskWorkflow.summary(run)||taskStatus(run,status)),240));
   });
   collectOrbTransitions(runs);
@@ -654,7 +706,7 @@ function renderAnalyticsTrend(trend){
   const keys=['created','delivered','failed'],names=['新建任务','交付任务','失败任务'],colors=['#ff713d','#42b998','#8199a7'];
   const max=Math.max(1,...trend.flatMap(item=>keys.map(key=>Number(item[key])||0))),ceiling=Math.max(4,Math.ceil(max/4)*4),x=index=>42+index*680/Math.max(1,trend.length-1),y=value=>178-(Number(value)||0)/ceiling*144;
   const guides=Array.from({length:5},(_,i)=>`<line x1="42" y1="${34+i*36}" x2="728" y2="${34+i*36}" stroke="#e2e9e3"/><text x="28" y="${39+i*36}" text-anchor="end">${ceiling*(4-i)/4}</text>`).join('');
-  const series=keys.map((key,index)=>`<polyline points="${trend.map((item,i)=>`${x(i)},${y(item[key])}`).join(' ')}" fill="none" stroke="${colors[index]}" stroke-width="2.5" stroke-linejoin="round"/>${trend.map((item,i)=>`<circle cx="${x(i)}" cy="${y(item[key])}" r="3" fill="${colors[index]}"><title>${escapeHtml(item.day)} · ${names[index]} ${Number(item[key])||0}</title></circle>`).join('')}`).join('');
+  const series=keys.map((key,index)=>`<polyline pathLength="1" points="${trend.map((item,i)=>`${x(i)},${y(item[key])}`).join(' ')}" fill="none" stroke="${colors[index]}" stroke-width="2.5" stroke-linejoin="round"/>${trend.map((item,i)=>`<circle cx="${x(i)}" cy="${y(item[key])}" r="3" fill="${colors[index]}"><title>${escapeHtml(item.day)} · ${names[index]} ${Number(item[key])||0}</title></circle>`).join('')}`).join('');
   el.innerHTML=`<div class="trend-legend">${names.map((name,i)=>`<span><i style="background:${colors[i]}"></i>${name}</span>`).join('')}</div><svg class="trend-line-chart" viewBox="0 0 750 210" role="img" aria-label="近14天任务趋势；下方可展开逐日数据">${guides}${series}${trend.map((item,i)=>i%2===0||i===trend.length-1?`<text x="${x(i)}" y="203" text-anchor="middle">${escapeHtml(String(item.day).slice(5))}</text>`:'').join('')}</svg><details class="chart-source"><summary>查看逐日数据</summary><div>${trend.map(item=>`<p>${escapeHtml(item.day)}：新建 ${Number(item.created)||0} · 交付 ${Number(item.delivered)||0} · 失败 ${Number(item.failed)||0}</p>`).join('')}</div></details>`;
 }
 function renderAnalyticsBars(selector,items,labeler){const el=document.querySelector(selector);if(!el)return;const max=Math.max(1,...items.map(item=>Number(item.value)||0));el.innerHTML=items.map(item=>`<div class="analytics-bar"><div><span>${escapeHtml(labeler(item.name))}</span><b>${Number(item.value)||0}</b></div><i><em style="width:${(Number(item.value)||0)/max*100}%"></em></i></div>`).join('')||'<p class="muted">暂无数据</p>'}

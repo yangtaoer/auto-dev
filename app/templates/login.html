@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="/static/themes.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/theme-components.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/workshop-ui.css?v={{ app_version }}">
+  {% include 'motion-head.html' %}
   {% include 'media-head.html' %}
 </head>
 <body class="login-body mint-ui">
@@ -43,6 +44,7 @@
     </section>
     <section class="login-panel" aria-label="进入工作台">
       <div class="login-panel-brand">
+        <canvas class="motion-login" data-ribbon="halo" aria-hidden="true"></canvas>
         <div class="login-panel-logo" aria-label="AutoDev">
           <img src="{{ ui_media_url('/static/brand/autodev-sidebar-mark.png') }}" data-media-source="/static/brand/autodev-sidebar-mark.png" alt="" decoding="async" fetchpriority="high">
           <strong>AutoDev</strong>

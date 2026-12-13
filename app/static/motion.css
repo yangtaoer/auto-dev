@@ -1,0 +1,362 @@
+/* The trails take their ink from the active theme. */
+:root {
+  --motion-sea: var(--skin-success, #178472);
+  --motion-sky: var(--skin-info, #419da2);
+  --motion-sun: var(--skin-accent, #ff6839);
+  --motion-glint: #ffc05f;
+  --motion-ease: cubic-bezier(.18,.78,.22,1);
+}
+:root[data-theme="mint-garden"] { --motion-sea: #079378; --motion-sky: #4bbdac; --motion-glint: #eba436; }
+:root[data-theme-mode="dark"] { --motion-glint: #ffe099; }
+[data-ribbon], .motion-flight, .motion-burst, .motion-petal, .motion-comet {
+  pointer-events: none;
+  user-select: none;
+}
+[data-ribbon] { display: block; min-width: 0; }
+.mint-workspace .main-stage { position: relative; isolation: isolate; }
+.motion-horizon {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  width: 100%;
+  height: clamp(190px, 37vh, 410px);
+  opacity: .83;
+  background:
+    radial-gradient(ellipse 62% 70% at 26% 110%, color-mix(in srgb, var(--motion-sky) 17%, transparent), transparent),
+    radial-gradient(ellipse 45% 65% at 84% 100%, color-mix(in srgb, var(--motion-glint) 14%, transparent), transparent);
+  mask-image: linear-gradient(transparent, #000 26%, #000 88%, #0007);
+}
+body:not([data-view="dashboard"], [data-view="system-releases"]) .motion-horizon { display: none; }
+html[data-theme-mode="dark"] .motion-horizon { opacity: .6; }
+.motion-horizon.is-covered { visibility: hidden; }
+.mint-workspace #view-dashboard .control-strip .metric b, .board-hero .metric strong { display: inline-block; }
+.mint-workspace .workspace-name { max-width: 390px; }
+.workspace-name [data-ribbon] { width: 100%; height: 45px; }
+.release-signature { width: min(36vw, 215px); height: 38px; }
+:is(.board-hero,.login-hero) [data-ribbon="banner"] {
+  --motion-sea: #76f6ca;
+  --motion-sky: #50cde3;
+  --motion-sun: #ff8450;
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 84%;
+  opacity: .96;
+  mask-image: linear-gradient(110deg, #0002 8%, #000c 55%, #000 92%);
+}
+.login-panel-brand { position: relative; isolation: isolate; }
+.motion-login {
+  position: absolute;
+  z-index: -1;
+  inset: -9px -3% auto;
+  width: 106%;
+  height: 92px;
+  opacity: .64;
+  mask-image: linear-gradient(to right, #000 14%, #0001 37% 63%, #000 86%);
+}
+.qa-constellation {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: min(100%, 510px);
+  height: clamp(74px, 14vh, 134px);
+}
+.qa-constellation canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(ellipse closest-side, color-mix(in srgb, var(--motion-sea) 13%, transparent), transparent);
+}
+.qa-constellation .qa-orb { z-index: 1; }
+
+/* Beam and landing particles only exist for the duration of a real reaction. */
+.motion-burst, .motion-flight {
+  position: fixed;
+  z-index: 42;
+  display: block;
+  width: 0;
+  height: 0;
+  overflow: visible;
+}
+.motion-flight { top: 0; left: 0; color: var(--motion-sun); }
+.motion-flight[data-tone="success"] { color: var(--motion-sea); }
+.motion-flight[data-tone="blocked"] { color: var(--skin-warning, #c37423); }
+.motion-comet, .motion-petal {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.motion-comet { box-shadow: 0 0 10px currentColor; }
+.motion-comet:first-child { background: white; box-shadow: 0 0 6px 2px currentColor, 0 0 20px 5px currentColor; }
+.motion-petal {
+  width: 7px;
+  height: 14px;
+  border-radius: 90% 15% 80% 16%;
+  background: linear-gradient(140deg, var(--motion-glint), var(--motion-sun) 80%);
+}
+.motion-petal:nth-child(3n) { background: linear-gradient(40deg, var(--motion-sky), var(--motion-sea)); }
+.motion-petal:nth-child(3n + 1) {
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 39%);
+  border-radius: 0;
+  width: 14px;
+  background: var(--motion-glint);
+}
+.motion-burst::before {
+  content: "";
+  position: absolute;
+  inset: -32px;
+  border: 1.5px solid var(--motion-sun);
+  border-radius: 50%;
+  animation: motion-impact 640ms ease-out forwards;
+}
+html[data-theme="pixel-arcade"] :is(.motion-petal,.motion-comet) { border-radius: 0; clip-path: none; }
+@keyframes motion-impact { from { scale: .5; opacity: .95; } to { scale: 2.4; opacity: 0; } }
+
+/* A tilted, dual-depth orbit around each active task's character. */
+.execution-card {
+  --halo: var(--motion-sea);
+  --shine: var(--motion-sky);
+  --step-glow: var(--motion-sun);
+}
+.execution-card:is([data-status="building"],[data-status="releasing"],[data-status="delivering"]) {
+  --halo: var(--motion-sun);
+  --shine: var(--motion-glint);
+}
+.execution-card[data-status="waiting_merge"] { --halo: var(--motion-sky); --shine: var(--motion-sea); }
+.execution-card[data-live="true"] .execution-card-heading {
+  background-image:
+    radial-gradient(ellipse 36% 100% at 91% 55%, color-mix(in srgb, var(--halo) 20%, transparent), transparent),
+    radial-gradient(circle, color-mix(in srgb, var(--skin-muted) 30%, transparent) .8px, transparent 1.2px);
+  background-size: auto, 13px 13px;
+}
+.execution-card[data-live="true"] .execution-card-heading::before {
+  background:
+    linear-gradient(transparent, var(--execution-scan-color) 25% 80%, transparent) right / 1.5px 100% no-repeat,
+    linear-gradient(to left, color-mix(in srgb, var(--halo) 32%, transparent), transparent) right / 13px 100% no-repeat,
+    linear-gradient(to left, color-mix(in srgb, var(--halo) 21%, transparent),
+      color-mix(in srgb, var(--shine) 9%, transparent) 42%, transparent) right / 46% 100% no-repeat,
+    var(--execution-scan-wake);
+}
+.execution-card .execution-card-heading { grid-template-columns: minmax(0, 1fr) 63px; }
+.execution-card[data-live="true"] .execution-card-orb { isolation: isolate; perspective: 170px; }
+.execution-orbit {
+  display: block;
+  position: absolute;
+  top: 21px;
+  width: 68px;
+  height: 21px;
+  border: 1px solid color-mix(in srgb, var(--halo) 65%, transparent);
+  border-radius: 50%;
+  rotate: -18deg;
+  transform-origin: center;
+}
+.execution-orbit::before, .execution-orbit::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--halo);
+  box-shadow: 0 0 5px 1px color-mix(in srgb, var(--halo) 65%, transparent);
+  offset-path: ellipse(50% 50% at 50% 50%);
+}
+.execution-orbit::after {
+  width: 3px;
+  height: 3px;
+  offset-distance: 50%;
+  background: var(--shine);
+}
+.execution-orbit.front {
+  z-index: 2;
+  clip-path: inset(49% -6px -7px);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--halo) 40%, white);
+}
+.execution-card:not([data-live="true"]) .execution-orbit { display: none; }
+.execution-card[data-live="true"] .workflow-mini [data-phase="done"]:has(+ [aria-current="step"])::after {
+  background-image: linear-gradient(90deg, transparent, #fff9 44%, #fff 51%, transparent 67%);
+  background-repeat: no-repeat;
+  background-size: 70% 100%;
+}
+.execution-card .workflow-mini [aria-current="step"] i {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--step-glow) 18%, transparent),
+    0 0 12px color-mix(in srgb, var(--step-glow) 24%, transparent);
+}
+#task-tab-followup[aria-selected="true"] { background: var(--skin-success-soft); color: var(--skin-success); }
+.qa-status.is-running::before, .followup-answer:is([data-state="running"],[data-state="queued"]) .followup-state::before {
+  content: "";
+  display: inline-block;
+  width: 28px;
+  height: 14px;
+  margin-inline-end: 4px;
+  vertical-align: middle;
+  border-radius: 0;
+  background:
+    radial-gradient(closest-side, var(--motion-sea) 85%, transparent) 0 50% / 6px 6px no-repeat,
+    radial-gradient(closest-side, var(--motion-sky) 85%, transparent) 50% 50% / 6px 6px no-repeat,
+    radial-gradient(closest-side, var(--motion-sun) 85%, transparent) 100% 50% / 6px 6px no-repeat;
+}
+.system-release-state[data-status="running"] {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.system-release-state[data-status="running"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--motion-sun), var(--motion-glint), transparent);
+}
+
+@keyframes motion-enter {
+  from { opacity: 0; translate: 0 13px; }
+  to { opacity: 1; translate: 0; }
+}
+@keyframes motion-sheet {
+  0% { opacity: .24; scale: .968; translate: 0 18px; }
+  68% { opacity: 1; scale: 1.003; translate: 0 -2px; }
+  100% { opacity: 1; scale: 1; translate: 0; }
+}
+@keyframes motion-lens {
+  from { opacity: .2; scale: .92; }
+  to { opacity: 1; scale: 1; }
+}
+@keyframes motion-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes motion-grow { from { transform: scaleY(.04); } to { transform: scaleY(1); } }
+@keyframes motion-spin { to { rotate: 360deg; } }
+@keyframes motion-fade { from { opacity: .35; } to { opacity: 1; } }
+@keyframes motion-divider { from { scale: 0 1; } to { scale: 1; } }
+@keyframes motion-orbit { to { offset-distance: 100%; } }
+@keyframes motion-orbit-far { to { offset-distance: 150%; } }
+@keyframes motion-float {
+  0%,100% { translate: 0 3px; rotate: -2deg; }
+  45% { translate: 0 -5px; rotate: 4deg; }
+  64% { translate: 0 -4px; rotate: 2deg; }
+}
+@keyframes motion-tilt { 0%,100% { rotate: -18deg; } 50% { rotate: -7deg; } }
+@keyframes motion-track { from { background-position-x: -240%; } to { background-position-x: 340%; } }
+@keyframes motion-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 48%, transparent); }
+  78%,100% { box-shadow: 0 0 0 6px transparent; }
+}
+@keyframes motion-think {
+  0%,70%,100% { background-position: 0 50%, 50% 50%, 100% 50%; }
+  17% { background-position: 0 0, 50% 50%, 100% 50%; }
+  35% { background-position: 0 50%, 50% 0, 100% 50%; }
+  52% { background-position: 0 50%, 50% 50%, 100% 0; }
+}
+@keyframes motion-thread { from { translate: -100% 0; } to { translate: 100% 0; } }
+@keyframes motion-touch {
+  0% { scale: 1; }
+  43% { scale: 1.22; rotate: -8deg; }
+  72% { scale: .94; rotate: 3deg; }
+  100% { scale: 1; rotate: 0deg; }
+}
+
+/* Trigger entrance sequences only when a view actually opens. */
+html[data-effects="full"] {
+  .mint-workspace .view.active, #mobile-main > section:not([hidden]), .qa-shell {
+    animation: motion-enter .42s var(--motion-ease) backwards;
+  }
+  .mint-workspace .sidebar .logo, .qa-constellation, .login-panel-logo {
+    animation: motion-lens .68s var(--motion-ease) backwards;
+  }
+  .login-panel .form-stack > *, .dashboard-fold, .board-hero, .qa-welcome h2, .qa-welcome-hint {
+    animation: motion-enter .55s var(--motion-ease) backwards;
+  }
+  :is(.login-panel .form-stack > *, .dashboard-fold):nth-child(2), .qa-welcome h2 { animation-delay: .065s; }
+  .login-panel .form-stack > :nth-child(n+3), .qa-welcome-hint { animation-delay: .13s; }
+  #detail-drawer.open, dialog[open], .modal-backdrop:not([hidden]) > .modal, .qa-preview:not([hidden]) .qa-preview-card {
+    animation: motion-sheet .43s var(--motion-ease) backwards;
+  }
+  .modal-backdrop:not([hidden]), #detail-backdrop:not([hidden]), dialog[open]::backdrop {
+    animation: motion-fade .24s ease-out backwards;
+  }
+  .dashboard-fold[open] > :not(summary), .sidebar-nav-group[open] > div,
+  .system-release-picker[open] .system-release-options, .ledger-select-menu:not([hidden]), .qa-attachment-menu:not([hidden]) {
+    animation: motion-enter .29s var(--motion-ease) backwards;
+  }
+  .dashboard-fold-action i { transition: rotate .32s var(--motion-ease); }
+  .sidebar-nav-group summary::after { transition: rotate .32s var(--motion-ease); }
+  :is(.nav-item.active,.app-tabbar a[aria-current="page"],.qa-imagegen[aria-pressed="true"]) > svg {
+    animation: motion-touch .5s var(--motion-ease);
+  }
+  .mint-workspace .nav-item.active::after { animation: motion-divider .47s var(--motion-ease) backwards; transform-origin: left; }
+  .btn-primary:hover:not(:disabled) .ui-icon, .qa-send:hover:not(:disabled) .qa-icon {
+    animation: motion-touch .48s var(--motion-ease);
+  }
+  .execution-card, .mobile-followup-link, .task-card {
+    transition: border-color .28s, box-shadow .28s, translate .28s var(--motion-ease);
+  }
+  .execution-card[data-live="true"] .execution-orbit {
+    animation: motion-tilt 4.8s ease-in-out var(--execution-wave-delay) infinite;
+  }
+  .execution-card[data-live="true"] .execution-orbit::before {
+    animation: motion-orbit 3.5s linear var(--execution-wave-delay) infinite;
+  }
+  .execution-card[data-live="true"] .execution-orbit::after {
+    animation: motion-orbit-far 3.5s linear var(--execution-wave-delay) infinite;
+  }
+  .execution-card[data-live="true"] .workflow-mini [data-phase="done"]:has(+ [aria-current="step"])::after {
+    animation: motion-track 2s ease-in-out var(--execution-wave-delay,0s) infinite;
+  }
+  .runner.online::before, #runner-status:not(.offline) i, .task-card[data-tone="active"] .status::before {
+    animation: motion-pulse 2.6s ease-out infinite;
+  }
+  .system-release-state[data-status="running"]::after { animation: motion-thread 1.65s ease-in-out infinite; }
+  .qa-constellation .qa-orb, .qa-response:has(.is-running) .qa-orb {
+    animation: motion-float 3.7s ease-in-out infinite;
+  }
+  .qa-status.is-running::before, .followup-answer[data-state="running"] .followup-state::before {
+    animation: motion-think 1.35s ease-in-out infinite;
+  }
+  .loading-panel:not(.loading-failed) .loading-orb-scene::before {
+    content: "";
+    position: absolute;
+    inset: 3px 0;
+    border-radius: 50%;
+    background: conic-gradient(transparent 5%, var(--motion-sea), transparent 40%, transparent 54%, var(--motion-sun), transparent 92%);
+    mask-image: radial-gradient(closest-side, transparent 89%, black 93% 96%, transparent);
+    animation: motion-spin 2.3s linear infinite;
+  }
+  .loading-failed .loading-orb-scene::before { display: none; }
+  .trend-line-chart polyline { stroke-dasharray: 1; animation: motion-draw 1.05s var(--motion-ease) backwards; }
+  .trend-line-chart circle { animation: motion-fade .62s .22s backwards; }
+  .status-column > i { transform-origin: bottom; animation: motion-grow .74s var(--motion-ease) backwards; }
+  .donut-ring { animation: motion-lens .68s var(--motion-ease) backwards; }
+  @media (hover: hover) and (pointer: fine) {
+    .execution-card:hover {
+      translate: 0 -2px;
+      border-color: color-mix(in srgb,var(--halo) 63%,var(--skin-line));
+      box-shadow: 0 8px 20px -11px color-mix(in srgb, var(--halo) 44%, transparent);
+    }
+  }
+}
+html[data-effects="reduced"] :is(.mint-workspace .view.active, #mobile-main > section:not([hidden]), dialog[open]) {
+  animation: motion-fade .15s ease-out;
+}
+html[data-effects="static"] :is(.mint-workspace .view, .loading-panel *, .loading-panel *::after, #detail-drawer, .qa-orb) {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-effects="static"] .loading-bone::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .motion-flight, .motion-burst { display: none; }
+  .mint-workspace .view, .loading-panel * { animation: none !important; }
+}
+@media (max-width: 900px) {
+  .mint-workspace .workspace-name { display: none; }
+  .motion-horizon { height: min(240px, 30vh); }
+}
+@media (max-width: 440px) {
+  .qa-constellation { height: 78px; }
+  .motion-login { height: 76px; }
+}
