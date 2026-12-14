@@ -74,6 +74,36 @@ class CommitPolicyTests(unittest.TestCase):
         self.assertEqual(committable_changes(self.repo, self.base), [])
         self.assertTrue((self.repo / "test_temp.py").exists())
 
+    def test_nested_maven_outputs_stay_local_without_hiding_source_directories(self):
+        module = "modules/region"
+        self.put(f"{module}/pom.xml", "<project/>")
+        self.git("add", "--", f"{module}/pom.xml")
+        self.git("commit", "-m", "Maven module")
+        base = self.git("rev-parse", "HEAD").strip()
+        outputs = [f"{module}/target/{name}" for name in
+                   ("region-SNAPSHOT.jar", "maven-archiver/pom.properties", "classes/example.class")]
+        sources = [f"{module}/src/main/java/org/target/Report.java", "ui/target/report.js"]
+        for name in outputs + sources:
+            self.put(name, "new file\n")
+        self.assertCountEqual(committable_changes(self.repo, base), sources)
+        included, excluded = stage_delivery_changes(self.repo)
+        self.assertCountEqual(included, sources)
+        self.assertCountEqual(excluded, outputs)
+        self.assertCountEqual(committable_changes(self.repo, base, staged=True), sources)
+        self.assertTrue(all((self.repo / name).is_file() for name in outputs))
+        self.git("add", "--", outputs[0])
+        self.git("commit", "-m", "accidental artifact")
+        with self.assertRaisesRegex(RuntimeError, "region-SNAPSHOT.jar"):
+            assert_delivery_history(self.repo, base)
+
+    def test_tracked_file_in_module_output_tree_cannot_change_silently(self):
+        self.put("lib/pom.xml", "<project/>")
+        self.put("lib/target/pinned.txt", "tracked\n")
+        self.git("add", "--", "lib/pom.xml", "lib/target/pinned.txt")
+        self.git("commit", "-m", "legacy baseline")
+        self.put("lib/target/pinned.txt", "changed by build\n")
+        self.assertEqual(committable_changes(self.repo, "HEAD"), ["lib/target/pinned.txt"])
+
     def test_rename_pair_is_excluded_atomically(self):
         self.git("mv", "src/business.py", "docs/business.json")
         included, excluded = stage_delivery_changes(self.repo)

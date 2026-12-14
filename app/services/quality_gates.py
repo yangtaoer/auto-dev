@@ -336,7 +336,7 @@ def evaluate_development_quality(
             if not root.is_dir() or not base_commit:
                 continue
             for relative in added_files(root, base_commit):
-                if is_local_validation_file(relative):
+                if is_local_validation_file(relative, worktree=root):
                     continue
                 link = menu_link_from_view_path(relative)
                 if link:

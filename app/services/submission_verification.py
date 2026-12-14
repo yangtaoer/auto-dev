@@ -44,12 +44,18 @@ def _compiler_targets(output: str, workspace: Path, states: list[dict]) -> dict[
 def _verify_workspace(state: dict, paths: set[str]) -> str:
     root = Path(state["worktree_path"])
     commit = state["commit_hash"]
-    if (git(root, "rev-parse", "HEAD") != commit
-            or git(root, "branch", "--show-current") != state["branch"]
-            or set(committable_changes(root, commit)) != paths
-            or set(committable_changes(root, commit, staged=True)) != paths
-            or (paths and git(root, "--literal-pathspecs", "diff", "--name-only", "--", *sorted(paths)))):
-        raise RuntimeError(f"{state['name']} 工作区与本次构建快照不一致，已保留现场")
+    message = f"{state['name']} 工作区与本次构建快照不一致，已保留现场"
+    if git(root, "rev-parse", "HEAD") != commit:
+        raise RuntimeError(f"{message}（HEAD 已变化）")
+    if git(root, "branch", "--show-current") != state["branch"]:
+        raise RuntimeError(f"{message}（当前分支已变化）")
+    for staged, label in ((False, "工作区"), (True, "暂存区")):
+        difference = set(committable_changes(root, commit, staged=staged)) ^ paths
+        if difference:
+            sample = "、".join(sorted(difference)[:5])
+            raise RuntimeError(f"{message}（{label}差异 {len(difference)} 项：{sample}）")
+    if paths and git(root, "--literal-pathspecs", "diff", "--name-only", "--", *sorted(paths)):
+        raise RuntimeError(f"{message}（修复文件与暂存内容不一致）")
     return git(root, "write-tree")
 
 

@@ -60,6 +60,50 @@ class SubmissionVerificationTests(unittest.TestCase):
     def verification(self):
         return self.verifier.verify(self.worker, self.detail, {}, self.workspace, [self.backend, self.frontend], "same-maven-command")
 
+    def test_maven_reactor_outputs_survive_verification_and_repeat_build(self):
+        root = Path(self.backend["worktree_path"])
+        module = root / "th-oms-po-limit-module-xj"
+        module.mkdir()
+        (module / "pom.xml").write_text("<project/>", encoding="utf-8")
+        self.git(root, "add", "th-oms-po-limit-module-xj/pom.xml")
+        self.git(root, "commit", "-m", "module")
+        self.backend["commit_hash"] = self.git(root, "rev-parse", "HEAD")
+        tree = self.git(root, "write-tree")
+        jar = module / "target/module-SNAPSHOT.jar"
+        metadata = module / "target/maven-archiver/pom.properties"
+
+        def build(*args, **kwargs):
+            metadata.parent.mkdir(parents=True, exist_ok=True)
+            metadata.write_text("version=1.0.1-SNAPSHOT", encoding="utf-8")
+            jar.write_bytes(b"rebuilt")
+            return "BUILD SUCCESS"
+
+        self.build.side_effect = build
+        for _ in range(2):
+            self.assertEqual(self.verification(), "BUILD SUCCESS")
+            self.assertEqual(self.git(root, "write-tree"), tree)
+            self.assertEqual(jar.read_bytes(), b"rebuilt")
+            self.assertTrue(metadata.is_file())
+        self.model.assert_not_called()
+
+        self.git(root, "add", "--", jar.relative_to(root).as_posix())
+        with self.assertRaisesRegex(RuntimeError, "module-SNAPSHOT.jar"):
+            self.verification()
+        self.assertEqual(self.build.call_count, 2)
+
+    def test_real_source_changes_still_fail_with_actionable_path(self):
+        root = Path(self.backend["worktree_path"])
+
+        def build(*args, **kwargs):
+            (root / self.source).write_bytes(self.fixed)
+            return "BUILD SUCCESS"
+
+        self.build.side_effect = build
+        with self.assertRaisesRegex(RuntimeError, "快照不一致.*NoticeControllerSC.java"):
+            self.verification()
+        self.assertEqual((root / self.source).read_bytes(), self.fixed)
+        self.model.assert_not_called()
+
     def test_repairs_only_the_failing_repository_and_rebuilds_all_changes(self):
         root = Path(self.backend["worktree_path"])
         other = Path(self.frontend["worktree_path"])

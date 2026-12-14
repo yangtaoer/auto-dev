@@ -10,7 +10,7 @@ from .process_env import sanitized_process_env
 COMMIT_POLICY_INSTRUCTIONS = """所有项目统一遵守提交边界：test/、tests/ 目录下的 Python 文件，以及 test*.py、*_test.py、conftest.py 测试脚本仅用于本地验证，不进入代码提交；任何层级 docs/ 目录下的 JSON 文件（含验证清单、菜单绑定清单）也不得提交。临时验证材料优先存放在仓库外的本地验证目录；可执行这些检查，但将结果写入结构化研发结果，不依赖提交这些文件作为交付依据。不要删除仓库已有的测试或 docs JSON，不将业务实现放进被排除路径，也不要通过改名规避规则。正常业务 Python、JS、Java、XML、SQL 及 Markdown 文档按需求提交。平台会在提交前再次过滤暂存区。"""
 
 
-def is_local_validation_file(path: str) -> bool:
+def is_local_validation_file(path: str, *, worktree: Path | None = None) -> bool:
     parts = PurePosixPath(str(path).replace("\\", "/")).parts
     if not parts:
         return False
@@ -18,6 +18,12 @@ def is_local_validation_file(path: str) -> bool:
     directories = {part.casefold() for part in parts[:-1]}
     if parts[0].casefold() in {"target", "node_modules", "__pycache__"}:
         return True
+    # Each module in a Maven reactor has its own output root. A directory
+    # named "target" inside an ordinary source package is still business code.
+    if worktree is not None and "target" in directories:
+        for index, part in enumerate(parts[:-1]):
+            if part.casefold() == "target" and worktree.joinpath(*parts[:index], "pom.xml").is_file():
+                return True
     return (name.endswith(".json") and "docs" in directories) or (
         name.endswith(".py") and (bool(directories & {"test", "tests"}) or
                                  name.startswith("test") or name.endswith("_test.py") or name == "conftest.py")
@@ -40,10 +46,14 @@ def _paths(worktree: Path, *args: str) -> list[str]:
 
 def committable_changes(worktree: Path, base_commit: str, *, staged: bool = False) -> list[str]:
     index_only = ("--cached",) if staged else ()
-    paths = _paths(worktree, "diff", *index_only, "--no-renames", "--name-only", "-z", base_commit, "--")
+    tracked = _paths(worktree, "diff", *index_only, "--no-renames", "--name-only", "-z", base_commit, "--")
+    # Only untracked outputs are benign during a build. A tracked edit or
+    # a newly staged file must still invalidate the verified snapshot.
+    paths = [path for path in tracked if not is_local_validation_file(path)]
     if not staged:
-        paths += _paths(worktree, "ls-files", "--others", "--exclude-standard", "-z")
-    return list(dict.fromkeys(path for path in paths if not is_local_validation_file(path)))
+        untracked = _paths(worktree, "ls-files", "--others", "--exclude-standard", "-z")
+        paths.extend(path for path in untracked if not is_local_validation_file(path, worktree=worktree))
+    return list(dict.fromkeys(paths))
 
 
 def stage_delivery_changes(worktree: Path) -> tuple[list[str], list[str]]:
@@ -59,13 +69,13 @@ def stage_delivery_changes(worktree: Path) -> tuple[list[str], list[str]]:
         paths = [next(status)]
         if code.startswith(("R", "C")):
             paths.append(next(status))
-        if any(is_local_validation_file(path) for path in paths):
+        if any(is_local_validation_file(path, worktree=worktree) for path in paths):
             excluded.extend(paths)
     excluded = list(dict.fromkeys(excluded))
     if excluded:
         _git(worktree, "restore", "--source=HEAD", "--staged", "--pathspec-from-file=-", "--pathspec-file-nul", paths=excluded)
     included = _paths(worktree, "diff", "--cached", "--no-renames", "--name-only", "-z")
-    if any(is_local_validation_file(path) for path in included):
+    if any(is_local_validation_file(path, worktree=worktree) for path in included):
         raise RuntimeError("暂存区仍包含本地验证材料，已停止提交")
     return included, excluded
 
@@ -75,7 +85,7 @@ def assert_delivery_history(worktree: Path, base_commit: str) -> None:
     _git(worktree, "merge-base", "--is-ancestor", base_commit, "HEAD")
     for commit in _git(worktree, "rev-list", f"{base_commit}..HEAD").splitlines():
         paths = _paths(worktree, "diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", commit)
-        forbidden = [path for path in paths if is_local_validation_file(path)]
+        forbidden = [path for path in paths if is_local_validation_file(path, worktree=worktree)]
         if forbidden:
             raise RuntimeError("工作区自行创建的提交包含禁止交付的验证文件，未推送：" + "、".join(forbidden[:20]))
 
@@ -88,7 +98,7 @@ def preserve_validation_before_sync(worktree: Path) -> str:
     """
     dirty = _paths(worktree, "diff", "--no-renames", "--name-only", "-z", "HEAD", "--")
     dirty += _paths(worktree, "ls-files", "--others", "--exclude-standard", "-z")
-    excluded = list(dict.fromkeys(path for path in dirty if is_local_validation_file(path)))
+    excluded = list(dict.fromkeys(path for path in dirty if is_local_validation_file(path, worktree=worktree)))
     if not excluded:
         return ""
     _git(worktree, "stash", "push", "--include-untracked", "--message", "AutoDev local validation (not delivered)",
