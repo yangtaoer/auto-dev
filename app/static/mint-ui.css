@@ -82,7 +82,7 @@ html{background:var(--skin-surface-alt,#f4f4ec)}
 .mint-workspace .main-stage{grid-column:2;width:100%;max-width:none;height:100dvh;min-width:0;margin:0;padding:0 30px 0;display:flex;flex-direction:column;overflow:hidden;background:var(--skin-surface-alt,#f4f4ec)}
 .mint-workspace .topbar{flex:0 0 auto;align-items:center;gap:16px;min-height:66px;margin:0;padding:10px 0;border-bottom:1px solid var(--skin-line,#91aaa7);background:none}
 .mint-workspace .topbar::before,.mint-workspace .topbar::after{display:none}
-.workspace-name{color:var(--skin-muted,#799096);font:9px/1.7 Bahnschrift,var(--sans);letter-spacing:.1em;max-width:440px}
+.workspace-name{color:var(--skin-muted,#799096);font:9px/1.7 Bahnschrift,var(--sans);letter-spacing:.1em}
 .mint-workspace .top-actions{display:flex;gap:13px;flex-shrink:0;align-items:center;min-width:0}
 .mint-workspace .top-actions .btn{font-size:12px;min-height:36px;padding:8px 13px}
 .mint-workspace .analysis-launch{border:0;background:none;padding-inline:0!important}

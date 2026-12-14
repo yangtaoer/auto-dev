@@ -1,10 +1,10 @@
 /* The orange character and its physically connected miniature garden. */
 import * as THREE from './vendor/three/three.module.js';
-import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.74';
-import {GardenDirector} from './garden-motion.js?v=1.0-Beta.74';
-import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.74';
-import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.74';
-import {OrangeCompanion, HabitatDrift} from './orange-companion.js?v=1.0-Beta.74';
+import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.75';
+import {GardenDirector} from './garden-motion.js?v=1.0-Beta.75';
+import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.75';
+import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.75';
+import {OrangeCompanion, HabitatDrift} from './orange-companion.js?v=1.0-Beta.75';
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const instanceSeed = () => {
@@ -12,8 +12,72 @@ const instanceSeed = () => {
   return Math.floor(Math.random() * 0x100000000);
 };
 
-export class AutoDevOrbScene {
+// One fruit rig and lighting setup for the dashboard and the login mark.
+class OrangeStage {
+  constructor() {
+    this.scene = new THREE.Scene();
+    this.resources = new Set();
+    this.origin = new THREE.Vector3();
+    this.radius = 1;
+    this.gaze = {x: 0, y: 0};
+    this.garden = {};
+  }
+
+  mesh(geometry, material, parent = this.scene) {
+    this.resources.add(geometry);
+    (Array.isArray(material) ? material : [material]).forEach(item => this.resources.add(item));
+    const mesh = new THREE.Mesh(geometry, material);
+    parent.add(mesh);
+    return mesh;
+  }
+
+  buildFruit(shadows = false) {
+    this.ambientLight = new THREE.HemisphereLight(0xfff9e9, 0xe9a583, 1.27);
+    this.scene.add(this.ambientLight);
+    const key = new THREE.DirectionalLight(0xfff4df, 2.7);
+    this.keyLight = key;
+    key.position.set(-4.3, 5.4, 3.8);
+    key.castShadow = shadows;
+    Object.assign(key.shadow.camera, {left: -3.1, right: 3.1, top: 3.1, bottom: -2, near: .1, far: 16});
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.normalBias = .025;
+    key.shadow.bias = -.00015;
+    this.scene.add(key);
+    this.ball = new THREE.Group();
+    this.ball.position.copy(this.origin);
+    this.ball.scale.setScalar(this.radius);
+    this.scene.add(this.ball);
+    const sphere = new THREE.SphereGeometry(1, 96, 64);
+    const positions = sphere.getAttribute('position'), colors = [];
+    const lower = new THREE.Color(0xeb4109), upper = new THREE.Color(0xff9521), color = new THREE.Color();
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+      const lobes = Math.cos(9 * Math.atan2(x, z)) * .009 * Math.abs(y) ** 3;
+      positions.setXYZ(i, x * (1 + lobes), y - .069 * Math.max(0, y) ** 18, z * (1 + lobes));
+      color.copy(lower).lerp(upper, clamp((y + .8) / 1.5, 0, 1));
+      colors.push(color.r, color.g, color.b);
+    }
+    sphere.computeVertexNormals();
+    sphere.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    this.body = this.mesh(sphere, new THREE.MeshPhysicalMaterial({color: 0xffffff,
+      vertexColors: true, roughness: .40, metalness: 0, clearcoat: 0,
+      specularIntensity: .48, premultipliedAlpha: true}), this.ball);
+    this.body.castShadow = true;
+    this.body.receiveShadow = true;
+    this.companion = new OrangeCompanion(this);
+    this.eyes = this.companion.face.eyes;
+  }
+
+  disposeStage() {
+    this.resources.forEach(resource => resource.dispose());
+    this.resources.clear();
+    this.scene.traverse(object => { if (object.isLight) object.shadow?.dispose(); });
+  }
+}
+
+export class AutoDevOrbScene extends OrangeStage {
   constructor(orb) {
+    super();
     this.orb = orb;
     this.root = orb.root;
     this.disposed = false;
@@ -22,8 +86,6 @@ export class AutoDevOrbScene {
     this.last = 0;
     this.sceneLastAt = null;
     this.shadowLastAt = null;
-    this.gaze = {x: 0, y: 0};
-    this.resources = new Set();
     this.theme = window.__THEME__?.scene ? window.__THEME__ : {id:'mint-garden',scene:'garden'};
     this.environmentResources = new Set();
     // Each mounted component grows its own, reproducible motion sequence. It is
@@ -33,7 +95,7 @@ export class AutoDevOrbScene {
     this.isLogin = Boolean(this.root.closest('.login-character-stage'));
     this.isSidebar = Boolean(this.root.closest('.sidebar-character-stage'));
     this.radius = this.isSidebar ? 1.06 : .83;
-    this.origin = new THREE.Vector3(0, -.04, .12);
+    this.origin.set(0, -.04, .12);
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'autodev-orb-scene';
     this.canvas.setAttribute('aria-hidden', 'true');
@@ -50,7 +112,6 @@ export class AutoDevOrbScene {
       // The silhouette and face follow every display frame. Costly shadow maps
       // refresh independently at 30 Hz; contact shadows still move every frame.
       this.renderer.shadowMap.autoUpdate = false;
-      this.scene = new THREE.Scene();
       this.camera = new THREE.PerspectiveCamera(23, 1, .1, 30);
       this.camera.position.set(0, .96, 9);
       this.camera.lookAt(0, .35, 0);
@@ -87,49 +148,8 @@ export class AutoDevOrbScene {
 
   pixelRatio() { return Math.min(Math.max(window.devicePixelRatio || 1, 1.75), 2.5); }
 
-  mesh(geometry, material, parent = this.scene) {
-    this.resources.add(geometry);
-    (Array.isArray(material) ? material : [material]).forEach(item => this.resources.add(item));
-    const mesh = new THREE.Mesh(geometry, material);
-    parent.add(mesh);
-    return mesh;
-  }
-
   buildScene() {
-    this.ambientLight = new THREE.HemisphereLight(0xfff9e9, 0xe9a583, 1.27);
-    this.scene.add(this.ambientLight);
-    const key = new THREE.DirectionalLight(0xfff4df, 2.7);
-    this.keyLight = key;
-    key.position.set(-4.3, 5.4, 3.8);
-    key.castShadow = true;
-    Object.assign(key.shadow.camera, {left: -3.1, right: 3.1, top: 3.1, bottom: -2, near: .1, far: 16});
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.normalBias = .025;
-    key.shadow.bias = -.00015;
-    this.scene.add(key);
-    this.ball = new THREE.Group();
-    this.ball.position.copy(this.origin);
-    this.ball.scale.setScalar(this.radius);
-    this.scene.add(this.ball);
-    const sphere = new THREE.SphereGeometry(1, 96, 64);
-    const positions = sphere.getAttribute('position'), colors = [];
-    const lower = new THREE.Color(0xeb4109), upper = new THREE.Color(0xff9521), color = new THREE.Color();
-    for (let i = 0; i < positions.count; i++) {
-      const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
-      const lobes = Math.cos(9 * Math.atan2(x, z)) * .009 * Math.abs(y) ** 3;
-      positions.setXYZ(i, x * (1 + lobes), y - .069 * Math.max(0, y) ** 18, z * (1 + lobes));
-      color.copy(lower).lerp(upper, clamp((y + .8) / 1.5, 0, 1));
-      colors.push(color.r, color.g, color.b);
-    }
-    sphere.computeVertexNormals();
-    sphere.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    this.body = this.mesh(sphere, new THREE.MeshPhysicalMaterial({color: 0xffffff,
-      vertexColors: true, roughness: .40, metalness: 0, clearcoat: 0,
-      specularIntensity: .48, premultipliedAlpha: true}), this.ball);
-    this.body.castShadow = true;
-    this.body.receiveShadow = true;
-    this.companion = new OrangeCompanion(this);
-    this.eyes = this.companion.face.eyes;
+    this.buildFruit(true);
     this.groundY = this.origin.y - this.radius - .025;
     this.floor = this.mesh(new THREE.PlaneGeometry(6, 4), new THREE.ShadowMaterial({color: 0x527d60, opacity: .13}));
     this.floor.rotation.x = -Math.PI / 2;
@@ -329,9 +349,7 @@ export class AutoDevOrbScene {
     this.garden?.destroy?.();
     this.scenery?.destroy?.();
     this.drift?.destroy();
-    this.resources.forEach(resource => resource.dispose());
-    this.resources.clear();
-    this.scene?.traverse(object => { if (object.isLight) object.shadow?.dispose(); });
+    this.disposeStage();
     this.renderer?.dispose();
     this.renderer?.forceContextLoss?.();
     this.canvas?.remove();
@@ -341,3 +359,10 @@ export class AutoDevOrbScene {
 }
 window.AutoDevOrbScene = AutoDevOrbScene;
 window.AutoDevOrb?.instances.forEach(orb => orb.attachScene(AutoDevOrbScene));
+
+const perch = document.querySelector?.('.login-hop');
+if (perch) {
+  import('./login-hop.js?v=1.0-Beta.75').then(({mountLoginHop}) => {
+    if (perch.isConnected) mountLoginHop(perch, new OrangeStage());
+  }).catch(() => { /* The prerendered orange stays on the mark without WebGL. */ });
+}

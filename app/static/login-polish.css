@@ -5,39 +5,98 @@
   --display: var(--ui-font);
 }
 .mint-ui.login-body, .mint-ui.login-body * { font-family: var(--ui-font) !important; }
-/* Keep the film centred in the space beside the form, including on tablets. */
-.mint-ui .login-shell[data-login-layout="delivery-line"] .login-film {
-  grid-area: 1 / 1 / 2 / 2;
-  width: auto;
-  height: auto;
-  container-type: size;
-  background:
-    radial-gradient(ellipse at 36% 8%, #fffbce, transparent 49%),
-    radial-gradient(ellipse at 55% 95%, #cbd77c, transparent 55%),
-    linear-gradient(120deg, #6c9642, #21553e);
-}
-.mint-ui .login-film video { object-position: center; opacity: 1; transition: none; }
-/* Cap the crop so the face and hands stay inside the film on extreme ratios. */
-@container (aspect-ratio < 3/4) {
-  .mint-ui .login-film video {
-    max-height: 132cqw;
-    margin: auto;
-    mask-image: linear-gradient(transparent, black 12% 88%, transparent);
-  }
-}
-@container (aspect-ratio > 8/5) {
-  .mint-ui .login-film video {
-    max-width: 155cqh;
-    margin: auto;
-    mask-image: linear-gradient(90deg, transparent, black 12% 88%, transparent);
-  }
-}
-.mint-ui .login-film:has(+ .login-brand-story:not([hidden])) { visibility: hidden; }
-@media (max-width: 650px) {
-  .mint-ui .login-film { display: none; }
-}
+.mint-ui .login-film video { opacity: 1; transition: none; }
 .mint-ui .login-panel, .mint-ui .login-shell.is-authenticating .login-panel { background: var(--skin-surface,#fffef9) !important; opacity: 1 !important; }
 .mint-ui .login-panel-logo strong { letter-spacing: -.045em; }
 .mint-ui .login-panel-tagline { letter-spacing: -.025em; font-weight: 500; }
 .mint-ui .login-panel .btn-large { font-weight: 600; }
 .mint-ui .login-film.film-failed video { display: none; }
+
+/* 560 × 200 mark. The uppermost coloured pixel is 8px below the image edge.
+   End the stage just above this line so no frame can cover either arch. */
+.mint-ui .login-panel-brand { flex: none; min-height: 0; }
+.mint-ui .login-panel-logo { height: auto; padding-block: 0; }
+.login-mark { display: block; width: clamp(140px, 12vw, 192px); max-width: 100%; }
+.mint-ui .login-panel-logo .login-mark img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2.8;
+  margin-top: -1.35%;
+}
+.login-hop {
+  --perch: 32.3%;
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.93;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.login-hop canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.login-hop.is-ready canvas { opacity: 1; }
+.login-hop .orange-avatar {
+  position: absolute;
+  width: 32%;
+  aspect-ratio: 1;
+  bottom: -3%;
+  left: calc(var(--perch) - 16%);
+}
+.login-hop.is-ready .orange-avatar { display: none; }
+.hop-shadow {
+  position: absolute;
+  left: var(--perch);
+  bottom: -3%;
+  width: 23%;
+  height: 8%;
+  border-radius: 50%;
+  transform: translateX(-50%) scaleX(var(--contact, 1));
+  opacity: var(--contact, 1);
+  background: radial-gradient(ellipse, #6c321aa8, transparent 70%);
+}
+.hop-spark {
+  position: absolute;
+  left: var(--perch);
+  bottom: 6%;
+  width: 5%;
+  aspect-ratio: 1;
+  background: #f5ae25;
+  clip-path: polygon(50% 0, 60% 39%, 100% 50%, 60% 61%, 50% 100%, 40% 61%, 0 50%, 40% 39%);
+  opacity: var(--spark, 0);
+  transform: translate(-340%, var(--lift, 0%)) rotate(12deg);
+}
+.hop-spark + .hop-spark {
+  background: #26aa8a;
+  transform: translate(255%, var(--lift, 0%)) rotate(-20deg) scale(.74);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="static"]) .login-hop:not(.is-ready) .orange-avatar {
+    animation: orange-skip 3.8s ease-in-out infinite;
+  }
+  html:not([data-motion="static"]) .login-hop:not(.is-ready) .hop-shadow {
+    animation: orange-contact 3.8s ease-in-out infinite;
+  }
+}
+@keyframes orange-contact {
+  0%, 13%, 91%, 100% { left: 32.3%; opacity: 1; }
+  39%, 65% { left: 67.7%; opacity: 1; }
+  26%, 78% { opacity: 0; }
+}
+@keyframes orange-skip {
+  0%, 13%, 39%, 65%, 91%, 100% { bottom: -3%; animation-timing-function: ease-out; }
+  26%, 78% { bottom: 25%; animation-timing-function: ease-in; }
+  0%, 13%, 91%, 100% { left: 16.3%; }
+  39%, 65% { left: 51.7%; }
+}
+@media (max-height: 735px) {
+  .mint-ui .login-shell[data-login-layout="delivery-line"] .login-panel-brand { margin-bottom: 20px; }
+  .mint-ui .login-panel-logo { gap: 6px; }
+  .login-mark { width: 138px; }
+  .mint-ui .login-panel-logo .login-panel-tagline { margin-top: 5px; padding-top: 10px; }
+}
+@media (max-height: 600px) {
+  .mint-ui .login-shell .login-panel { justify-content: safe center; padding-block: 12px; }
+  .mint-ui .login-panel .form-stack { gap: 14px; }
+  .mint-ui .login-panel-logo strong { font-size: 34px; }
+  .login-mark { width: 115px; }
+}

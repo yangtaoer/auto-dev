@@ -146,30 +146,6 @@
     ctx.restore();
   }
 
-  function signature(surface, t) {
-    const {ctx, width, height, ink, paints} = surface;
-    const amp = height * (.21 + .053 * pulse);
-    const path = (u, lane) => {
-      const angle = u * 7.1 - t * .73;
-      const y = height * .5 + amp * sin(angle) * sin(u * Math.PI)
-        + lane * height * .13 * cos(angle * 1.55 + t * .4);
-      return [u * width, y];
-    };
-    for (let i = -5; i <= 5; i++) {
-      ctx.strokeStyle = paints[i < 0 ? 1 : 0];
-      ctx.globalAlpha = i === 0 ? .7 : .24;
-      ctx.lineWidth = i === 0 ? 1.2 : .75;
-      ctx.beginPath();
-      for (let step = 0; step <= 60; step++) ctx.lineTo(...path(step / 60, i / 5));
-      ctx.stroke();
-    }
-    for (let i = 0; i < 5; i++) {
-      const u = (t * .068 + i * .2) % 1;
-      const [x, y] = path(u, cos(i * 3.8) * 1.4);
-      mote(ctx, x, y, 3.8 + pulse, i % 2 ? ink.sun : ink.sea, t * 1.2 + i, sin(u * Math.PI) * .9);
-    }
-  }
-
   function loop(surface, t) {
     const {ctx, width, height, ink, paints} = surface;
     const reach = min(width * .43, height * 2.1);
@@ -221,28 +197,60 @@
     }
   }
 
-  // Sample each spine once. Vary the cross section along it to fold the
-  // parallel strands into a translucent ribbon, then run lights along the crest.
-  function tide(surface, t) {
+  // A pair of travelling waves share a palette and a clock. Each row stores
+  // centre, half-width and twist so lights follow the actual folded edge.
+  function ribbon(surface, t) {
     const {ctx, width, height, ink, paints, kind} = surface;
-    const banner = kind === 'banner';
-    const steps = Math.ceil(clamp(width / 11, 52, 170));
-    const bands = 2;
-    const amplitude = .135 + .018 * pulse + .038 * impulse;
-    const pointer = (cursor.y - .5) * .17;
-    for (let band = 0; band < bands; band++) {
-      const phase = t * (.32 + band * .046) + band * 2.08;
-      const spine = [];
+    const header = kind === 'signature', banner = kind === 'banner';
+    const quiet = mode === 'reduced';
+    const steps = Math.ceil(clamp(width / (header ? 7 : 10), 54, 196));
+    const strands = header ? 9 : banner ? 10 : 16;
+    const energy = (quiet ? (header ? .94 : .79) : 1) + pulse * .08 + impulse * .15;
+    const pace = t * (quiet ? .65 : 1);
+    const cycles = header ? clamp(width / 515, 1, 2.55) : 1.22;
+    const high = header ? .207 : .138;
+    const mid = header ? .5 : .608;
+    const pointer = (cursor.y - .5) * (header ? .065 : .13);
+
+    // A fine moving gold thread fills the quiet space between crossings.
+    if (header && width > 240) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = ink.glint;
+      ctx.setLineDash([.3, 5.4]);
+      ctx.lineDashOffset = -pace * 24;
+      ctx.globalAlpha = .53;
+      ctx.beginPath();
       for (let j = 0; j <= steps; j++) {
         const u = j / steps;
-        const a = u * 5.45 + phase;
-        const crest = .59 + band * .046 + amplitude * sin(a)
-          + .095 * cos(2.14 * a - phase * 1.48) + pointer * cos((u - cursor.x) * 5);
-        const fold = .145 * sin(a * 1.37 - phase * .83) + .053 * cos(a * 3 + t * .37);
-        spine.push([u * width, height * crest, height * fold]);
+        const wave = sin(u * cycles * tau * .81 + pace * .82);
+        ctx.lineTo(u * width, height * (.5 + wave * .247 + .07 * cos(u * 17 - pace)));
       }
-      ctx.strokeStyle = paints[band % 2];
-      const strands = banner ? 10 : 16;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (let band = 0; band < 2; band++) {
+      const sign = band ? -1 : 1;
+      const color = band ? ink.sun : ink.sea;
+      const phase = pace * (header ? 1.42 : .94) * sign + band * 2.48;
+      const spine = [];
+      for (let j = 0; j <= steps; j++) {
+        const u = j / steps, a = u * tau * cycles - phase;
+        const roll = sin(a * .73 + pace * sign * .22 + band);
+        const centre = mid + energy * (high * sin(a) + (header ? .057 : .081) * cos(u * 13 + phase * .7))
+          + pointer * cos((u - cursor.x) * 5);
+        const fold = energy * ((header ? .116 : .141) * roll + .046 * sin(2 * a - pace * .56));
+        spine.push([u * width, height * centre, height * fold]);
+      }
+      const at = (u, lane) => {
+        const pos = clamp(u, 0, 1) * steps;
+        const i = min(steps - 1, Math.floor(pos));
+        const a = spine[i], b = spine[i + 1], y = a[1] + lane * a[2];
+        return [u * width, y + (b[1] + lane * b[2] - y) * (pos - i)];
+      };
+      ctx.fillStyle = ctx.strokeStyle = paints[band];
       ctx.beginPath();
       for (const [x, y, spread] of spine) ctx.lineTo(x, y + spread);
       for (let j = steps; j >= 0; j--) {
@@ -250,56 +258,58 @@
         ctx.lineTo(x, y - spread);
       }
       ctx.closePath();
-      ctx.fillStyle = paints[band % 2];
-      ctx.globalAlpha = .06;
+      ctx.globalAlpha = header ? .105 : .069;
       ctx.fill();
       for (let i = 0; i <= strands; i++) {
         const lane = i / strands * 2 - 1;
-        ctx.globalAlpha = i % 6 === 0 ? .32 : .14;
-        ctx.lineWidth = i % 6 === 0 ? 1.15 : .7;
+        const edge = i === 0 || i === strands;
+        const glint = .5 + .5 * sin(lane * 3 + phase * 1.5);
+        ctx.globalAlpha = (edge ? .35 : .11) + (header ? .33 : .21) * glint;
+        ctx.lineWidth = edge ? 1.05 : .65;
         ctx.beginPath();
         for (const [x, y, spread] of spine) ctx.lineTo(x, y + spread * lane);
         ctx.stroke();
       }
-      const direction = band === 1 ? -1 : 1;
-      const distance = ((t * (.054 + band * .011) + .11 + band * .23) % 1) * 1.32 - .16;
+
+      // Wrap beyond both edges, never teleport a visible head or its tail.
+      const travel = ((pace * (header ? .158 : .102) + .28 + .32 * band) % 1) * 1.32 - .16;
+      const lane = .75 * cos(phase * .8);
       const path = [];
-      for (let j = 0; j < 22; j++) {
-        const u = distance - j * .007;
-        const index = (direction === 1 ? u : 1 - u) * steps;
-        if (index < 0 || index >= steps) continue;
-        const base = Math.floor(index);
-        const a = spine[base], b = spine[base + 1];
-        const y = a[1] + a[2] * .56;
-        path.push([index * width / steps, y + (b[1] + b[2] * .56 - y) * (index - base)]);
+      for (let i = 0; i < 24; i++) {
+        const u = travel - i * .0066;
+        path.push(at(band ? 1 - u : u, lane));
       }
-      if (path.length && distance <= 1) {
-        tracer(ctx, band === 1 ? ink.sun : ink.sea, banner ? 3.5 : 5.4 + impulse * 3, path);
-      }
-      for (let i = 0; i < (banner ? 8 : 19); i++) {
-        const u = (t * (.026 + (i % 5) * .006) + i * .618 + band * .271) % 1;
-        const j = Math.floor(steps * u);
-        const blend = steps * u - j;
-        const y = spine[j][1] * (1 - blend) + spine[j + 1][1] * blend
-          + spine[j][2] * sin(i * 18.4) - (.5 + .5 * sin(i * 7.3)) * height * .22;
-        const alpha = min(1, u * 16, (1 - u) * 16) * (.55 + .4 * sin(t * 1.24 + i * 2));
-        const color = band === 1 ? ink.sun : ink.sea;
-        if (i % 3 === 0) {
-          const drift = (t * .083 + i * .37) % 1;
-          const rising = ['ocean', 'moon', 'sky', 'space'].includes(habitat);
-          const altitude = (rising ? drift : 1 - drift) * height * .23;
-          mote(ctx, width * u, y - altitude, (banner ? 2.8 : 4.4) + .8 * sin(i + t) + pulse,
-            color, i + t * .85, alpha * sin(Math.PI * drift));
-        }
-        else {
-          ctx.globalAlpha = alpha * .73;
+      tracer(ctx, color, (header ? 3.5 : banner ? 3.2 : 5.3) * energy, path);
+      const count = header ? Math.round(clamp(width / 51, 4, 24)) : banner ? 8 : 23;
+      for (let i = 0; i < count; i++) {
+        const progress = (pace * (.042 + .012 * (i % 5)) + i * .618 + band * .271) % 1;
+        const u = band ? 1 - progress : progress;
+        const [x, y] = at(u, sin(i * 18.4 + phase * .38));
+        const fade = min(1, u * 16, (1 - u) * 16);
+        const shimmer = .5 + .5 * cos(i * 3.7 + pace * 2.72);
+        const drift = (pace * .14 + i * .37) % 1;
+        const rising = ['ocean', 'moon', 'sky', 'space'].includes(habitat);
+        const dy = header ? sin(i + pace * 1.9) * height * .123 :
+          -(rising ? drift : 1 - drift) * height * .32;
+        if (i % 4 === 0) {
+          mote(ctx, x, y + dy, (header ? 3.45 : banner ? 2.8 : 4.45) + shimmer, color,
+            i + pace * 1.37, fade * (.24 + .6 * sin(Math.PI * drift)));
+        } else if (i % 4 === 1) {
+          glimmer(ctx, x, y, (header ? 1.9 : 2.6) * (.5 + shimmer), ink.glint, fade * shimmer);
+        } else {
+          ctx.globalAlpha = fade * (.22 + .57 * shimmer);
           ctx.fillStyle = color;
           ctx.beginPath();
-          ctx.arc(width * u, y, .95 + .55 * sin(i), 0, tau);
+          ctx.arc(x, y + dy * .62, .75 + .76 * shimmer, 0, tau);
           ctx.fill();
         }
       }
     }
+  }
+
+  function cycles(surface) {
+    return mode === 'full' || (mode === 'reduced' &&
+      (surface.kind === 'signature' || surface.kind === 'horizon'));
   }
 
   function visible(surface) {
@@ -310,7 +320,7 @@
     frameId = 0;
     if (document.hidden) return;
     const delta = previousFrame ? now - previousFrame : 0;
-    if (mode === 'full' && previousFrame && delta < 31) {
+    if (mode !== 'static' && previousFrame && delta < (mode === 'reduced' ? 40 : 31)) {
       frameId = requestAnimationFrame(draw);
       return;
     }
@@ -324,19 +334,19 @@
     cursor.y += (cursor.goalY - cursor.y) * .09;
     let moving = false;
     for (const surface of surfaces.values()) {
-      if (!visible(surface) || (mode !== 'full' && !surface.dirty)) continue;
+      const active = cycles(surface);
+      if (!visible(surface) || (!active && !surface.dirty)) continue;
       const {ctx, width, height, kind} = surface;
       ctx.clearRect(0, 0, width, height);
       ctx.save();
-      const time = mode === 'full' ? elapsed : 0;
-      if (kind === 'signature') signature(surface, time);
-      else if (kind === 'horizon' || kind === 'banner') tide(surface, time);
-      else loop(surface, time);
+      const time = active ? elapsed : 0;
+      if (kind === 'halo') loop(surface, time);
+      else ribbon(surface, time);
       ctx.restore();
       surface.dirty = false;
-      moving = true;
+      moving ||= active;
     }
-    if (moving && mode === 'full') frameId = requestAnimationFrame(draw);
+    if (moving) frameId = requestAnimationFrame(draw);
   }
 
   function resume() {

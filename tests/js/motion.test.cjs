@@ -5,21 +5,25 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../../app/static/motion.js'), 'utf8');
 
-function scene() {
+function scene(ribbon = 'halo') {
   const events = {};
   const frames = new Map();
   let time = 0;
   let observer;
-  let count = 0;
+  let count = 0, points = [];
   const gradient = {addColorStop() {}};
   const context = new Proxy({
-    clearRect() { count++; },
+    clearRect() { count++; points = []; },
+    lineTo(x, y) {
+      assert.ok(Number.isFinite(x) && Number.isFinite(y));
+      points.push(y);
+    },
     createLinearGradient: () => gradient,
     createRadialGradient: () => gradient,
   }, {get: (target, key) => target[key] ?? (() => {})});
   const canvas = {
     clientWidth: 380, clientHeight: 78,
-    dataset: {ribbon: 'halo'}, getContext: () => context,
+    dataset: {ribbon}, getContext: () => context,
   };
   const document = {
     hidden: false,
@@ -41,7 +45,7 @@ function scene() {
   };
   vm.runInNewContext(source, sandbox);
   return {
-    api: window.AutoDevMotion, document, events, frames, media, canvas, renders: () => count,
+    api: window.AutoDevMotion, document, events, frames, media, canvas, renders: () => count, points: () => points,
     visible(value) { observer([{target: canvas, isIntersecting: value}]); },
     tick(now) {
       const pending = [...frames.values()];
@@ -74,7 +78,7 @@ test('one bounded animation clock stops for offscreen or hidden scenes and resta
   assert.equal(s.frames.size, 1);
 });
 
-test('static and reduced modes render a still, cancel current effects and honor OS preference', () => {
+test('static and reduced modes keep the Q&A halo still, cancel current effects and honor OS preference', () => {
   const s = scene();
   let started = 0, cancelled = 0;
   const item = {animate() { started++; return {cancel() { cancelled++; this.oncancel(); }}; }};
@@ -113,3 +117,48 @@ test('only new and changed metric values move when the dashboard refreshes', () 
   s.api.metrics(group, [9, 7, 4]);
   assert.deepEqual(played, [0, 1, 2, 2]);
 });
+
+for (const kind of ['signature', 'horizon']) {
+  test(kind + ' keeps moving even on a quiet dashboard with reduced effects', () => {
+    const s = scene(kind);
+    s.document.documentElement.dataset.motion = 'reduced';
+    s.events['autodev:appearance']();
+    s.visible(true);
+    s.tick(100);
+    const initial = s.points();
+    assert.ok(initial.length > 100);
+    s.tick(115);
+    assert.equal(s.renders(), 1);
+    for (let i = 1; i <= 16; i++) {
+      const before = s.points();
+      s.tick(100 + 50 * i);
+      assert.notDeepEqual(s.points(), before);
+      assert.equal(s.frames.size, 1);
+    }
+    s.visible(false);
+    s.tick(1000);
+    assert.equal(s.frames.size, 0);
+    s.visible(true);
+    s.tick(1200);
+    s.tick(1300);
+    assert.equal(s.frames.size, 1);
+    s.media.matches = true;
+    s.events.osMotion();
+    s.tick(1400);
+    assert.equal(s.frames.size, 0);
+    const staticPoints = s.points();
+    s.tick(1600);
+    assert.equal(s.points(), staticPoints);
+    s.media.matches = false;
+    s.document.documentElement.dataset.motion = 'static';
+    s.events.osMotion();
+    s.tick(2000);
+    assert.equal(s.frames.size, 0);
+    s.document.documentElement.dataset.motion = 'full';
+    s.events['autodev:appearance']();
+    s.tick(2200);
+    s.tick(2300);
+    assert.notDeepEqual(s.points(), staticPoints);
+    assert.equal(s.frames.size, 1);
+  });
+}

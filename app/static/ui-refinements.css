@@ -129,9 +129,7 @@
   min-height: 66px;
 }
 .mint-workspace .workspace-name {
-  flex: 1 1 220px;
   min-width: 0;
-  max-width: 330px;
   color: var(--skin-muted,#80958b);
   font-size: 9px;
   line-height: 1.7;
@@ -673,7 +671,6 @@ body:has(#text-artifact-preview[open]) { overflow: hidden; }
 }
 
 @media (max-width: 1200px) {
-  .mint-workspace .workspace-name { display: none; }
   .mint-workspace .topbar { justify-content: flex-end; }
 }
 

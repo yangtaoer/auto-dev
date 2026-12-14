@@ -35,11 +35,29 @@ body:not([data-view="dashboard"], [data-view="system-releases"]) .motion-horizon
 html[data-theme-mode="dark"] .motion-horizon { opacity: .6; }
 .motion-horizon.is-covered { visibility: hidden; }
 .mint-workspace #view-dashboard .control-strip .metric b, .board-hero .metric strong { display: inline-block; }
-.mint-workspace .workspace-name { max-width: 310px; }
-.workspace-name [data-ribbon], .release-signature {
+/* Reserve space for the controls first. The canvas cannot influence flex sizing. */
+.mint-workspace .topbar { display: flex; column-gap: 0; }
+.mint-workspace .workspace-name {
+  display: block;
+  container-type: inline-size;
+  flex: 1 1 0%;
+  max-width: none;
+  align-self: stretch;
+  position: relative;
+}
+.release-signature {
   mask-image: linear-gradient(90deg, transparent, black 15% 84%, transparent);
 }
-.workspace-name [data-ribbon] { width: 100%; height: 43px; }
+.workspace-name [data-ribbon] {
+  position: absolute;
+  inset: 0;
+  width: calc(100% - 14px);
+  height: 100%;
+  mask-image: linear-gradient(90deg, transparent, black 4% 96%, transparent);
+}
+@container (width < 64px) {
+  .workspace-name [data-ribbon] { display: none; }
+}
 .release-signature { width: min(36vw, 215px); height: 38px; }
 :is(.board-hero,.login-hero) [data-ribbon="banner"] {
   --motion-sea: #76f6ca;
@@ -55,15 +73,6 @@ html[data-theme-mode="dark"] .motion-horizon { opacity: .6; }
   mask-image: linear-gradient(110deg, #0002 8%, #000c 55%, #000 92%);
 }
 .login-panel-brand { position: relative; isolation: isolate; }
-.motion-login {
-  position: absolute;
-  z-index: -1;
-  inset: -9px -3% auto;
-  width: 106%;
-  height: 92px;
-  opacity: .64;
-  mask-image: linear-gradient(to right, #000 14%, #0001 37% 63%, #000 86%);
-}
 .qa-constellation {
   display: grid;
   place-items: center;
@@ -447,10 +456,8 @@ html[data-effects="static"] .loading-bone::after { display: none; }
   .mint-workspace .view, .loading-panel * { animation: none !important; }
 }
 @media (max-width: 900px) {
-  .mint-workspace .workspace-name { display: none; }
   .motion-horizon { height: min(240px, 30vh); }
 }
 @media (max-width: 440px) {
   .qa-constellation { height: 78px; }
-  .motion-login { height: 76px; }
 }

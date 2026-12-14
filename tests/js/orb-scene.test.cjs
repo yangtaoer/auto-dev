@@ -518,3 +518,38 @@ test('the loading portrait stays until a nonempty canvas has been drawn and retu
   assert.ok(!root.classList.contains('is-scene'));
   assert.equal(root.dataset.renderer, 'sprite');
 });
+
+test('logo hops land on the painted arches, with no sinking or clipped leaves', async () => {
+  const module = pathToFileURL(path.join(__dirname, '../../app/static/login-hop.js'));
+  const {poseOrange, hopPose, underside} = await import(module);
+  const {scene, THREE} = await gardenScene();
+  const {ball, body, companion} = scene;
+  const contact = [body, ...companion.sides.flatMap(side => [side.foot, side.paw])];
+  const vertex = new THREE.Vector3();
+  for (const strength of [1, .68]) {
+    let previous = hopPose(0, strength), landings = 0;
+    for (let i = 0; i <= 24 * 60; i++) {
+      const pose = poseOrange(scene, i / 60, 1000 / 60, strength);
+      ball.updateMatrixWorld(true);
+      const bottom = Math.min(...contact.map(underside));
+      assert.ok(bottom >= -1e-7 && Math.abs(bottom - pose.lift) < 1e-6);
+      if (pose.lift < 1e-6) {
+        assert.ok(Math.abs(Math.abs(pose.x - .5) - .177) < 1e-6);
+        if (previous.lift > 1e-6) landings++;
+      }
+      assert.ok(Math.abs(pose.x - previous.x) < .015);
+      assert.ok(Math.abs(pose.lift - previous.lift) < .11);
+      for (const leaf of companion.leaves) {
+        const position = leaf.geometry.attributes.position;
+        for (let j = 0; j < position.count; j++) {
+          vertex.fromBufferAttribute(position, j).applyMatrix4(leaf.matrixWorld);
+          assert.ok(vertex.y < 8 / 1.93 && vertex.y > 0, 'leaf inside the logo stage');
+        }
+      }
+      previous = pose;
+    }
+    assert.equal(landings, 16);
+    assert.deepEqual(hopPose(0, strength), hopPose(12, strength));
+  }
+  scene.destroy();
+});
