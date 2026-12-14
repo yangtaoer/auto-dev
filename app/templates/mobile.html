@@ -24,12 +24,13 @@
 </head>
 <body data-mobile-target="{{ mobile_view | default('') }}">
   <section id="starting" class="starting" aria-label="正在连接 AutoDev">
-    <img src="/static/brand/autodev-mark-64.png" alt="">
+    <span class="orange-avatar" aria-hidden="true"></span>
     <span>正在连接 AutoDev…</span>
   </section>
 
   <main id="sign-in" class="sign-in" hidden>
     <div class="login-hero">
+      <span class="orange-avatar" aria-hidden="true"></span>
       <canvas data-ribbon="banner" aria-hidden="true"></canvas>
       <div class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt=""> AutoDev</div>
       <h1>任务工作台</h1>

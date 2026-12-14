@@ -56,9 +56,10 @@
         {% if user.role == 'admin' %}</div></details>{% endif %}
       </nav>
       <div class="sidebar-character-stage" data-scene="editorial">
-        <div id="sidebar-orb-character" class="autodev-orb" role="button" tabindex="0" aria-label="AutoDev 动态角色">
-          <canvas class="autodev-orb-canvas" aria-hidden="true"></canvas>
-          <svg class="autodev-orb-fallback" aria-hidden="true"></svg>
+        <div id="sidebar-orb-character" class="autodev-orb orange-host" role="button" tabindex="0" aria-label="AutoDev 动态角色">
+          <span class="orange-standin" aria-hidden="true"><span class="orange-avatar"></span></span>
+          <canvas class="autodev-orb-canvas" aria-hidden="true" hidden></canvas>
+          <svg class="autodev-orb-fallback" aria-hidden="true" hidden></svg>
         </div>
         <span class="theme-scene-note" id="theme-scene-note" aria-hidden="true">{{ appearance_theme.motto|default('让想法，\n更快落地。') }}</span>
         <button type="button" class="orb-activity-console" id="orb-activity-console" aria-expanded="false" aria-controls="sidebar-task-popover" aria-haspopup="dialog" aria-label="展开任务列表" hidden>

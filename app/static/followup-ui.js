@@ -116,9 +116,8 @@ window.RequestFollowups = (() => {
 
     const answer = element('div', 'followup-answer');
     answer.dataset.state = item.status;
-    const mark = element('img', 'followup-mark');
-    mark.src = '/static/brand/autodev-mark-64.png';
-    mark.alt = '';
+    const mark = element('span', 'followup-mark orange-avatar');
+    mark.setAttribute('aria-hidden', 'true');
     const content = element('div', 'followup-answer-content');
     const meta = element('div', 'followup-meta followup-reply-meta');
     const time = element('span', 'followup-state', replyState(item));

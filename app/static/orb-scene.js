@@ -1,10 +1,10 @@
 /* The orange character and its physically connected miniature garden. */
 import * as THREE from './vendor/three/three.module.js';
-import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.73';
-import {GardenDirector} from './garden-motion.js?v=1.0-Beta.73';
-import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.73';
-import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.73';
-import {OrangeCompanion, HabitatDrift} from './orange-companion.js?v=1.0-Beta.73';
+import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.74';
+import {GardenDirector} from './garden-motion.js?v=1.0-Beta.74';
+import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.74';
+import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.74';
+import {OrangeCompanion, HabitatDrift} from './orange-companion.js?v=1.0-Beta.74';
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const instanceSeed = () => {
@@ -67,7 +67,7 @@ export class AutoDevOrbScene {
         event.preventDefault();
         this.destroy();
         if (orb.scene === this) orb.scene = null;
-        this.root.dataset.renderer = 'svg';
+        this.root.dataset.renderer = this.root.classList.contains('orange-host') ? 'sprite' : 'svg';
         orb.motionDriver?.setPaused(document.hidden || orb.manualPaused || orb.reducedMotion || !orb.visible);
         orb._scheduleAmbient?.();
       };
@@ -79,9 +79,6 @@ export class AutoDevOrbScene {
       });
       this.intersection.observe(this.root);
       this.resize();
-      this.root.classList.add('is-scene');
-      this.root.dataset.renderer = 'three';
-      this.invalidate();
     } catch (error) {
       this.destroy();
       throw error;
@@ -131,10 +128,8 @@ export class AutoDevOrbScene {
       specularIntensity: .48, premultipliedAlpha: true}), this.ball);
     this.body.castShadow = true;
     this.body.receiveShadow = true;
-    this.eyes = [0, 1].map(() => this.mesh(new THREE.BufferGeometry(), new THREE.MeshPhysicalMaterial({
-      color: 0x231817, roughness: .29, metalness: 0, clearcoat: .26, specularIntensity: .35,
-      side: THREE.DoubleSide}), this.ball));
     this.companion = new OrangeCompanion(this);
+    this.eyes = this.companion.face.eyes;
     this.groundY = this.origin.y - this.radius - .025;
     this.floor = this.mesh(new THREE.PlaneGeometry(6, 4), new THREE.ShadowMaterial({color: 0x527d60, opacity: .13}));
     this.floor.rotation.x = -Math.PI / 2;
@@ -195,71 +190,6 @@ export class AutoDevOrbScene {
     this.contactShadow.position.set(this.origin.x, this.groundY + .012, this.origin.z);
   }
 
-  paintEyes(now) {
-    const driver = this.orb.motionDriver, pose = this.gardenFrame?.body || {};
-    const joy = clamp(pose.joy || 0, 0, 1);
-    const squeeze = clamp(pose.squeeze || 0, 0, 1);
-    let polygons;
-    if (driver?._currentPolys) {
-      const polys = driver._currentPolys(clamp(driver.eyeMorph.x, 0, 1));
-      const centers = polys.map(poly => poly.reduce((sum, p) =>
-        [sum[0] + p[0] / poly.length, sum[1] + p[1] / poly.length], [0, 0]));
-      const center = [(centers[0][0] + centers[1][0]) / 2, (centers[0][1] + centers[1][1]) / 2];
-      polygons = polys.map((poly, index) => {
-        const lid = window.GROK_EYES?.winkLid ? window.GROK_EYES.winkLid(driver.blink.x, now,
-          driver.winkAt, driver.winkEye, index) : clamp(driver.blink?.x ?? 1, .06, 1.15);
-        const wink = index === 0 ? pose.wink ?? 1 : 1;
-        const scale = .0065 * clamp(driver.eyeScale?.x ?? 1, .7, 1.2);
-        return poly.map(p => new THREE.Vector2((p[0] - center[0]) * scale,
-          (center[1] - centers[index][1]) * scale + (centers[index][1] - p[1]) * scale * lid * wink));
-      });
-    } else {
-      polygons = [0, 1].map(index => Array.from({length: 32}, (_, i) => {
-        const angle = i / 32 * Math.PI * 2;
-        return new THREE.Vector2((index ? .24 : -.24) + Math.cos(angle) * .095,
-          Math.sin(angle) * .135 * (index === 0 ? pose.wink ?? 1 : 1));
-      }));
-    }
-    if (joy > .01 || squeeze > .01) {
-      polygons = [0, 1].map(index => Array.from({length: 40}, (_, i) => {
-        const a = i / 40 * Math.PI * 2, x = Math.cos(a) * .16;
-        const normalY = Math.sin(a) * .17;
-        const smileY = .085 - (x / .16) ** 2 * .12 + Math.sin(a) * .032;
-        const squeezedX = (index ? -1 : 1) * (.06 - Math.abs(Math.sin(a)) * .16) + Math.cos(a) * .033;
-        return new THREE.Vector2((index ? .24 : -.24) + x * (1 - squeeze) + squeezedX * squeeze,
-          (normalY * (1 - joy) + smileY * joy) * (1 - squeeze) + Math.sin(a) * .12 * squeeze);
-      }));
-    }
-    polygons.forEach((points, index) => {
-      this.companion.catchlight(index, points, this.gaze, 1 - Math.max(joy, squeeze) * 1.6);
-      const triangles = THREE.ShapeUtils.triangulateShape(points, []), positions = [], normals = [];
-      const project = p => {
-        const x = clamp(p.x + this.gaze.x * .11, -.8, .8);
-        const y = clamp(p.y + .12 + this.gaze.y * .10, -.65, .68);
-        const z = Math.sqrt(Math.max(.09, 1 - x * x - y * y));
-        positions.push(x * 1.024, y * 1.024, z * 1.024);
-        normals.push(x, y, z);
-      };
-      triangles.forEach(([a, b, c]) => {
-        const p = points[a], q = points[b], r = points[c], pq = p.clone().add(q).multiplyScalar(.5);
-        const qr = q.clone().add(r).multiplyScalar(.5), rp = r.clone().add(p).multiplyScalar(.5);
-        [p, pq, rp, pq, q, qr, rp, qr, r, pq, qr, rp].forEach(project);
-      });
-      const geometry = this.eyes[index].geometry;
-      const rebuild = (geometry.getAttribute('position')?.array.length || 0) < positions.length;
-      // Fixed-capacity buffers survive blink/smile topology changes. Grow only
-      // when needed, not on every shorter/longer expression.
-      if (rebuild) geometry.dispose();
-      for (const [name, data] of [['position', positions], ['normal', normals]]) {
-        const attribute = geometry.getAttribute(name);
-        if (rebuild){const values=new Float32Array(Math.max(4096*3,Math.ceil(data.length/3)*3));values.set(data);geometry.setAttribute(name,new THREE.Float32BufferAttribute(values,3));}
-        else { attribute.array.set(data); attribute.needsUpdate = true; }
-      }
-      geometry.setDrawRange(0,positions.length/3);
-      geometry.computeBoundingSphere();
-    });
-  }
-
   resize() {
     if (this.disposed) return;
     const box = this.root.getBoundingClientRect();
@@ -271,6 +201,7 @@ export class AutoDevOrbScene {
     this.camera.aspect = aspect;
     this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / (2 * this.camera.position.z)));
     this.camera.updateProjectionMatrix();
+    this.sized = true;
     this.invalidate();
   }
 
@@ -342,7 +273,7 @@ export class AutoDevOrbScene {
     // The folded crown uses the same physical attachment path as a caught leaf.
     frame={...frame,hat:Math.max(frame.hat,moment.id==='folded-crown'?moment.reveal:0),body,themeMoment:moment};
     this.gardenFrame = frame;
-    const pose = frame.body, driver = this.orb.motionDriver;
+    const pose = frame.body;
     const intent = Math.max(frame.peek, frame.hat, frame.crown, frame.work * .7);
     // Keep choreography readable while still acknowledging a nearby person,
     // even when a leaf is resting on the head. Attachments follow ball.matrixWorld.
@@ -360,9 +291,8 @@ export class AutoDevOrbScene {
     this.ball.scale.set(this.radius / Math.sqrt(stretch), yRadius, this.radius / Math.sqrt(stretch));
     this.ball.rotation.set(pose.pitch + this.gaze.y * .08, pose.yaw + this.gaze.x * .15, pose.roll);
     this.ball.updateMatrixWorld(true);
-    this.companion.animate(frame, time, strength);
+    this.companion.animate(frame, time, strength, deltaMs);
     this.drift.update(time, strength, this.pulse);
-    this.paintEyes(this.orb.reducedMotion ? driver?.t0 || now : now);
     const altitude = Math.max(0, pose.hop);
     this.contactShadow.position.x = this.ball.position.x;
     this.contactShadow.position.z = this.ball.position.z;
@@ -381,6 +311,12 @@ export class AutoDevOrbScene {
       this.shadowLastAt = now;
     }
     this.renderer.render(this.scene, this.camera);
+    // Hidden login hosts can be mounted before they have a display size.
+    if (this.sized && !this.disposed && !this.presented) {
+      this.presented = true;
+      this.root.dataset.renderer = 'three';
+      this.root.classList.add('is-scene');
+    }
   }
   destroy() {
     if (this.disposed) return;

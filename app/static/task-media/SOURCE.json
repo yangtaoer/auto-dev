@@ -3,7 +3,7 @@
   "format": "WebP",
   "assets": {
     "current-stage.webp": {
-      "description": "橙色球形助手，用于标记当前阶段",
+      "description": "旧版阶段图标，保留给缓存中的旧页面",
       "source": "exec-df8e7d66-49ed-462a-a768-f7bbf1442e92.png",
       "width": 144,
       "height": 144,
@@ -17,6 +17,26 @@
       "height": 144,
       "sha256": "561bf343f13145c33c8b13daf0e1c2c82b8030778bad402e73230c4cf1d98db2",
       "bytes": 5984
+    },
+    "orange-faces-v1.webp": {
+      "description": "小橙子首屏、任务和会话头像，九帧横排，逐帧渲染",
+      "generator": "Three.js · OrangeCompanion",
+      "source": "../orange-companion.js",
+      "width": 1728,
+      "height": 192,
+      "frameSeconds": [
+        1.83,
+        1.902,
+        1.965,
+        2.28,
+        2.46,
+        2.65,
+        2.82,
+        2.94,
+        3.14
+      ],
+      "sha256": "422d21d2b1330ae9acc2842a6cc59c60ae8c6200d47b5f247accd4e3262fb9a5",
+      "bytes": 47890
     }
   }
 }

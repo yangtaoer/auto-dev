@@ -184,6 +184,22 @@ class BrandInterfaceTests(unittest.TestCase):
             self.assertLess(text.index('orb-motion.js'), text.index('orb-character.js'))
             self.assertIn('type="module" src="/static/orb-scene.js', text)
 
+    def test_orange_is_present_before_scripts_and_shared_across_workspaces(self):
+        atlas = 'task-media/orange-faces-v1.webp'
+        self.assertEqual((ROOT / 'app/static' / atlas).read_bytes()[8:12], b'WEBP')
+        head = (ROOT / 'app/templates/motion-head.html').read_text('utf-8')
+        css = (ROOT / 'app/static/motion.css').read_text('utf-8')
+        for source in (head, css):
+            self.assertIn(atlas, source)
+        for page in ('login', 'index'):
+            html = (ROOT / f'app/templates/{page}.html').read_text('utf-8')
+            self.assertLess(html.index('orange-standin'), html.index('orb-character.js'))
+            self.assertIn('class="autodev-orb-fallback" aria-hidden="true" hidden', html)
+        for path in ('templates/project-qa.html', 'templates/mobile.html', 'static/loading-ui.js',
+                     'static/followup-ui.js', 'static/task-workflow.js', 'static/workshop-ui.js',
+                     'static/project-qa.js'):
+            self.assertIn('orange-avatar', (ROOT / 'app' / path).read_text('utf-8'), path)
+
     def test_character_keeps_depth_motion_accessibility_and_cleanup(self):
         scene = (ROOT / 'app/static/orb-scene.js').read_text('utf-8')
         garden = (ROOT / 'app/static/orb-garden.js').read_text('utf-8')
@@ -191,9 +207,11 @@ class BrandInterfaceTests(unittest.TestCase):
         garden_compact = ''.join(garden.split())
         self.assertIn('THREE.SphereGeometry', scene)
         self.assertIn('geometry.computeVertexNormals()', garden)
-        self.assertIn('driver._currentPolys', scene)
-        self.assertIn('Math.sqrt(Math.max(.09,1-x*x-y*y))', scene_compact)
-        self.assertIn('normals.push(x,y,z)', scene_compact)
+        face = (ROOT / 'app/static/orange-companion.js').read_text('utf-8')
+        self.assertNotIn('driver._currentPolys', scene)
+        self.assertIn('this.companion.face.eyes', scene)
+        self.assertIn('Math.sqrt(1 - x * x - y * y)', face)
+        self.assertIn('normal.setXYZ(index, x, y, z)', face)
         self.assertIn('this.buildContactShadow()', scene)
         self.assertIn('scene:this.scene,ball:this.ball', scene_compact)
         self.assertIn('new AutoDevGarden(host)', scene)

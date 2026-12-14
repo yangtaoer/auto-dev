@@ -202,7 +202,9 @@
       this._frame = this._frame.bind(this);
 
       this.webglReady = Boolean(this.canvas && this._initializeWebGL());
-      this._initializeMotionDriver(!this.webglReady);
+      // The server-rendered orange also covers slow module loads and WebGL loss.
+      if (this.root.classList.contains('orange-host')) this.root.dataset.renderer = 'sprite';
+      else this._initializeMotionDriver(!this.webglReady);
       this.setState(this.options.state, {immediate: true});
       this._bind();
       this._resize();
@@ -229,9 +231,9 @@
         this.ambientTimer = 0;
         this.motionClip = null;
       } catch (error) {
-        // Keep the animated SVG fallback when WebGL2 is unavailable.
+        // Keep the pre-rendered frames when WebGL2 is unavailable.
         this.root.classList.remove('is-scene');
-        this.root.dataset.renderer = 'svg';
+        this.root.dataset.renderer = this.root.classList.contains('orange-host') ? 'sprite' : 'svg';
       }
     }
 
@@ -468,7 +470,7 @@
     _scheduleAmbient(delay = 1100 + Math.random() * 1300) {
       if (this.ambientTimer) clearTimeout(this.ambientTimer);
       this.ambientTimer = 0;
-      if (this.scene?.garden || !global.AutoDevOrbMotion || !this.options.ambient || this.destroyed || this.manualPaused || this.reducedMotion || document.hidden || !this.visible) return;
+      if (this.root.dataset.renderer === 'sprite' || this.scene?.garden || !global.AutoDevOrbMotion || !this.options.ambient || this.destroyed || this.manualPaused || this.reducedMotion || document.hidden || !this.visible) return;
       this.ambientTimer = global.setTimeout(() => {
         this.ambientTimer = 0;
         if (this.destroyed || this.manualPaused || this.reducedMotion || document.hidden || !this.visible) return;
@@ -789,6 +791,7 @@
 
     setPaused(paused) {
       this.manualPaused = Boolean(paused);
+      this.root.classList.toggle('is-paused', this.manualPaused);
       if (this.fallbackCharacter) this.fallbackCharacter.setPaused(this.manualPaused || this.reducedMotion || document.hidden || !this.visible);
       this._scheduleAmbient();
       this._schedule(this.manualPaused);

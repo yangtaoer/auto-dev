@@ -3,7 +3,7 @@
   'use strict';
   const requests = new WeakMap();
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-  const orb = '<span class="loading-orb-scene" aria-hidden="true"><i class="loading-orb-shadow"></i><i class="loading-orb-leaf"></i><span class="loading-orb"><i></i><i></i></span></span>';
+  const orb = '<span class="loading-orb-scene" aria-hidden="true"><i class="loading-orb-shadow"></i><span class="orange-avatar"></span></span>';
   const bar = (width = '100%') => `<i class="loading-bone" style="--bone-width:${width}"></i>`;
   function skeleton(kind) {
     const row = `<div class="loading-skeleton-row">${bar('42%')}${bar('78%')}${bar('56%')}${bar('68%')}</div>`;

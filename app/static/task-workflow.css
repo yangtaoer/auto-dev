@@ -133,12 +133,12 @@ html[data-theme="ink-gallery"] .execution-card { --execution-scan-color: var(--s
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
 .execution-card-orb { position: relative; display: grid; place-items: start center; align-self: center; block-size: 57px; }
-.execution-card-orb img { width: 46px; height: 46px; z-index: 1; }
+.execution-card-orb .orange-avatar { width: 46px; height: 46px; z-index: 1; }
 .execution-card-orb::after {
   content: ""; position: absolute; inset: auto 8px 1px; height: 5px;
   border-radius: 50%; background: color-mix(in srgb, var(--skin-ink) 20%, transparent); filter: blur(1.5px);
 }
-.execution-card[data-live="true"] .execution-card-orb img { animation: var(--execution-motion, execution-float 2.8s ease-in-out var(--execution-wave-delay,0s) infinite); }
+.execution-card[data-live="true"] .execution-card-orb .orange-avatar { animation: var(--execution-motion, execution-float 2.8s ease-in-out var(--execution-wave-delay,0s) infinite); }
 .execution-card[data-live="true"] .execution-card-orb::after { animation: var(--execution-motion, execution-shadow 2.8s ease-in-out var(--execution-wave-delay,0s) infinite); }
 @keyframes execution-float { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(var(--execution-orb-rise)) rotate(var(--execution-orb-tilt)); } }
 @keyframes execution-shadow { 50% { opacity: .58; transform: scaleX(.78); } }
@@ -321,7 +321,7 @@ html[data-motion="static"] .execution-card { --execution-motion: none; }
 .workflow-node[data-phase="running"] .workflow-marker { border-color: var(--skin-accent); }
 .workflow-node[data-phase="waiting"] .workflow-marker { border-color: var(--skin-warning); color: var(--skin-warning); }
 .workflow-node[data-phase="failed"] .workflow-marker { border-color: var(--skin-danger); color: var(--skin-danger); }
-.workflow-orb, .workflow-orb img { display: block; inline-size: 26px; block-size: 26px; }
+.workflow-orb, .workflow-orb .orange-avatar { display: block; inline-size: 26px; block-size: 26px; }
 .workflow-orb[data-arrived] { animation: workflow-arrival 420ms cubic-bezier(.22,.85,.36,1) both; }
 @keyframes workflow-arrival { from { transform: translateY(4px) scale(.78); opacity: .6; } to { transform: none; opacity: 1; } }
 

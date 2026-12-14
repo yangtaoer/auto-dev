@@ -719,7 +719,7 @@ html{background:var(--skin-surface-alt,#f4f4ec)}
 @media(max-width:900px){.mint-workspace .section-summary{display:none}.metric-value{gap:4px}.metric-value small{font-size:10px}.mint-workspace .run-top .project{font-size:13px}.mint-workspace .run-facts{gap:5px}.mint-workspace .run-facts .status-tag{font-size:11px;padding:1px 9px}.mint-workspace .run-top{padding-bottom:6px}.mint-workspace .run-facts{margin-top:7px}}
 @media(max-width:700px){.mint-ui #detail-drawer .detail-head h2{line-height:1.4}}
 @media(min-width:651px) and (max-height:800px){.login-story-motto{display:none}.login-brand-story .login-character-stage{left:28%;bottom:0;width:min(400px,58%)}}
-.login-brand-story .login-character-stage:has([data-renderer=three]){left:0;bottom:-2%;width:100%;height:min(560px,60vh);aspect-ratio:auto}
+.login-brand-story .login-character-stage:has(.orange-host){left:0;bottom:-2%;width:100%;height:min(560px,60vh);aspect-ratio:auto}
 .login-character-stage:has([data-renderer=three]) .orb-paper-note{display:none}
 .login-brand-story>:not(.login-character-stage){position:relative;z-index:2}
 

@@ -308,7 +308,8 @@ legend { padding-inline: 5px; font-size: 14px; font-weight: 750; }
 .app-info + .message { margin-block-start: 12px; }
 
 .starting { display: grid; min-block-size: 75vh; place-content: center; justify-items: center; gap: 9px; color: var(--muted); }
-.starting img { inline-size: 44px; block-size: 44px; }
+.starting .orange-avatar { inline-size: 76px; block-size: 76px; }
+.login-hero .orange-avatar { position: absolute; inset: 14px 20px auto auto; width: 55px; height: 55px; }
 .tabbar {
   position: fixed;
   z-index: 3;

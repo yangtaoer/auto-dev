@@ -77,39 +77,97 @@ html[data-theme-mode="dark"] .motion-horizon { opacity: .6; }
   height: 100%;
   background: radial-gradient(ellipse closest-side, color-mix(in srgb, var(--motion-sea) 13%, transparent), transparent);
 }
-.qa-constellation .qa-orb { z-index: 1; }
-.qa-workspace .qa-orb {
-  background:
-    radial-gradient(ellipse at 31% 20%, #fffaba 0%, #ffab3a 21%, #ff780f 54%, #d7420d 81%, #9c2c08 100%);
-  box-shadow: inset -.07em -.05em .15em #9b27094a, 0 .12em .24em #ab46092a;
-}
-.qa-workspace .qa-orb::before {
-  content: "";
-  position: absolute;
-  top: -.12em;
-  left: .44em;
-  width: .38em;
-  height: .2em;
-  transform-origin: bottom left;
-  border-radius: 98% 10% 95% 0;
-  background: linear-gradient(145deg, #bfdf5a, #54903c 62%, #356133);
-  box-shadow: inset 0 -.03em .055em #255a3652;
-}
-.mint-workspace .sidebar-character-stage .theme-scene-note { display: none; }
-.mint-workspace .sidebar-character-stage .autodev-orb[data-renderer="svg"]::after {
-  content: "";
-  position: absolute;
-  z-index: 2;
-  width: 21%;
-  height: 11%;
-  left: 49%;
-  top: 9%;
-  background: linear-gradient(142deg,#bcd95c,#438537 68%,#2a562f);
-  border-radius: 98% 12% 92% 0;
-  transform-origin: bottom left;
+.qa-constellation .qa-orb { position: relative; z-index: 1; }
+.orange-avatar {
+  display: block;
   pointer-events: none;
+  transform-origin: 50% 87%;
+}
+.orange-avatar::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: url("/static/task-media/orange-faces-v1.webp") 0 50% / 900% 100% no-repeat;
 }
 
+/* Reserve the final camera frame in the HTML, including when WebGL is unavailable. */
+.orange-host :is(.autodev-orb-canvas, .autodev-orb-fallback, .autodev-orb-depth-back) { display: none !important; }
+.orange-standin {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+  background: radial-gradient(ellipse closest-side at 50% 60%, #ffdb8538, transparent);
+}
+.orange-standin .orange-avatar {
+  grid-area: 1 / 1;
+  width: 68%;
+  width: min(72cqw, 89cqh);
+  aspect-ratio: 1;
+  position: relative;
+  top: 9%;
+}
+.login-character-stage .orange-standin .orange-avatar { width: min(58cqw, 71cqh); }
+.orange-standin::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 49%;
+  height: 6%;
+  position: relative;
+  top: min(40cqw, 48cqh);
+  background: radial-gradient(ellipse, #50371c45, transparent 70%);
+}
+.orange-host:not(.is-scene) .autodev-orb-scene { opacity: 0; }
+.orange-host.is-scene .orange-standin { opacity: 0; visibility: hidden; }
+.orange-host.is-scene .orange-avatar { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The two layers overlap until the renderer has actually painted. */
+  html:not([data-motion="static"]) .orange-host.is-scene .orange-standin {
+    animation: orange-handoff .36s ease-out;
+  }
+  html:not([data-motion="static"]) .orange-host.is-scene .orange-avatar { display: block; }
+  .orange-host:is(.is-scene, .is-paused) .orange-standin { --orange-play: paused; }
+  html:not([data-motion="static"]) .orange-host.is-scene .autodev-orb-scene {
+    animation: orange-arrive .36s ease-out;
+  }
+  html:not([data-motion="static"], [data-motion="reduced"], [data-effects="static"], [data-effects="reduced"]) {
+    :is(.orange-host, .qa-welcome, .studio-empty-art:not(.studio-empty-failed),
+        .loading-panel:not(.loading-failed), .starting, .login-hero) .orange-avatar {
+      animation: motion-float 3.8s ease-in-out infinite var(--orange-play, running);
+    }
+    /* Keep old answers quiet. Only live tasks, the latest answer and the
+       greeting cycle through the nine frames from the same 3D rig. */
+    :is(.orange-host, .qa-welcome, .studio-empty-art:not(.studio-empty-failed),
+        .loading-panel:not(.loading-failed), .starting, .login-hero, .workflow-orb,
+        .execution-card[data-live="true"], .qa-turn:last-child, .followup-turn:last-child,
+        .followup-answer[data-state="running"]) .orange-avatar::before {
+      animation: orange-greet 7.6s step-end var(--execution-wave-delay, 0s) infinite var(--orange-play, running);
+    }
+  }
+}
+@keyframes orange-handoff {
+  from { opacity: 1; visibility: visible; }
+  to { opacity: 0; visibility: visible; }
+}
+@keyframes orange-arrive { from { opacity: 0; } to { opacity: 1; } }
+/* A short blink, a longer wave and a second blink between gestures. */
+@keyframes orange-greet {
+  0%, 19%, 57%, 83%, 100% { background-position-x: 0%; }
+  16%, 18%, 80%, 82% { background-position-x: 12.5%; }
+  17%, 81% { background-position-x: 25%; }
+  31%, 55% { background-position-x: 37.5%; }
+  33%, 53% { background-position-x: 50%; }
+  35%, 51% { background-position-x: 62.5%; }
+  37%, 49% { background-position-x: 75%; }
+  39%, 47% { background-position-x: 87.5%; }
+  41% { background-position-x: 100%; }
+}
+
+.mint-workspace .sidebar-character-stage .theme-scene-note { display: none; }
 /* Beam and landing particles only exist for the duration of a real reaction. */
 .motion-burst, .motion-flight {
   position: fixed;
@@ -280,11 +338,6 @@ html[data-theme="pixel-arcade"] :is(.motion-petal,.motion-comet) { border-radius
   45% { translate: 0 -5px; rotate: 4deg; }
   64% { translate: 0 -4px; rotate: 2deg; }
 }
-@keyframes sprout-sway {
-  0%, 100% { rotate: -9deg; }
-  38% { rotate: 11deg; }
-  66% { rotate: -2deg; }
-}
 @keyframes motion-tilt { 0%,100% { rotate: -18deg; } 50% { rotate: -7deg; } }
 @keyframes motion-track { from { background-position-x: -240%; } to { background-position-x: 340%; } }
 @keyframes motion-pulse {
@@ -356,12 +409,6 @@ html[data-effects="full"] {
     animation: motion-pulse 2.6s ease-out infinite;
   }
   .system-release-state[data-status="running"]::after { animation: motion-thread 1.65s ease-in-out infinite; }
-  .qa-constellation .qa-orb, .qa-response:has(.is-running) .qa-orb {
-    animation: motion-float 3.02s ease-in-out infinite;
-  }
-  .qa-orb::before, .sidebar-character-stage .autodev-orb[data-renderer="svg"]::after {
-    animation: sprout-sway 3.02s ease-in-out infinite;
-  }
   .qa-status.is-running::before, .followup-answer[data-state="running"] .followup-state::before {
     animation: motion-think 1.35s ease-in-out infinite;
   }

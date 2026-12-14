@@ -5,7 +5,37 @@
   --display: var(--ui-font);
 }
 .mint-ui.login-body, .mint-ui.login-body * { font-family: var(--ui-font) !important; }
-.mint-ui .login-film video { opacity: 1; transition: none; }
+/* Keep the film centred in the space beside the form, including on tablets. */
+.mint-ui .login-shell[data-login-layout="delivery-line"] .login-film {
+  grid-area: 1 / 1 / 2 / 2;
+  width: auto;
+  height: auto;
+  container-type: size;
+  background:
+    radial-gradient(ellipse at 36% 8%, #fffbce, transparent 49%),
+    radial-gradient(ellipse at 55% 95%, #cbd77c, transparent 55%),
+    linear-gradient(120deg, #6c9642, #21553e);
+}
+.mint-ui .login-film video { object-position: center; opacity: 1; transition: none; }
+/* Cap the crop so the face and hands stay inside the film on extreme ratios. */
+@container (aspect-ratio < 3/4) {
+  .mint-ui .login-film video {
+    max-height: 132cqw;
+    margin: auto;
+    mask-image: linear-gradient(transparent, black 12% 88%, transparent);
+  }
+}
+@container (aspect-ratio > 8/5) {
+  .mint-ui .login-film video {
+    max-width: 155cqh;
+    margin: auto;
+    mask-image: linear-gradient(90deg, transparent, black 12% 88%, transparent);
+  }
+}
+.mint-ui .login-film:has(+ .login-brand-story:not([hidden])) { visibility: hidden; }
+@media (max-width: 650px) {
+  .mint-ui .login-film { display: none; }
+}
 .mint-ui .login-panel, .mint-ui .login-shell.is-authenticating .login-panel { background: var(--skin-surface,#fffef9) !important; opacity: 1 !important; }
 .mint-ui .login-panel-logo strong { letter-spacing: -.045em; }
 .mint-ui .login-panel-tagline { letter-spacing: -.025em; font-weight: 500; }

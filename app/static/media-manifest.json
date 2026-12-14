@@ -67,27 +67,27 @@
       "content_type": "image/x-icon"
     },
     "/static/media/login-delivery-line-poster.jpg": {
-      "key": "autodev-static/v1/media/login-delivery-line-poster.d723d17d10e730763655.jpg",
-      "source_sha256": "d723d17d10e7307636552880591792b96169d747a02e9a9541370a4f4c68b9f9",
-      "sha256": "d723d17d10e7307636552880591792b96169d747a02e9a9541370a4f4c68b9f9",
-      "source_bytes": 100203,
-      "bytes": 100203,
+      "key": "autodev-static/v1/media/login-delivery-line-poster.a37bb2f647415942bdd2.jpg",
+      "source_sha256": "a37bb2f647415942bdd252b886fd473f1acc4ef16673bc4a3dccbfcd698906a1",
+      "sha256": "a37bb2f647415942bdd252b886fd473f1acc4ef16673bc4a3dccbfcd698906a1",
+      "source_bytes": 145927,
+      "bytes": 145927,
       "content_type": "image/jpeg"
     },
     "/static/media/login-delivery-line.mp4": {
-      "key": "autodev-static/v1/media/login-delivery-line.ec723577f4839ced8ca9.mp4",
-      "source_sha256": "ec723577f4839ced8ca9c9111e2d970140d475e47ec3ac81a5663f536718be88",
-      "sha256": "ec723577f4839ced8ca9c9111e2d970140d475e47ec3ac81a5663f536718be88",
-      "source_bytes": 4155627,
-      "bytes": 4155627,
+      "key": "autodev-static/v1/media/login-delivery-line.b2f0e8696d801f2343a2.mp4",
+      "source_sha256": "b2f0e8696d801f2343a2df992450b07ffccfd61b75f5dd848b7049625c2498de",
+      "sha256": "b2f0e8696d801f2343a2df992450b07ffccfd61b75f5dd848b7049625c2498de",
+      "source_bytes": 3334899,
+      "bytes": 3334899,
       "content_type": "video/mp4"
     },
     "/static/media/login-delivery-line.webm": {
-      "key": "autodev-static/v1/media/login-delivery-line.068c53e670a2bef3111f.webm",
-      "source_sha256": "068c53e670a2bef3111f7864b4986a391d683722b64e6601bfdb0c31ee469f82",
-      "sha256": "068c53e670a2bef3111f7864b4986a391d683722b64e6601bfdb0c31ee469f82",
-      "source_bytes": 2885740,
-      "bytes": 2885740,
+      "key": "autodev-static/v1/media/login-delivery-line.1ff36c813c92f57e4e53.webm",
+      "source_sha256": "1ff36c813c92f57e4e53f7c618d00471c5141c695b6921da7f2192894d9ec1a1",
+      "sha256": "1ff36c813c92f57e4e53f7c618d00471c5141c695b6921da7f2192894d9ec1a1",
+      "source_bytes": 1847529,
+      "bytes": 1847529,
       "content_type": "video/webm"
     },
     "/static/themes/backgrounds/autumn-court.png": {

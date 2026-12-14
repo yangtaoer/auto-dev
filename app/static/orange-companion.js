@@ -54,6 +54,127 @@ function peelTexture() {
   return texture;
 }
 
+// All expressions share the same spherical strips. The upper and lower
+// contours can meet without changing eye spacing, winding or vertex count.
+const columns = 28, bands = 4;
+const arc = Array.from({length: columns + 1}, (_, i) => {
+  const angle = PI * i / columns;
+  return {u: -cos(angle), radius: sin(angle)};
+});
+function facePatch() {
+  const geometry = new THREE.BufferGeometry();
+  const indices = [];
+  for (let i = 0; i < columns; i++) {
+    for (let j = 0; j < bands; j++) {
+      const a = i * (bands + 1) + j, b = a + bands + 1;
+      indices.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  geometry.setIndex(indices);
+  geometry.setDrawRange(0, indices.length);
+  for (const name of ['position', 'normal']) {
+    const data = new Float32Array(3 * arc.length * (bands + 1));
+    geometry.setAttribute(name, new THREE.BufferAttribute(data, 3).setUsage(THREE.DynamicDrawUsage));
+  }
+  // Bounds stay valid even as the gaze crosses the face.
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 1), .8);
+  return geometry;
+}
+
+function shape(mesh, cx, cy, width, height, curve, lift = 1.012) {
+  const {position, normal} = mesh.geometry.attributes;
+  let index = 0;
+  for (const {u, radius} of arc) {
+    const x = cx + u * width;
+    const center = cy + curve * (.5 - u * u);
+    for (let j = 0; j <= bands; j++) {
+      const y = center + radius * height * (2 * j / bands - 1);
+      const z = Math.sqrt(1 - x * x - y * y);
+      normal.setXYZ(index, x, y, z);
+      position.setXYZ(index++, x * lift, y * lift, z * lift);
+    }
+  }
+  position.needsUpdate = normal.needsUpdate = true;
+}
+
+function ease(value) {
+  const t = clamp(value);
+  return t * t * (3 - 2 * t);
+}
+
+// Close quickly, hold briefly and take a little longer to reopen.
+function blink(t) {
+  return ease(t / .088) * (1 - ease((t - .112) / .147));
+}
+
+class OrangeFace {
+  constructor(host) {
+    const eyes = new THREE.MeshPhysicalMaterial({color: 0x2b1813, roughness: .39,
+      clearcoat: .09, specularIntensity: .14});
+    this.eyes = [-1, 1].map(() => host.mesh(facePatch(), eyes, host.ball));
+    this.mouth = host.mesh(facePatch(), new THREE.MeshBasicMaterial({color: 0x592419}), host.ball);
+    this.tongue = host.mesh(facePatch(), new THREE.MeshBasicMaterial({color: 0xff8874}), host.ball);
+    this.joy = this.squeeze = this.wink = this.focus = 0;
+  }
+
+  update(host, sides, frame, time, strength, deltaMs) {
+    const {body, work = 0} = frame;
+    const settle = strength ? 1 - Math.exp(-deltaMs / 88) : 1;
+    // Only smooth incoming cues. The blink already has its own timing.
+    this.joy += (clamp(body.joy) * strength - this.joy) * settle;
+    this.squeeze += (clamp(body.squeeze) * strength - this.squeeze) * settle;
+    this.wink += (clamp(1 - body.wink) * strength - this.wink) * settle;
+    this.focus += (clamp(work) * strength - this.focus) * settle;
+    const t = time % 24;
+    const lid = strength * (blink(t - 1.86) + blink(t - 6.4) + blink(t - 6.74)
+      + blink(t - 11.25) + blink(t - 15.79) + blink(t - 20.87));
+    const rest = strength * (1 - this.joy) * (1 - this.squeeze) * (1 - this.focus * .65);
+    const smile = pulse(t, 2.04, 4.62) + pulse(t, 12.05, 14.56) + pulse(t, 21.1, 23.65);
+    const wonder = rest * (pulse(t, 4.96, 6.38) + pulse(t, 17.15, 19.6));
+    const shy = rest * pulse(t, 9.13, 10.84);
+    const happy = clamp(this.joy + rest * smile);
+    const crescent = rest * (pulse(t, 2.6, 3.69) + pulse(t, 21.72, 22.95))
+      + this.joy * (.62 + .38 * cos(time * 3.24));
+    const wink = Math.max(this.wink, rest * pulse(t, 12.95, 13.65));
+    const gx = host.gaze.x * .085;
+    const gy = host.gaze.y * .076 + .014 * wonder - .022 * shy;
+    for (const [i, {side, highlights, cheek}] of sides.entries()) {
+      const squeeze = Math.max(this.squeeze, crescent, i === 0 ? wink : 0);
+      const close = 1 - (1 - lid) * (1 - squeeze) * (1 - .37 * shy - .1 * this.focus);
+      const cx = side * .24 + gx;
+      const cy = .105 + gy + .012 * happy - .024 * lid;
+      const width = .098 + .019 * close + .007 * wonder;
+      const height = .021 + (.118 + .015 * wonder) * (1 - close);
+      const curve = .069 * close * close * squeeze - .022 * lid * (1 - squeeze);
+      shape(this.eyes[i], cx, cy, width, height, curve);
+      const glint = ease((height - .043) / .081);
+      highlights.forEach((light, k) => {
+        light.visible = glint > .01;
+        if (!light.visible) return;
+        const x = cx + width * (k ? .35 : -.28);
+        const y = cy + height * (k ? -.3 : .35) + curve * .4;
+        light.position.set(x, y, Math.sqrt(1 - x * x - y * y)).multiplyScalar(1.019);
+        light.scale.setScalar((k ? .015 : .034) * glint);
+      });
+      cheek.material.opacity = .44 + .16 * happy + .22 * shy;
+      cheek.scale.y = .055 + happy * .014 + shy * .012;
+    }
+
+    const width = .103 + .035 * happy - .054 * wonder - .015 * this.focus;
+    const height = .022 + .043 * happy + .033 * wonder;
+    const curve = -.056 * (1 - wonder) * (1 - .38 * this.focus);
+    const mx = gx * .75, my = -.14 + gy * .74 - .009 * happy;
+    shape(this.mouth, mx, my, width, height, curve);
+    const laugh = ease((happy - .23) / .77);
+    this.tongue.visible = laugh > .01;
+    if (this.tongue.visible) {
+      shape(this.tongue, mx, my + curve * .5 - height * .52, width * .56 * laugh,
+        height * .29 * laugh, curve * .14, 1.021);
+    }
+    return {happy, shy, wonder, wink};
+  }
+}
+
 export class OrangeCompanion {
   constructor(host) {
     this.host = host;
@@ -109,13 +230,9 @@ export class OrangeCompanion {
         freckle.position.set(side * x, y, Math.sqrt(1 - x * x - y * y) + .013);
         freckle.scale.setScalar(.014);
       }
-      return {side, paw, foot, highlights};
+      return {side, paw, foot, cheek, highlights};
     });
-    const smile = new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(-.089, .028, 0), new THREE.Vector3(0, -.065, .015),
-      new THREE.Vector3(.089, .028, 0));
-    this.mouth = host.mesh(new THREE.TubeGeometry(smile, 16, .020, 8, false),
-      new THREE.MeshStandardMaterial({color: 0x4a1e13, roughness: .58}), fruit);
+    this.face = new OrangeFace(host);
 
     this.sprout = new THREE.Group();
     this.sprout.position.set(.01, .916, .055);
@@ -138,49 +255,26 @@ export class OrangeCompanion {
     });
   }
 
-  catchlight(index, points, gaze, openness) {
-    let left = 1, right = -1, top = -1, bottom = 1;
-    for (const p of points) {
-      left = Math.min(left, p.x);
-      right = Math.max(right, p.x);
-      top = Math.max(top, p.y);
-      bottom = Math.min(bottom, p.y);
-    }
-    const {highlights} = this.sides[index];
-    const width = right - left, height = top - bottom;
-    const strength = clamp((height - .09) * 8) * clamp(openness);
-    highlights.forEach((light, i) => {
-      light.visible = strength > .1;
-      if (!light.visible) return;
-      const x = left + width * (i ? .68 : .36) + gaze.x * .11;
-      const y = bottom + height * (i ? .34 : .68) + .12 + gaze.y * .10;
-      light.position.set(x, y, Math.sqrt(Math.max(.09, 1 - x * x - y * y))).multiplyScalar(1.036);
-      light.scale.setScalar((i ? .016 : .035) * strength);
-    });
-  }
-
-  animate(frame, time, strength) {
+  animate(frame, time, strength, deltaMs) {
     const {body, themeMoment} = frame;
-    const joy = clamp(body.joy);
-    const wave = pulse(time % 9.8, 1.7, 4.4) * strength;
-    const cheer = Math.max(wave, themeMoment.reaction, .65 * joy);
+    const {happy, shy, wonder, wink} = this.face.update(this.host, this.sides, frame, time, strength, deltaMs);
+    const wave = (pulse(time % 24, 1.96, 4.5) + pulse(time % 24, 12.21, 14.63)) * strength;
+    const cheer = Math.max(wave, themeMoment.reaction * strength, .65 * happy, .77 * wink);
     const swing = sin(time * 2.08);
     const {garden} = this.host;
     const tuck = Math.min(1, Math.max(garden.heroLeaf || garden.ornament ? frame.hat : 0,
       garden.crown ? frame.crown : 0));
     this.sprout.rotation.set(.07 * swing * strength, -.22 + .11 * sin(1.4 * time) * strength,
-      (.16 * sin(2.08 * time - .7) - body.roll * .7) * strength);
+      (.12 * sin(2.08 * time - .7) - body.roll * .7) * strength + .15 * wonder - .13 * shy);
     this.sprout.scale.setScalar(1 - .83 * tuck);
     this.leaves.forEach((leaf, i) => {
       leaf.rotation.set(-.34 + .14 * sin(time * 2.08 - .91 - i) * strength,
         i ? PI - .18 : -.18, (i ? -.15 : -.26) + .15 * swing * strength);
     });
-    this.mouth.position.set(this.host.gaze.x * .088, -.153 + this.host.gaze.y * .051, .997);
-    this.mouth.scale.set(1 + .43 * joy, .9 + joy + .22 * wave, 1);
     for (const {side, paw, foot} of this.sides) {
-      const moving = (side === 1 ? cheer : joy * .48);
-      paw.position.set(side * (.868 + moving * .102), -.278 + .48 * moving + .032 * swing * side * strength,
-        .373 + .052 * side * cos(time * 2.08) * strength);
+      const moving = Math.max(side === 1 ? cheer : happy * .48, shy * .64, wonder * .39);
+      paw.position.set(side * (.868 + moving * .102 - shy * .19), -.278 + .48 * moving + .032 * swing * side * strength,
+        .373 + .34 * shy + .052 * side * cos(time * 2.08) * strength);
       paw.rotation.z = side * (.54 - moving * 1.13 + wave * sin(time * 9.5) * .54);
       foot.position.set(.319 * side, -.917 + body.hop * .17, .295 + side * swing * .035 * strength);
       foot.rotation.x = body.hop * 1.16;

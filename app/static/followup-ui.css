@@ -139,11 +139,7 @@
 .followup-mark {
   width: 28px;
   height: 28px;
-  padding: 4px;
-  border: 1px solid var(--chat-line);
-  border-radius: 50%;
-  background: var(--chat-subtle);
-  object-fit: contain;
+  align-self: start;
 }
 .followup-answer-content { min-width: 0; }
 .followup-meta {

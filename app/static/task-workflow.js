@@ -151,6 +151,7 @@
     return cleaned.length > max ? `${cleaned.slice(0,max-1)}…` : cleaned;
   }
   function asset(name, size) {
+    if (name === 'current-stage') return '<span class="orange-avatar" aria-hidden="true"></span>';
     const version = root.document?.body?.dataset?.appVersion || '';
     const url = `/static/task-media/${name}.webp${version?'?v='+encodeURIComponent(version):''}`;
     return `<img src="${url}" alt="" width="${size}" height="${size}" decoding="async">`;

@@ -6,7 +6,7 @@ const {pathToFileURL} = require('node:url');
 const vm = require('node:vm');
 const themes = JSON.parse(fs.readFileSync(path.join(__dirname, '../../app/static/themes/catalog.json'),'utf8')).themes;
 
-async function gardenScene({seed = 17, cryptoSeed = 4321, theme} = {}) {
+async function gardenScene({seed = 17, cryptoSeed = 4321, theme, width = 204} = {}) {
   // All three modules use the real Three geometry, materials and transforms.
   // Only browser ownership and the GPU renderer are stubbed for Node.
   const moduleURL = file => pathToFileURL(path.join(__dirname, '../../app/static', file));
@@ -40,7 +40,7 @@ async function gardenScene({seed = 17, cryptoSeed = 4321, theme} = {}) {
     remove(...names) {names.forEach(name => classes.delete(name));},
     contains: name => classes.has(name),
   }, closest: selector => selector === '.sidebar-character-stage', append() {},
-  getBoundingClientRect: () => ({width: 204, height: 180})};
+  getBoundingClientRect: () => ({width, height: 180})};
   const orb = {root, options: {gardenSeed: seed}, pointer: {targetX: 0, targetY: 0, near: false}, state: 'idle', gardenSuccessToken: 0, setVisible() {}};
   const Observer = class {observe() {} disconnect() {this.disconnected = true;}};
   const source = fs.readFileSync(path.join(__dirname, '../../app/static/orb-scene.js'), 'utf8')
@@ -269,7 +269,7 @@ test('destroy releases shared garden geometry, materials, shadow resources and o
   assert.equal(disposed, count);
 });
 
-test('thousands of eye morphs reuse bounded GPU buffers across different triangulations', async () => {
+test('thousands of eye morphs reuse bounded GPU buffers across expressions', async () => {
   const {scene, sampleGarden} = await gardenScene();
   const eye = scene.eyes[0].geometry;
   let released = 0;
@@ -286,7 +286,7 @@ test('thousands of eye morphs reuse bounded GPU buffers across different triangu
   for(let i=0;i<2000;i++)scene.renderGardenFrame(sampleGarden({mode:i%2?'idle':'success',elapsed:i%2?0:3000}));
   assert.equal(released, 0);
   assert.equal(eye.getAttribute('position'),initial);
-  assert.ok(eye.drawRange.count>0&&eye.drawRange.count<=initial.count);
+  assert.ok(eye.drawRange.count>0&&eye.drawRange.count===eye.index.count && eye.index.array.every(i=>i<initial.count));
   scene.destroy();
   assert.equal(released, 1);
 });
@@ -457,4 +457,64 @@ test('ocean and porcelain ornaments follow the real head surface during squash a
     }
     scene.destroy();
   }
+});
+
+test('the orange keeps a continuous face through small cues, blinks, waves and motion settings', async () => {
+  const {scene} = await gardenScene();
+  const {face, sides} = scene.companion;
+  const frame = {body:{joy:0, squeeze:0, wink:1}, work:0};
+  const eye = face.eyes[0].geometry;
+  const sample = (time, strength = 1) => {
+    face.update(scene, sides, frame, time, strength, 2000);
+    const points = eye.attributes.position;
+    const rows = Array.from({length:points.count}, (_, i) => points.getY(i));
+    return Math.max(...rows) - Math.min(...rows);
+  };
+  const neutral = sample(0);
+  frame.body.joy = .009;
+  sample(0);
+  const before = eye.attributes.position.array.slice();
+  frame.body.joy = .011;
+  sample(0);
+  assert.ok(before.every((v, i) => Math.abs(v - eye.attributes.position.array[i]) < .002));
+  frame.body.joy = 0;
+  assert.ok(sample(1.966) < neutral * .28);
+  assert.ok(sides.every(({highlights}) => highlights.every(light => !light.visible)));
+  assert.ok(sample(2.2) > neutral * .94);
+  assert.ok(sample(3.14) < neutral * .4);
+  assert.equal(face.tongue.visible, true);
+  assert.ok(sample(5.68) > neutral);
+  assert.ok(sample(9.98) < neutral * .85);
+  assert.ok(sample(13.3) < neutral * .4);
+  assert.equal(sides[1].highlights[0].visible, true);
+  assert.equal(sample(13.3, 0), neutral);
+  assert.equal(sample(24), neutral);
+  const buffers = [...face.eyes, face.mouth].map(m => m.geometry.attributes.position);
+  const last = buffers.map(p => p.array.slice());
+  for (let i=0; i<=24*60; i++) {
+    sample(i/60);
+    buffers.forEach(({array}, k) => {
+      assert.ok(array.every((v, j) => Math.abs(v-last[k][j]) < .047), 'no jumps, including at loop boundary');
+      last[k].set(array);
+    });
+  }
+  scene.destroy();
+});
+
+test('the loading portrait stays until a nonempty canvas has been drawn and returns on context loss', async () => {
+  const {scene, root} = await gardenScene({width:0});
+  root.classList.add('orange-host');
+  assert.ok(!root.classList.contains('is-scene'));
+  root.getBoundingClientRect = () => ({width:220, height:232});
+  const original = scene.renderer.render.bind(scene.renderer);
+  scene.renderer.render = () => {
+    assert.ok(!root.classList.contains('is-scene'));
+    original();
+  };
+  scene.resize();
+  assert.equal(root.dataset.renderer, 'three');
+  assert.ok(root.classList.contains('is-scene'));
+  scene.onLost({preventDefault() {}});
+  assert.ok(!root.classList.contains('is-scene'));
+  assert.equal(root.dataset.renderer, 'sprite');
 });

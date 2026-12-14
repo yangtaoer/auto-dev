@@ -706,7 +706,7 @@
     }
     if (turn.question) user.append(element('p', '', turn.question));
     const assistant = element('div', 'qa-response');
-    const orb = element('span', 'qa-orb');
+    const orb = element('span', 'qa-orb orange-avatar');
     orb.setAttribute('aria-hidden', 'true');
     const content = element('div', 'qa-response-content');
     const header = element('div', 'qa-response-head');
