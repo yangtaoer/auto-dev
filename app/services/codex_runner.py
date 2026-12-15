@@ -4,6 +4,7 @@ import json
 import os
 import re
 import tempfile
+import time
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -19,6 +20,7 @@ from .tfs import TfsClient
 from .artifact_contract import DELIVERY_CONTRACT_INSTRUCTIONS
 from .database_audit import database_write_receipt
 from .task_cancellation import TaskCancelled, interrupt_on_cancel
+from .development_retry import RETRY_DELAYS, TurnDisconnected, retry_cloud, transient_connection
 
 
 RESULT_SCHEMA = {
@@ -486,8 +488,10 @@ class CodexRunner:
         repository_names: list[str] | None = None,
         repository_plan: dict | None = None,
         on_repository_plan: Callable[[dict], None] | None = None,
+        on_thread_started: Callable[[str], None] | None = None,
+        retry_wait: Callable[[float], bool | None] = time.sleep,
     ) -> CodexRunResult:
-        from openai_codex import ApprovalMode, Codex, CodexConfig, Sandbox, SkillInput, TextInput
+        from openai_codex import ApprovalMode, CodexConfig, Sandbox, SkillInput, TextInput
 
         protected = ", ".join(project.get("protected_patterns", [])) or "无"
         repository_paths = project.get("repository_paths") or [project.get("repository_path", "")]
@@ -709,55 +713,125 @@ TFS 附件与关联元数据：{tfs_relations or '无'}
             env=sanitized_process_env(),
             config_overrides=dm7.config_overrides,
         )
-        with Codex(codex_config) as codex:
-            if settings.codex_api_key:
-                # 通过 app-server 控制通道登录，避免把 API key 暴露给仓库构建命令。
-                codex.login_api_key(settings.codex_api_key)
-            thread_options = {
-                "cwd": str(cwd),
-                "model": execution["model"],
-                "service_tier": execution.get("service_tier"),
-                "sandbox": Sandbox.read_only if task_type == "analysis" else Sandbox.full_access,
-                "approval_mode": ApprovalMode.deny_all,
-                "developer_instructions": developer_instructions,
-            }
-            if resume_thread_id:
-                thread = codex.thread_resume(resume_thread_id, **thread_options)
-                on_event("devcore.thread_resumed", f"DevCore 已载入补充信息并继续原{'分析' if task_type == 'analysis' else '研发'}会话")
-            else:
-                thread = codex.thread_start(service_name="tellhow-autodev", **thread_options)
-                speed = " · Fast" if execution.get("service_tier") == "priority" else ""
-                on_event("devcore.thread", f"DevCore {'问题分析' if task_type == 'analysis' else '研发'}会话已启动：{thread.id} · {execution['model']} / {execution['effort']}{speed} · 运行器 {runtime['version']}")
-            on_event(
-                "dm7.capability_ready" if dm7.available else "dm7.capability_unavailable",
-                dm7.message,
-            )
-            run_input = [TextInput(prompt)]
-            if dm7.available and dm7.skill_path:
-                run_input.insert(0, SkillInput(name="dm7-database:dm7-database", path=str(dm7.skill_path)))
-            handle = thread.turn(
-                run_input,
-                model=execution["model"],
-                effort=execution["effort"],
-                service_tier=execution.get("service_tier"),
-                output_schema=ANALYSIS_RESULT_SCHEMA if task_type == "analysis" else RESULT_SCHEMA,
-            )
-            with interrupt_on_cancel(handle, cancelled):
-                try:
-                    final_text = self._collect_output(handle.stream(), on_event, on_live_event, task_type=task_type,
-                                                      on_database_write=on_database_write, record_replies=True)
-                except Exception:
-                    if cancelled():
-                        raise TaskCancelled('任务已取消') from None
-                    raise
-                if cancelled():
-                    raise TaskCancelled('任务已取消')
+        thread_options = {
+            "cwd": str(cwd), "model": execution["model"], "service_tier": execution.get("service_tier"),
+            "sandbox": Sandbox.read_only if task_type == "analysis" else Sandbox.full_access,
+            "approval_mode": ApprovalMode.deny_all, "developer_instructions": developer_instructions,
+        }
+        run_input = [TextInput(prompt)]
+        if dm7.available and dm7.skill_path:
+            run_input.insert(0, SkillInput(name="dm7-database:dm7-database", path=str(dm7.skill_path)))
+        on_event("dm7.capability_ready" if dm7.available else "dm7.capability_unavailable", dm7.message)
+        return self._run_development_turn(
+            codex_config, thread_options, run_input, execution=execution, version=runtime["version"],
+            work_item_id=work_item["id"], task_type=task_type, resume_thread_id=resume_thread_id,
+            on_event=on_event, on_live_event=on_live_event, on_database_write=on_database_write,
+            on_thread_started=on_thread_started, cancelled=cancelled, retry_wait=retry_wait,
+        )
+
+    def _model_call(self, method, *args, **kwargs):
+        # Errors raised by event publishers and the database journal are not SDK errors.
+        try:
+            return method(*args, **kwargs)
+        except Exception as exc:
+            if not transient_connection(exc):
+                raise
+            raise TurnDisconnected(self._failure_message({"message": str(exc)})) from None
+
+    def _run_development_turn(self, codex_config, thread_options, run_input, *, execution, version,
+                              work_item_id, task_type, resume_thread_id, on_event, on_live_event,
+                              on_database_write, on_thread_started, cancelled, retry_wait) -> CodexRunResult:
+        """Retry only the active turn. Never repeat planning, validation or delivery."""
+        from openai_codex import Codex, TextInput
+
+        thread_id = resume_thread_id
+        submitted = False
+        writes = {}
+
+        def remember_write(receipt):
+            if on_database_write:
+                on_database_write(receipt)
+            writes[receipt["call_id"]] = receipt
+
+        def check_cancelled():
+            if retry_cloud(cancelled, wait=retry_wait):
+                raise TaskCancelled("任务已取消")
+
+        for attempt in range(len(RETRY_DELAYS) + 1):
+            try:
+                with Codex(codex_config) as codex:
+                    if settings.codex_api_key:
+                        self._model_call(codex.login_api_key, settings.codex_api_key)
+                    if thread_id:
+                        thread = self._model_call(codex.thread_resume, thread_id, **thread_options)
+                        if attempt and thread.id != thread_id:
+                            raise RuntimeError("恢复的 DevCore 会话与原任务不一致，已保留工作区")
+                        if not attempt:
+                            thread_id = thread.id
+                            on_event("devcore.thread_resumed", f"DevCore 已载入补充信息并继续原{'分析' if task_type == 'analysis' else '研发'}会话")
+                    else:
+                        thread = self._model_call(codex.thread_start, service_name="tellhow-autodev", **thread_options)
+                        thread_id = thread.id
+                        if on_thread_started:
+                            on_thread_started(thread_id)
+                        speed = " · Fast" if execution.get("service_tier") == "priority" else ""
+                        on_event("devcore.thread", f"DevCore {'问题分析' if task_type == 'analysis' else '研发'}会话已启动：{thread_id} · {execution['model']} / {execution['effort']}{speed} · 运行器 {version}")
+                    inputs = run_input
+                    if submitted:
+                        # Resume a failed turn with its conversation history, not
+                        # by sending the original implementation instructions twice.
+                        continuation = (
+                            f"需求 #{work_item_id} 的上次连接中断。请继续同一任务，保持原有范围与输出格式。"
+                            "先核对原会话、工作区差异及已完成的操作，只完成剩余工作，不重复执行写库、提交或发版。"
+                            "如果任务已完成，直接返回本轮完整的结构化结果。"
+                        )
+                        if writes:
+                            continuation += "已有数据库写入回执：" + json.dumps(list(writes.values()), ensure_ascii=False)
+                        inputs = [TextInput(continuation)]
+                    check_cancelled()
+                    handle = self._model_call(
+                        thread.turn, inputs, model=execution["model"], effort=execution["effort"],
+                        service_tier=execution.get("service_tier"),
+                        output_schema=ANALYSIS_RESULT_SCHEMA if task_type == "analysis" else RESULT_SCHEMA,
+                    )
+                    submitted = True
+                    if attempt:
+                        on_event("devcore.connection_resumed", f"第 {attempt} 次自动重连成功，DevCore 正在继续原任务")
+                    with interrupt_on_cancel(handle, cancelled):
+                        try:
+                            final_text = self._collect_output(
+                                self._stream(handle), on_event, on_live_event, task_type=task_type,
+                                on_database_write=remember_write, record_replies=True,
+                            )
+                        except TaskCancelled:
+                            raise
+                        except Exception:
+                            check_cancelled()
+                            raise
+                        check_cancelled()
+                break
+            except TurnDisconnected as exc:
+                if any(str(r.get("status")).lower() != "completed" for r in writes.values()):
+                    raise RuntimeError("连接中断时有数据库写入未确认，已保留工作区，需核对写入结果后继续") from exc
+                if attempt == len(RETRY_DELAYS):
+                    raise RuntimeError(f"DevCore 连接自动重试 {attempt} 次仍未恢复，已保留原会话和工作区。{exc}") from exc
+                delay = RETRY_DELAYS[attempt]
+                on_event("devcore.connection_retry",
+                         f"DevCore 连接暂时中断，{delay} 秒后自动重试（{attempt + 1}/{len(RETRY_DELAYS)}），保留原工作区")
+                for second in range(delay):
+                    if second % 3 == 0:
+                        check_cancelled()
+                    if retry_wait(1):
+                        raise RuntimeError("执行器已停止，保留当前工作区") from None
+                check_cancelled()
         try:
             parsed = json.loads(final_text)
         except json.JSONDecodeError as exc:
             raise RuntimeError(f"DevCore 结果不是有效 JSON: {final_text[:500]}") from exc
         if not isinstance(parsed, dict):
             raise RuntimeError("DevCore 结果不是有效的任务对象")
+        if attempt:
+            on_event("devcore.connection_restored", f"DevCore 已在第 {attempt} 次自动重试后完成本轮任务")
         summary = self._reply_text(parsed.get("summary"), 1800)
         if summary:
             on_event("devcore.summary", summary)
@@ -770,6 +844,15 @@ TFS 附件与关联元数据：{tfs_relations or '无'}
         return ("只读拆解预计改动的 Git 仓库。根据实际代码复核范围。\n"
                 + json.dumps(plan["repositories"], ensure_ascii=False))
 
+    @staticmethod
+    def _stream(handle):
+        # Include errors raised by stream() itself in the iterator boundary.
+        yield from handle.stream()
+
+    def _turn_failure(self, error):
+        kind = TurnDisconnected if transient_connection(error) else RuntimeError
+        return kind(self._failure_message(error))
+
     def _collect_output(self, notifications, on_event, on_live_event=None, *, task_type="development",
                         on_database_write=None, record_replies=False) -> str:
         """A failed/interrupted turn must never be mistaken for a successful partial reply."""
@@ -777,46 +860,62 @@ TFS 附件与关联元数据：{tfs_relations or '无'}
         last_error = None
         status = None
         recorded_replies = set()
-        try:
-            for notification in notifications:
-                method = notification.method
-                payload = self._dump(notification.payload)
-                if task_type != "analysis" and on_database_write and method in {"item/started", "item/completed"}:
-                    receipt = database_write_receipt(payload.get("item") or {})
-                    if receipt:
-                        on_database_write(receipt)
-                if method == "error":
-                    last_error = self._failure_message(payload.get("error") or {})
-                    retrying = payload.get("willRetry", False)
-                    on_event("devcore.retrying" if retrying else "devcore.error", last_error)
-                if method in {"item/started", "item/completed", "turn/completed"}:
-                    on_event("devcore.event", self._event_summary(method, payload, task_type=task_type))
-                if on_live_event:
-                    live_event = self._live_event(method, payload)
-                    if live_event and not (task_type == "planning" and live_event.get("final")):
-                        on_live_event(live_event)
-                if method == "item/completed":
-                    item = payload.get("item") or {}
-                    if item.get("type") in {"agentMessage", "agent_message"} and item.get("text"):
-                        # Commentary/progress isn't the schema-constrained final response.
-                        if item.get("phase") != "commentary":
-                            final_text = item["text"]
-                        elif record_replies:
-                            text = self._reply_text(item["text"], 2000)
-                            if text and text not in recorded_replies:
-                                recorded_replies.add(text)
-                                on_event("devcore.reply", text)
-                if method == "turn/completed":
-                    turn = payload.get("turn") or {}
-                    status = turn.get("status")
-                    if turn.get("error"):
-                        last_error = self._failure_message(turn["error"])
-        except Exception as exc:
-            raise RuntimeError(last_error or self._failure_message({"message": str(exc)})) from None
+        iterator = iter(notifications)
+        while True:
+            try:
+                notification = next(iterator)
+            except StopIteration:
+                break
+            except TaskCancelled:
+                raise
+            except Exception as exc:
+                if last_error:
+                    raise self._turn_failure(last_error) from None
+                message = self._failure_message({"message": str(exc)})
+                if transient_connection(exc):
+                    raise TurnDisconnected(message) from None
+                raise RuntimeError(message) from None
+            method = notification.method
+            payload = self._dump(notification.payload)
+            if task_type != "analysis" and on_database_write and method in {"item/started", "item/completed"}:
+                receipt = database_write_receipt(payload.get("item") or {})
+                if receipt:
+                    on_database_write(receipt)
+            if method == "error":
+                last_error = payload.get("error") or {}
+                retrying = payload.get("willRetry", False)
+                on_event("devcore.retrying" if retrying else "devcore.error", self._failure_message(last_error))
+            if method in {"item/started", "item/completed", "turn/completed"}:
+                on_event("devcore.event", self._event_summary(method, payload, task_type=task_type))
+            if on_live_event:
+                live_event = self._live_event(method, payload)
+                if live_event and not (task_type == "planning" and live_event.get("final")):
+                    on_live_event(live_event)
+            if method == "item/completed":
+                item = payload.get("item") or {}
+                if item.get("type") in {"agentMessage", "agent_message"} and item.get("text"):
+                    # Commentary/progress isn't the schema-constrained final response.
+                    if item.get("phase") != "commentary":
+                        final_text = item["text"]
+                    elif record_replies:
+                        text = self._reply_text(item["text"], 2000)
+                        if text and text not in recorded_replies:
+                            recorded_replies.add(text)
+                            on_event("devcore.reply", text)
+            if method == "turn/completed":
+                turn = payload.get("turn") or {}
+                status = turn.get("status")
+                if turn.get("error"):
+                    last_error = turn["error"]
+                break
         if status != "completed":
             if status == "interrupted":
                 raise RuntimeError("DevCore 执行被中断，尚未完成研发；请确认执行器状态后重试。")
-            raise RuntimeError(last_error or "DevCore 执行未正常完成，未收到成功结束事件；请检查执行器连接后重试。")
+            if last_error:
+                raise self._turn_failure(last_error)
+            if status is None:
+                raise TurnDisconnected("DevCore 响应流提前结束，未收到完成事件")
+            raise RuntimeError("DevCore 执行未正常完成，未收到成功结束事件；请检查执行器连接后重试。")
         if not final_text:
             raise RuntimeError("DevCore 已结束但未返回结构化研发结果；请检查模型输出后重试。")
         return final_text

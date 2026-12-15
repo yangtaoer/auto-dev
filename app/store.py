@@ -19,6 +19,7 @@ from .db import (
 from .services.oss_storage import OssArtifactStorage, cleanup_local_deliveries
 from .services import project_learning, model_settings, release_coordination, system_release, task_controls
 from .services.command_logs import bounded_log
+from .services.development_retry import CloudUnavailable, transient_connection
 
 
 logger = logging.getLogger("autodev.remote_store")
@@ -187,8 +188,9 @@ class LocalStore:
         *,
         level: str = "info",
         metadata: dict[str, Any] | None = None,
+        event_id: str | None = None,
     ) -> None:
-        add_event(request_id, event_type, message, level=level, metadata=metadata)
+        add_event(request_id, event_type, message, level=level, metadata=metadata, event_id=event_id)
 
     @staticmethod
     def add_artifact(request_id: str, kind: str, name: str, local_path: str = "", external_url: str = "") -> int:
@@ -538,12 +540,18 @@ class RemoteStore:
         *,
         level: str = "info",
         metadata: dict[str, Any] | None = None,
+        event_id: str | None = None,
     ) -> None:
+        # Buffered progress is retried by DevelopmentProgress. Do not stall
+        # the model's notification reader for four full HTTP timeouts.
+        policy = {"attempts": 1, "timeout": httpx.Timeout(10, connect=5)} if event_id else {}
         self._json(
             self._request(
                 "POST",
                 f"/api/runner/requests/{request_id}/events",
-                json={"event_type": event_type, "message": bounded_log(message), "level": level, "metadata": metadata or {}},
+                json={"event_type": event_type, "message": bounded_log(message), "level": level,
+                      "metadata": metadata or {}, "event_id": event_id or uuid.uuid4().hex},
+                **policy,
             )
         )
 
@@ -606,24 +614,27 @@ class RemoteStore:
         response = self._request("POST", f"/api/runner/requests/{request_id}/review-permission-notify")
         return self._json(response)["queued_pr_ids"]
 
-    def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+    def _request(self, method: str, url: str, *, attempts: int = 4, **kwargs: Any) -> httpx.Response:
         transient_statuses = {429, 502, 503, 504}
         last_error: Exception | None = None
-        for attempt in range(4):
+        for attempt in range(attempts):
             try:
                 response = self.client.request(method, url, **kwargs)
-                if response.status_code not in transient_statuses or attempt == 3:
+                if response.status_code not in transient_statuses or attempt + 1 == attempts:
                     return response
                 last_error = RuntimeError(f"HTTP {response.status_code}")
             except httpx.TransportError as exc:
-                last_error = exc
-                if attempt == 3:
+                if not transient_connection(exc):
                     raise RuntimeError(f"云端连接失败：{exc}") from exc
+                last_error = exc
+                if attempt + 1 == attempts:
+                    raise CloudUnavailable(f"云端连接失败：{exc}") from exc
             delay = 0.4 * (2 ** attempt)
             logger.warning(
-                "云端接口暂时不可用，%.1f 秒后重试 (%s/4) method=%s path=%s error=%s",
+                "云端接口暂时不可用，%.1f 秒后重试 (%s/%s) method=%s path=%s error=%s",
                 delay,
                 attempt + 2,
+                attempts,
                 method,
                 url,
                 last_error,
@@ -635,6 +646,8 @@ class RemoteStore:
     def _json(response: httpx.Response) -> dict[str, Any]:
         if response.is_redirect:
             raise RuntimeError("云端地址发生重定向，请把 AUTODEV_CLOUD_URL 配置为最终 HTTPS 地址")
+        if response.status_code in {408, 429, 502, 503, 504}:
+            raise CloudUnavailable(f"云端接口暂时不可用（HTTP {response.status_code}）")
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:

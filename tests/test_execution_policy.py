@@ -378,6 +378,32 @@ class ExecutionPolicyTests(unittest.TestCase):
         self.assertIsNotNone(detail['next_poll_at'])
         email.assert_not_called()
 
+    def test_replayed_runner_event_is_inserted_once_even_after_migration(self):
+        from app.main import app
+        from app.config import settings
+        from fastapi.testclient import TestClient
+
+        first, second = self.request(), self.request()
+        self.db.add_event(first, 'legacy', 'before migration')
+        with self.db.transaction() as conn:
+            conn.execute('DROP INDEX ux_delivery_event_id')
+            conn.execute('ALTER TABLE delivery_events DROP COLUMN event_id')
+        self.db.init_db()
+        self.db.init_db()
+        self.assertTrue(self.db.row("SELECT id FROM delivery_events WHERE event_type='legacy'"))
+        self.addCleanup(object.__setattr__, settings, 'runner_token', settings.runner_token)
+        object.__setattr__(settings, 'runner_token', 'test-runner-token')
+        with TestClient(app) as client:
+            headers = {'Authorization': 'Bearer ' + settings.runner_token}
+            body = {'event_type': 'devcore.event', 'message': 'same progress'}
+            for rid, token in [(first, 'a'), (first, 'a'), (second, 'a'), (first, 'b'), (first, ''), (first, '')]:
+                payload = dict(body, event_id=token * 32) if token else body
+                response = client.post(f'/api/runner/requests/{rid}/events', headers=headers, json=payload)
+                self.assertEqual(response.status_code, 200, response.text)
+        for rid, count in [(first, 4), (second, 1)]:
+            events = self.db.rows("SELECT id FROM delivery_events WHERE request_id=? AND event_type='devcore.event'", (rid,))
+            self.assertEqual(len(events), count)
+
     def test_ordinary_gaps_auto_repair_in_same_thread_critical_risks_do_not(self):
         from app.orchestrator import Worker
         from app.store import LocalStore

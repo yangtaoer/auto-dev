@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.76",
+    version="1.0-Beta.77",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -357,6 +357,7 @@ class RunnerStepUpdate(BaseModel):
 
 
 class RunnerEventInput(BaseModel):
+    event_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     event_type: str = Field(min_length=1, max_length=120)
     message: str = Field(max_length=2000)
     level: str = Field(default="info", pattern=r"^(info|warning|error)$")
@@ -2804,6 +2805,7 @@ def runner_add_event(request_id: str, payload: RunnerEventInput) -> dict:
         payload.message,
         level=payload.level,
         metadata=payload.metadata,
+        event_id=payload.event_id,
     )
     return {"ok": True}
 

@@ -28,6 +28,7 @@ from .domain import (
 from .services.codex_runner import CodexRunner
 from .services.artifact_contract import enforce_artifact_policy
 from .services.database_audit import DatabaseWriteJournal
+from .services.development_retry import DevelopmentProgress, retry_cloud
 from .services.task_cancellation import TaskCancelled as Cancelled
 from .services.commit_policy import (
     assert_delivery_history, committable_changes, stage_delivery_changes, preserve_validation_before_sync,
@@ -592,6 +593,7 @@ class Worker:
                 codex_thread_id = "demo-thread"
             else:
                 live_publisher = LiveCodexPublisher(request_id, self.store)
+                progress_events = DevelopmentProgress(self.store, request_id, self.stop_event)
                 try:
                     run = self._run_with_recovery(
                         request_id=request_id,
@@ -602,20 +604,19 @@ class Worker:
                         history_context=history_context,
                         acceptance_context=acceptance_context,
                         project_lessons=project_lessons,
-                        on_event=lambda event_type, message: self.store.add_event(request_id, event_type, message),
+                        on_event=progress_events,
                         on_live_event=live_publisher.emit,
                         resume_thread_id=detail.get("codex_thread_id") if detail.get("supplement_answers") else None,
                         supplement_requests=detail.get("supplement_requests") or [],
                         supplement_answers=detail.get("supplement_answers") or [],
                         task_type=task_type,
-                        model_config=self.store.model_config(request_id),
+                        model_config=retry_cloud(lambda: self.store.model_config(request_id), wait=self.stop_event.wait),
                         repository_plan=detail.get("repository_plan") if not detail.get("supplement_answers") else None,
                     )
+                    progress_events.finish()
                 finally:
                     live_publisher.close()
                 result, codex_thread_id = run.result, run.thread_id
-                self.store.update_request(request_id, result_summary=str(result.get("summary") or ""),
-                                          codex_thread_id=codex_thread_id)
                 for state in repository_states:
                     state["changed_files"] = (changed_files if analysis_task else committable_changes)(Path(state["worktree_path"]), state["base_commit"])
                 changed_states = [state for state in repository_states if state["changed_files"]]
@@ -979,6 +980,12 @@ class Worker:
 
     def _run_with_recovery(self, *, request_id: str, repository_states: list[dict], **kwargs):
         """Let the same Codex thread repair ordinary gaps before escalating anything."""
+        def checkpoint(**fields):
+            retry_cloud(lambda: self.store.update_request(request_id, **fields), wait=self.stop_event.wait)
+
+        def check():
+            retry_cloud(lambda: self._check_cancelled(request_id), wait=self.stop_event.wait)
+
         audit = DatabaseWriteJournal(settings.data_dir / "runner" / "database-audit" / f"{request_id}.json")
         if audit.entries:
             kwargs["project"] = {**kwargs["project"], "development_instructions":
@@ -987,13 +994,14 @@ class Worker:
                 + json.dumps(list(audit.entries.values()), ensure_ascii=False)}
         if kwargs.get("task_type") == TaskType.DEVELOPMENT.value and repository_states:
             def save_plan(plan: dict) -> None:
-                self._check_cancelled(request_id)
+                check()
                 saved = {**plan, "revision": revision}
-                self.store.update_request(request_id, repository_plan=saved)
+                checkpoint(repository_plan=saved)
                 kwargs["repository_plan"] = saved
-                self.store.add_event(request_id, "workspace.plan_recorded", plan["summary"],
-                                     metadata={"repositories": [entry["name"] for entry in plan["repositories"]]})
-                self.store.update_step(request_id, "develop", "running", "DevCore 正在实现需求并验证变更")
+                kwargs["on_event"]("workspace.plan_recorded", plan["summary"],
+                                   metadata={"repositories": [entry["name"] for entry in plan["repositories"]]})
+                retry_cloud(lambda: self.store.update_step(request_id, "develop", "running",
+                                                           "DevCore 正在实现需求并验证变更"), wait=self.stop_event.wait)
 
             revision = kwargs["work_item"].get("revision")
             previous = kwargs.get("repository_plan") or {}
@@ -1002,12 +1010,12 @@ class Worker:
             kwargs["repository_names"] = [state["name"] for state in repository_states]
             kwargs["on_repository_plan"] = save_plan
         for attempt in range(3):
-            self._check_cancelled(request_id)
+            check()
             run = CodexRunner().run(**kwargs, is_cancelled=lambda: self.store.get_status(request_id) == 'cancelled',
-                                    on_database_write=audit.observe)
-            self._check_cancelled(request_id)
-            self.store.update_request(request_id, codex_thread_id=run.thread_id,
-                                      result_summary=str(run.result.get("summary") or ""))
+                                    on_database_write=audit.observe, retry_wait=self.stop_event.wait,
+                                    on_thread_started=lambda thread_id: checkpoint(codex_thread_id=thread_id))
+            check()
+            checkpoint(codex_thread_id=run.thread_id, result_summary=str(run.result.get("summary") or ""))
             if kwargs.get("task_type") == "analysis":
                 return run
             run.result["database_write_calls"] = list(audit.entries.values())

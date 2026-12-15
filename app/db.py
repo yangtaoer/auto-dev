@@ -278,6 +278,7 @@ CREATE TABLE IF NOT EXISTS delivery_steps (
 CREATE TABLE IF NOT EXISTS delivery_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     request_id TEXT NOT NULL REFERENCES delivery_requests(id) ON DELETE CASCADE,
+    event_id TEXT,
     level TEXT NOT NULL,
     event_type TEXT NOT NULL,
     message TEXT NOT NULL,
@@ -286,6 +287,7 @@ CREATE TABLE IF NOT EXISTS delivery_events (
 );
 CREATE INDEX IF NOT EXISTS ix_delivery_events_request_type ON delivery_events(request_id,event_type,id);
 CREATE INDEX IF NOT EXISTS ix_delivery_events_request_order ON delivery_events(request_id,id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_delivery_event_id ON delivery_events(request_id,event_id) WHERE event_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS delivery_artifacts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     request_id TEXT NOT NULL REFERENCES delivery_requests(id) ON DELETE CASCADE,
@@ -472,6 +474,10 @@ def init_db() -> None:
     settings.delivery_dir.mkdir(parents=True, exist_ok=True)
     settings.repository_dir.mkdir(parents=True, exist_ok=True)
     with transaction() as conn:
+        # Older tables need the nullable key before the schema creates its index.
+        event_columns = {item["name"] for item in conn.execute("PRAGMA table_info(delivery_events)")}
+        if event_columns and "event_id" not in event_columns:
+            conn.execute("ALTER TABLE delivery_events ADD COLUMN event_id TEXT")
         conn.executescript(BASE_SCHEMA)
         _prepare_system_releases(conn)
         task_execution.initialize(conn)
@@ -1031,11 +1037,13 @@ def claim_request_intake(runner_id: str) -> dict[str, Any] | None:
         return result
 
 
-def add_event(request_id: str, event_type: str, message: str, *, level: str = "info", metadata: dict[str, Any] | None = None) -> None:
+def add_event(request_id: str, event_type: str, message: str, *, level: str = "info",
+              metadata: dict[str, Any] | None = None, event_id: str | None = None) -> None:
     with transaction() as conn:
         conn.execute(
-            "INSERT INTO delivery_events(request_id,level,event_type,message,metadata,created_at) VALUES(?,?,?,?,?,?)",
-            (request_id, level, event_type, message[:2000], json.dumps(metadata or {}, ensure_ascii=False), utc_now()),
+            "INSERT INTO delivery_events(request_id,level,event_type,message,metadata,created_at,event_id) "
+            "VALUES(?,?,?,?,?,?,?) ON CONFLICT(request_id,event_id) WHERE event_id IS NOT NULL DO NOTHING",
+            (request_id, level, event_type, message[:2000], json.dumps(metadata or {}, ensure_ascii=False), utc_now(), event_id),
         )
 
 
