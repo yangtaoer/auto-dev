@@ -73,14 +73,17 @@ def install_pipeline_bridge(project_root: Path, skill_root: Path | None = None) 
 
 def install_deployment_worker(project_root: Path, skill_root: Path | None = None) -> None:
     skill = skill_root or Path.home() / ".codex/skills/tfs-run-pipeline"
-    source = project_root / "app/services/netorder_14_remote.py"
-    target = skill / "scripts/netorder_14_remote.py"
+    for filename in ("netorder_14_remote.py", "netorder_14.py"):
+        _install_deployer_file(project_root / "app/services" / filename, skill / "scripts" / filename)
+
+
+def _install_deployer_file(source: Path, target: Path) -> None:
     if not source.is_file() or not target.is_file():
         return
     expected, original = source.read_bytes(), target.read_bytes()
     if original == expected:
         return
-    backup = target.with_name("netorder_14_remote.before-autodev-" + hashlib.sha256(original).hexdigest()[:12] + ".py")
+    backup = target.with_name(target.stem + ".before-autodev-" + hashlib.sha256(original).hexdigest()[:12] + ".py")
     if backup.exists() and backup.read_bytes() != original:
         raise RuntimeError("部署运行程序备份不一致，未覆盖技能部署程序")
     if not backup.exists():

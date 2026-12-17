@@ -119,10 +119,14 @@ def inside(path, parent):
 
 def checked_area(request):
     target = request['target']
-    if request.get('root') != str(ROOT) or '重庆' in target.get('standardName', '') or target.get('deferredByUser'):
+    if request.get('root') != str(ROOT) or target.get('deferredByUser'):
         raise RuntimeError('Request is outside the authorized server-14 scope')
     area, profile = target['directory'], target['profile']
-    if not re.fullmatch(r'[a-z][a-z0-9_-]*', area) or not re.fullmatch(r'sichuan[a-z]*', profile):
+    name, definition = target.get('standardName', ''), target.get('definitionId')
+    if area == 'cq' or profile == 'chongqing' or definition == 6119 or '重庆' in name:
+        if (area, profile, definition, name) != ('cq', 'chongqing', 6119, '重庆网络发令'):
+            raise RuntimeError('Invalid Chongqing deployment mapping')
+    elif not re.fullmatch(r'[a-z][a-z0-9_-]*', area) or not re.fullmatch(r'sichuan[a-z]*', profile):
         raise RuntimeError('Invalid region mapping')
     if not ROOT.is_dir():
         raise RuntimeError('Server-14 netorder root does not exist')
@@ -157,12 +161,16 @@ def preflight(request):
     result = dict(standardName=target['standardName'], directory=target['directory'],
                   projectDirectory=str(area), host=HOST, eligible=area.is_dir(), applicationUrl=None,
                   authUrl=None, status='directory-absent' if not area.is_dir() else 'blocked')
+    if not area.is_dir() and target['directory'] == 'cq':
+        return dict(result, status='blocked', eligible=True, reason='missing-chongqing-compose')
     if not area.is_dir():
         result['reason'] = 'project-directory-does-not-exist'
         return result
     profile = target['profile']
     modern = area/'compose'
     found = [modern/name for name in COMPOSE_NAMES if (modern/name).is_file()]
+    if profile == 'chongqing' and not found:
+        raise RuntimeError('Chongqing requires its own provisioned Compose stack')
     if found:
         if len(found) != 1:
             raise RuntimeError('More than one standard Compose file; select one explicitly before deploying')
@@ -183,7 +191,7 @@ def preflight(request):
         app = properties(text(props_path))
         entrypoint = modern/'entrypoint.sh'
         if entrypoint.is_file():
-            explicit = re.findall(r'--spring\.profiles\.active=(sichuan[a-z]*)', text(entrypoint))
+            explicit = re.findall(r'--spring\.profiles\.active=([a-z][a-z0-9_-]*)', text(entrypoint))
             if explicit and set(explicit) != {profile}:
                 raise RuntimeError('Entrypoint activates a different regional Spring profile')
         internal = int(app.get('server.port', 0))
@@ -198,6 +206,16 @@ def preflight(request):
         required = [internal]
         if app.get('netty.enable', '').lower() == 'true' and app.get('netty.port'):
             required.append(int(app['netty.port']))
+        if profile == 'chongqing':
+            if (app.get('db.schema.dcs'), app.get('db.schema.platform')) != ('CQ_OPCARD', 'CQ_PLATFORM'):
+                raise RuntimeError('Wrong Chongqing database schemas')
+            if app.get('tcp-proxy.enabled', '').lower() == 'true':
+                required.append(int(app['tcp-proxy.listen-port']))
+            for port in required[1:]:
+                mapped_port(service, port)
+            for dep in dependency_names(target['directory']):
+                if services.get(dep, {}).get('container_name') != 'cq-' + dep:
+                    raise RuntimeError('Missing dedicated Chongqing service: ' + dep)
         result.update(status='ready', composeProject=cfg.get('name'), httpPort=http,
                       containerHttpPort=internal, contextPath=context, authPort=auth,
                       releaseVariable=release_vars[0], requiredListeningPorts=required,
@@ -254,7 +272,11 @@ def package_valid(package, target):
     build = str(package['buildId'])
     if not build.isdigit() or int(package.get('definitionId', 0)) != int(target['definitionId']):
         raise RuntimeError('Package build identity does not match target mapping')
-    if not re.fullmatch(r'[A-Za-z0-9_.-]+\.jar', package['jar']) or not package['jar'].startswith('dcsd-springboot-'+target['profile']+'-'):
+    if target['profile'] == 'chongqing':
+        if (package.get('sourceBranch') != 'refs/heads/chongqing'
+                or not re.fullmatch(r'dcsd-springboot-chongqing_[0-9]{12}\.jar', package['jar'])):
+            raise RuntimeError('Unexpected Chongqing branch or package')
+    elif not re.fullmatch(r'[A-Za-z0-9_.-]+\.jar', package['jar']) or not package['jar'].startswith('dcsd-springboot-'+target['profile']+'-'):
         raise RuntimeError('Package belongs to another regional profile')
     names = [f['name'] for f in package['files']]
     if len(set(names)) != len(names) or not {package['jar'], 'license.txt', 'sjt_agent.jar'}.issubset(names):
@@ -269,16 +291,20 @@ def release_matches(path, package):
             and digest(Path(path)/f['name']) == f['sha256'] for f in package['files'])
 
 
+def dependency_names(area):
+    return ('auth', 'zk', 'redis', 'cas', 'mpush', 'alloc', 'files') if area == 'cq' else ('auth', 'zk')
+
+
 def runtime(plan, package=None):
     info = inspect(plan['containerName'])
     if not info or not info['State']['Running'] or info['State'].get('Health', {}).get('Status') != 'healthy':
         raise RuntimeError('Application container is not healthy')
     dependencies={}
-    for service in ['auth','zk']:
+    for service in dependency_names(plan['directory']):
         item=inspect(plan['directory']+'-'+service)
         dependencies[service]=item['State'].get('Health',{}).get('Status') if item and item['State']['Running'] else 'not-running'
     if set(dependencies.values())!={'healthy'}:
-        raise RuntimeError('Compose auth/ZK dependencies are not healthy')
+        raise RuntimeError('Compose dependencies are not healthy')
     top = command(['docker', 'top', plan['containerName'], '-eo', 'pid,comm,args'])
     java_line = next((line.split(None, 2)[2] for line in top.splitlines()[1:]
                       if len(line.split(None, 2)) == 3 and line.split(None, 2)[1] == 'java'), '')
@@ -442,11 +468,11 @@ def deploy(request):
                 return dict(plan,status='blocked',reason='target-already-on-newer-build',currentBuildId=max(current_ids),applicationUrl=None)
         if plan['mode']=='existing-compose':
             dependencies={}
-            for service in ['auth','zk']:
+            for service in dependency_names(target['directory']):
                 item=inspect(target['directory']+'-'+service)
                 dependencies[service]=item['State'].get('Health',{}).get('Status') if item and item['State']['Running'] else 'not-running'
             if set(dependencies.values())!={'healthy'}:
-                return dict(plan,status='blocked',reason='compose-auth-or-zookeeper-not-ready',dependencyHealth=dependencies)
+                return dict(plan,status='blocked',reason='compose-dependencies-not-ready' if target['directory']=='cq' else 'compose-auth-or-zookeeper-not-ready',dependencyHealth=dependencies)
         release=inside(Path(plan['composeDirectory'])/'releases'/str(package['buildId']),area)
         if release.exists() and not release_matches(release,package):
             return dict(plan,status='blocked',reason='immutable-release-directory-content-differs')
@@ -534,6 +560,11 @@ def deploy(request):
                     # Preserve the generated Compose in the rollback record.
                     if Path(plan['composeFile']).exists():
                         Path(plan['composeFile']).replace(backup/'failed-compose.yaml')
+                elif switched and area_name == 'cq' and meta_before is None and env_before is not None and (
+                        properties(env_before.decode('utf-8')).get(plan['releaseVariable']) == './releases/uninstalled'):
+                    # The initial deployment has no previous JAR to restart.
+                    compose(plan, ['stop', 'netorder'], timeout=120)
+                    atomic(env_path, env_before)
                 elif switched and env_before is not None:
                     atomic(env_path,env_before)
                     compose(plan,['up','-d','--pull','never','--no-deps','--force-recreate','--wait','--wait-timeout','300','netorder'],timeout=360)

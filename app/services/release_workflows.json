@@ -17,7 +17,7 @@
           "buildProfile": "chongqing",
           "artifactName": "drop",
           "deploymentAudit": {
-            "checkedAt": "2026-12-06T06:33:10+00:00",
+            "checkedAt": "2026-12-17T09:45:06+00:00",
             "status": "linked-releases-found",
             "releases": [
               {
@@ -26,7 +26,8 @@
                 "definitionUrl": "http://dev.tellhowsoft.com/DefaultCollection/DCS/_release?definitionId=102&view=mine&_a=releases",
                 "artifactAliases": ["_标准版springboot-重庆"],
                 "automaticTrigger": true,
-                "triggerConditions": [[]]
+                "triggerConditions": [[]],
+                "environments": [{"environmentId": 111, "automaticApproval": true, "unexpandedTaskGroupIds": []}]
               }
             ]
           }

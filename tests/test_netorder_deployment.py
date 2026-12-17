@@ -8,6 +8,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+import zipfile
 from unittest.mock import Mock, patch
 
 
@@ -20,6 +21,65 @@ class NetorderDeploymentTests(unittest.TestCase):
         lock_patch = patch.object(self.worker, "fcntl", lock_api)
         lock_patch.start()
         self.addCleanup(lock_patch.stop)
+
+    def test_chongqing_delivery_is_exact_and_exclusions_still_win(self):
+        from app.services.netorder_14 import target_for
+        from app.services.tfs_pipeline_runner import configured_plans
+        from app.services.system_release_catalog import _has_automatic_deployment
+        name = "重庆网络发令"
+        project = {"standardName": name}
+        source = Path(__file__).parents[1] / "app/services/release_workflows.json"
+        workflow = json.loads(source.read_text("utf8"))["projects"][name]
+        (plan,) = configured_plans(project, workflow["pipelines"], "")
+        self.assertTrue(_has_automatic_deployment(plan))
+        target = dict(standardName=name, profile="chongqing", directory="cq", definitionId=6119)
+        config = dict(projects=[target], excludedProjects=[])
+        self.assertEqual(target_for(project, plan, config), (target, None))
+        for field, value in (("sourceBranch", "refs/heads/dev"), ("definitionId", 1974),
+                             ("buildProfile", "sichuan"), ("repository", "other"),
+                             ("purpose", "dependency"), ("expectedArtifact", "other")):
+            with self.subTest(field=field):
+                self.assertIsNone(target_for(project, {**plan, field: value}, config)[0])
+        config["excludedProjects"] = [name]
+        self.assertIsNone(target_for(project, plan, config)[0])
+
+    def test_chongqing_only_accepts_full_official_profile_and_branch(self):
+        from app.services.netorder_14 import validate_package
+        target = dict(standardName="重庆网络发令", profile="chongqing", directory="cq", definitionId=6119)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("license.txt", "sjt_agent.jar"):
+                (root / name).write_bytes(b"fixture")
+            jar = root / "dcsd-springboot-chongqing_202601021234.jar"
+            for profile in ("sichuan", "chongqing"):
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr("BOOT-INF/classes/application.properties", "spring.profiles.active = " + profile)
+                    archive.writestr("BOOT-INF/classes/application-chongqing.properties", "")
+                if profile == "sichuan":
+                    with self.assertRaises(RuntimeError):
+                        validate_package(root, target)
+            package = dict(validate_package(root, target), buildId=123, definitionId=6119,
+                           sourceBranch="refs/heads/chongqing")
+            self.worker.package_valid(package, target)
+            with self.assertRaises(RuntimeError):
+                self.worker.package_valid(dict(package, sourceBranch="refs/heads/dev"), target)
+            jar.rename(root / "dcsd-springboot-chongqing_bad.jar")
+            with self.assertRaises(RuntimeError):
+                validate_package(root, target)
+
+    def test_chongqing_does_not_bootstrap_from_another_region(self):
+        target = dict(standardName="重庆网络发令", profile="chongqing", directory="cq", definitionId=6119)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(self.worker, "ROOT", Path(tmp)):
+            request = dict(root=tmp, target=target)
+            self.assertEqual(self.worker.preflight(request)["status"], "blocked")
+            (Path(tmp) / "cq").mkdir()
+            with self.assertRaisesRegex(RuntimeError, "provisioned Compose"):
+                self.worker.preflight(request)
+            with self.assertRaises(RuntimeError):
+                self.worker.checked_area(dict(request, target=dict(target, directory="cd")))
+            self.assertEqual(set(self.worker.dependency_names("cq")),
+                             {"zk", "redis", "auth", "cas", "alloc", "mpush", "files"})
+            self.assertEqual(self.worker.dependency_names("sd"), ("auth", "zk"))
 
     def subnet(self, networks, port=28116):
         with patch.object(self.worker, "command", return_value="network-id"), \

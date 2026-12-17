@@ -10,6 +10,7 @@
     {"projectKey":"bazhong-network-command","standardName":"巴中网络发令","tfsProject":"DCS","definitionId":7100,"releaseDefinitionId":450,"applicationUrl":"http://192.168.62.39:18080/netorder","portVerification":"runtime-listener-verified"}
   ],
   "server14Projects": [
+    {"definitionId":6119,"projectKey":"chongqing-dispatch-network-command","standardName":"重庆网络发令","directory":"cq"},
     {"definitionId":1974,"projectKey":"sichuan-dispatch-network-command","standardName":"四川省调网络发令","directory":"sd"},
     {"definitionId":1972,"projectKey":"chengdu-network-command","standardName":"成都网络发令","directory":"cd"},
     {"definitionId":7065,"projectKey":"aba-network-command","standardName":"阿坝网络发令","directory":"ab"},

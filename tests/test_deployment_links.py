@@ -29,6 +29,15 @@ class DeploymentLinksTests(unittest.TestCase):
             'runtime':{'health':'healthy','httpStatus':200,'startedAt':'2026-11-17T01:11:53Z'}}
         return value
 
+    def test_chongqing_application_and_auth_links_require_matching_receipt(self):
+        value = self.deployed14(definition=6119, directory="cq", port=28136)
+        (link,) = services_for_result(value)
+        self.assertEqual(link["project_key"], "chongqing-dispatch-network-command")
+        self.assertEqual(link["url"], value["deployment14"]["applicationUrl"])
+        self.assertEqual(link["auth_url"], value["deployment14"]["authUrl"])
+        value["deployment14"]["directory"] = "sd"
+        self.assertEqual(services_for_result(value), [])
+
     def test_server14_uses_successful_deployment_metadata_and_historical_event_json(self):
         from app.services.delivery import Mailer
         value=self.deployed14()
