@@ -413,6 +413,19 @@
   overflow-wrap: anywhere;
 }
 .mint-workspace .artifact-file-link .artifact-file-arrow { color: var(--skin-muted,#759886); }
+.mint-workspace .artifact-link.menu-link-copy {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  max-width: 100%;
+  height: auto;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+.mint-workspace .menu-link-copy code { overflow-wrap: anywhere; user-select: text; color: inherit; }
+.mint-workspace .menu-link-copy span:last-child { text-decoration: underline; }
 .mint-workspace :is(.artifact-text-preview-trigger,.artifact-diagram-link),
 .mint-workspace .artifact-links :is(.artifact-text-preview-trigger,.artifact-diagram-link) {
   display: inline-grid;

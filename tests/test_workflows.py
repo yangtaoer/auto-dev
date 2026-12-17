@@ -616,7 +616,7 @@ class WorkflowTests(unittest.TestCase):
             ],
             "artifacts": [
                 {"id": 1, "kind": "config", "name": "secret-source.yml", "external_url": "https://files.test/source.yml"},
-                {"id": 2, "kind": "menu_link", "name": "/direct/views/operationTicketOverview", "external_url": "/direct/views/operationTicketOverview"},
+                {"id": 2, "kind": "menu_link", "name": "/eomp/view/operationTicketOverview", "external_url": "/eomp/view/operationTicketOverview"},
             ],
         }
         rendered = Mailer().delivery_html(detail, action_required=True)
@@ -624,8 +624,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("notice-srv · PR #202", rendered)
         self.assertIn("https://tfs.test/pr/201", rendered)
         self.assertIn("https://tfs.test/pr/202", rendered)
-        self.assertNotIn("/direct/views/operationTicketOverview", rendered)
-        self.assertNotIn("新增视图菜单链接", rendered)
+        self.assertIn("/eomp/view/operationTicketOverview", rendered)
+        self.assertIn("新增菜单链接", rendered)
         self.assertIn("secret-source.yml", rendered)
         self.assertNotIn("代码信息 / CODE DELIVERY", rendered)
 
@@ -644,7 +644,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_view_xml_path_becomes_menu_link_and_tfs_manifest_contains_artifacts(self) -> None:
         source = "src/main/resources/META-INF/resources/tbp_config/runtime/module/direct/views/operationTicketOverview.view.xml"
-        self.assertEqual(menu_link_from_view_path(source), "/direct/views/operationTicketOverview")
+        self.assertEqual(menu_link_from_view_path(source), "/eomp/view/operationTicketOverview")
         self.assertIsNone(menu_link_from_view_path(source.replace(".view.xml", ".form.xml")))
         service = ArtifactService(public_base_url="https://auto.example.test")
         detail = {
@@ -652,7 +652,7 @@ class WorkflowTests(unittest.TestCase):
             "delivery_options": ["merge_screenshot", "license_request", "auto_release"],
             "artifacts": [
                 {"id": 7, "kind": "merge_screenshot", "name": "notice-srv · PR #202 · 合并截图.png", "external_url": "https://oss.test/pr-202.png"},
-                {"id": 8, "kind": "menu_link", "name": "/direct/views/operationTicketOverview", "external_url": "/direct/views/operationTicketOverview"},
+                {"id": 8, "kind": "menu_link", "name": "/eomp/view/operationTicketOverview", "external_url": "/eomp/view/operationTicketOverview"},
                 {"id": 9, "kind": "config", "name": "source.yml", "external_url": "https://oss.test/source.yml"},
                 {"id": 10, "kind": "license_request", "name": "License 授权申请 #1652475", "external_url": "https://tfs.test/_workitems/edit/1652475"},
                 {"id": 11, "kind": "release_artifact", "name": "自动发版 · Build #1170472", "external_url": "https://tfs.test/DCS/_build/results?buildId=1170472&view=artifacts"},
@@ -660,8 +660,8 @@ class WorkflowTests(unittest.TestCase):
         }
         manifest = service.delivery_manifest_html(detail)
         self.assertNotIn("https://oss.test/pr-202.png", manifest)
-        self.assertNotIn("/direct/views/operationTicketOverview", manifest)
-        self.assertNotIn("新增视图菜单链接", manifest)
+        self.assertIn("/eomp/view/operationTicketOverview", manifest)
+        self.assertIn("新增菜单链接", manifest)
         self.assertNotIn("License 授权申请", manifest)
         self.assertNotIn("https://tfs.test/_workitems/edit/1652475", manifest)
         self.assertIn("自动发版产物", manifest)
@@ -711,9 +711,9 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(ids, [1])
             self.assertEqual(
                 records,
-                [("menu_link", "/direct/views/operationTicketOverview", "/direct/views/operationTicketOverview")],
+                [("menu_link", "/eomp/view/operationTicketOverview", "/eomp/view/operationTicketOverview")],
             )
-            self.assertNotIn("/direct/views/existing", {item[1] for item in records})
+            self.assertNotIn("/eomp/view/existing", {item[1] for item in records})
 
     def test_tfs_license_application_embeds_merge_screenshots_and_required_fields(self) -> None:
         client = TfsClient("https://tfs.test/DefaultCollection", pat="test-pat")
@@ -3223,7 +3223,8 @@ else:
             "suining-network-command",
             "ziyang-network-command",
         ):
-            self.assertEqual(projects[key]["reviewer_name"], "朱星舟")
+            expected_reviewer = "重庆市调审核人" if key == "chongqing-dispatch-network-command" else "朱星舟"
+            self.assertEqual(projects[key]["reviewer_name"], expected_reviewer)
 
     @patch("app.project_catalog.TfsClient.get_work_item")
     def test_new_network_command_projects_route_by_title(self, get_work_item) -> None:
@@ -3591,7 +3592,7 @@ else:
         app_project = next(item for item in projects if item["project_key"] == "network-command-app")
         self.assertFalse(app_project["artifact_policy"]["require_manifest"])
         self.assertEqual(set(app_project["artifact_policy"]["allowed_user_facing_kinds"]),
-                         {"package", "release_artifact", "sql", "config", "rollback_note", "business_logic_diagram"})
+                         {"package", "release_artifact", "sql", "config", "rollback_note", "business_logic_diagram", "menu_link"})
         self.assertEqual(app_project["artifact_policy"]["allowed_package_extensions"], [".zip", ".jar"])
         self.assertIn(".xml", app_project["artifact_policy"]["forbidden_standalone_extensions"])
         self.assertFalse(app_project["quality_profile"]["visual"]["required_for_frontend"])

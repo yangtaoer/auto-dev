@@ -42,7 +42,7 @@ from .services.delivery import (
     repository_short_name,
     run_command,
 )
-from .services.tfs import TIANFU_REVIEW_PROJECT, TfsClient, TfsConnectionError
+from .services.tfs import CHONGQING_REVIEW_PROJECT, TIANFU_REVIEW_PROJECT, TfsClient, TfsConnectionError
 from .services import java_code_checks, pr_validation_recovery, submission_verification, tfs_merge_checks
 from .services.analysis_sync import report_ready
 from .services.command_logs import bounded_log, progress_text
@@ -1769,7 +1769,8 @@ class Worker:
         if project.get("project_key") == TIANFU_REVIEW_PROJECT:
             self.store.add_event(request_id, "pr.auto_review_queued", "天府断面已进入逐 PR 自动审核")
             return
-        reviewer = project.get("reviewer_name") or settings.tfs_reviewer_name
+        chongqing = project.get("project_key") == CHONGQING_REVIEW_PROJECT
+        reviewer = settings.tfs_chongqing_reviewer_name if chongqing else project.get("reviewer_name") or settings.tfs_reviewer_name
         for state, pr in pull_requests:
             self._check_cancelled(request_id)
             pr_id = pr["id"]
@@ -1778,8 +1779,10 @@ class Worker:
                 self.store.add_event(request_id, "pr.merge_checks_waiting",
                                      f"PR #{pr_id} 等待合并预览的正式构建扫描回执", metadata=metadata)
                 continue
-            if pr.get("status") != "completed" and tfs.approve_pull_request(state["repository_path"], pr_id):
-                self.store.add_event(request_id, "pr.approved", f"四川审核人 {reviewer} 已批准 PR #{pr_id}", metadata=metadata)
+            expected = {"expected_source": state.get("commit_hash")} if chongqing else {}
+            if pr.get("status") != "completed" and tfs.approve_pull_request(state["repository_path"], pr_id, **expected):
+                role = "重庆市调审核人" if chongqing else "四川审核人"
+                self.store.add_event(request_id, "pr.approved", f"{role} {reviewer} 已批准 PR #{pr_id}", metadata=metadata)
             else:
                 self.store.add_event(
                     request_id, "pr.already_merged", f"PR #{pr_id} 已合并，本次未写入自动审核投票",
@@ -2441,6 +2444,12 @@ class Worker:
             root = Path(str(state.get("worktree_path") or ""))
             if not state.get("worktree_path") or not root.is_dir() or not state.get("base_commit"):
                 continue
+            if state.get("changed_files"):
+                self.artifacts.collect_menu_links(
+                    request_id, root, state["base_commit"], repository_name=state.get("name") or "",
+                    commit=state.get("commit_hash") or "", changed_paths=state["changed_files"],
+                    declarations=(detail.get("quality_gate_result") or {}).get("menu_changes") or [],
+                )
             self.artifacts.collect_changed_assets(
                 request_id, root, state["base_commit"], project,
                 repository_name=str(state.get("name") or ""), declared_assets=declared,

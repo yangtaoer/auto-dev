@@ -7,7 +7,7 @@ from pathlib import Path
 from .delivery import git, run_command
 from .commit_policy import stage_delivery_changes
 from .process_env import git_authenticated_env, sanitized_process_env
-from .tfs import TfsClient
+from .tfs import CHONGQING_REVIEW_PROJECT, TfsClient
 from ..config import settings
 from ..domain import SICHUAN_APPROVAL_DELIVERY_MODES
 
@@ -57,7 +57,9 @@ def execute(control: dict, detail: dict, save) -> tuple[str, str, dict]:
     control['result'] = result
     states = result.setdefault('repositories', [])
     env = git_authenticated_env(settings.tfs_pat) if settings.tfs_pat else sanitized_process_env()
-    tfs = TfsClient(project['tfs_collection_url'])
+    chongqing = project.get('project_key') == CHONGQING_REVIEW_PROJECT
+    review_options = {'review_project': CHONGQING_REVIEW_PROJECT} if chongqing else {}
+    tfs = TfsClient(project['tfs_collection_url'], **review_options)
     if not states:
         sources = [s for s in detail.get('repository_states') or [] if s.get('changed_files') and (s.get('merge_commit') or s.get('commit_hash'))]
         if not sources:
@@ -133,7 +135,8 @@ def execute(control: dict, detail: dict, save) -> tuple[str, str, dict]:
                 # Record the PR before approval (approval can merge immediately).
                 save('running', '回退 PR 已创建', result)
                 if automatic_review:
-                    tfs.approve_pull_request(str(worktree), int(state['pr_id']))
+                    expected = {'expected_source': state['revert_commit']} if chongqing else {}
+                    tfs.approve_pull_request(str(worktree), int(state['pr_id']), **expected)
             save('running', '已提交 ' + state['name'] + ' 的回退改动', result)
         if state['status'] == 'waiting_merge':
             pr = tfs.get_pull_request(state['repository_path'], int(state['pr_id']))

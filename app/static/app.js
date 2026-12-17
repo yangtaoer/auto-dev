@@ -24,7 +24,7 @@ const fmtDuration = value => {const seconds=Number(value);if(value==null||!Numbe
 const stepTiming = step => {if(!step.started_at)return '<div class="timeline-times pending-time"><span>尚未开启</span></div>';const finished=step.finished_at?`<span>完成 <time>${escapeHtml(fmtStepTime(step.finished_at))}</time></span>`:'<span class="running-time">正在运行</span>';return `<div class="timeline-times"><span>开启 <time>${escapeHtml(fmtStepTime(step.started_at))}</time></span>${finished}<strong>耗时 ${escapeHtml(fmtDuration(step.duration_seconds))}</strong></div>`};
 const REVIEW_MODES = new Set(['sichuan_auto_review','product_manual_review']);
 const DELIVERY_OPTION_LABELS = {merge_screenshot:'代码合并截图',license_request:'License 申请',auto_release:'自动发版'};
-const visibleArtifacts = (artifacts,deliveryMode='',deliveryOptions=null) => {const allowed=new Set(['package','release_artifact','sql','config','rollback_note','analysis_report','business_logic_diagram']);return (artifacts||[]).filter(a=>allowed.has(a.kind)&&String(a.name||'').split(/[\\/]/).pop().toLowerCase()!=='delivery-validation-manifest.json'&&!(a.kind==='config'&&/(?:^|[/\\])pom\.xml$|(?:mapper|mapping|\.view|\.form)\.xml$/i.test(String(a.name||''))))};
+const visibleArtifacts = (artifacts,deliveryMode='',deliveryOptions=null) => {const allowed=new Set(['package','release_artifact','sql','config','rollback_note','analysis_report','business_logic_diagram','menu_link']);return (artifacts||[]).filter(a=>allowed.has(a.kind)&&String(a.name||'').split(/[\\/]/).pop().toLowerCase()!=='delivery-validation-manifest.json'&&!(a.kind==='config'&&/(?:^|[/\\])pom\.xml$|(?:mapper|mapping|\.view|\.form)\.xml$/i.test(String(a.name||''))))};
 const isMergeScreenshot = artifact => artifact?.kind==='merge_screenshot';
 const isReleaseArtifact = artifact => artifact?.kind==='release_artifact';
 const isAnalysisReport = artifact => artifact?.kind==='analysis_report';
@@ -40,6 +40,10 @@ function diagramPreviewAttributes(id, explanation='') {
 }
 function artifactFileTag(artifact) {
   const title=escapeHtml(artifact.name), name=escapeHtml(artifactFileName(artifact));
+  if (artifact.kind==='menu_link') {
+    const path=escapeHtml(artifact.external_url||artifact.name);
+    return `<button type="button" class="artifact-link menu-link-copy" data-menu-link="${path}" title="复制菜单链接 ${path}" aria-label="复制菜单链接 ${path}"><span>菜单链接</span><code>${path}</code><span>复制</span></button>`;
+  }
   const icon=editorialIcon(artifact.kind==='sql'?'code':artifact.kind==='package'?'cube':'clipboard');
   if (artifact.kind==='business_logic_diagram') {
     return `<button type="button" class="artifact-link artifact-file-link artifact-preview-trigger artifact-diagram-link" ${diagramPreviewAttributes(artifact.id,artifact.explanation)} title="${title}" aria-haspopup="dialog">${icon}<span class="artifact-file-name">${name}</span><span class="artifact-preview-label" aria-hidden="true">预览</span></button>`;
@@ -365,7 +369,7 @@ function launchOrbSignal(target, tone) {
   const source = document.querySelector('#sidebar-orb-character');
   window.AutoDevMotion?.signal(source, target, tone);
 }
-function deliveryTokenLabels(record){const labels=[];const aliases={sql:'SQL',config:'CONFIG',release_artifact:'RELEASE',analysis_report:'REPORT'};visibleArtifacts(record?.artifacts,record?.delivery_mode,record?.delivery_options).forEach(item=>{let label=aliases[item.kind];if(item.kind==='package')label=String(item.name||'').split('.').pop().toUpperCase()||'BUILD';if(label&&!labels.includes(label))labels.push(label)});return (labels.length?labels:['DONE']).slice(0,3)}
+function deliveryTokenLabels(record){const labels=[];const aliases={sql:'SQL',config:'CONFIG',release_artifact:'RELEASE',menu_link:'菜单',analysis_report:'REPORT'};visibleArtifacts(record?.artifacts,record?.delivery_mode,record?.delivery_options).forEach(item=>{let label=aliases[item.kind];if(item.kind==='package')label=String(item.name||'').split('.').pop().toUpperCase()||'BUILD';if(label&&!labels.includes(label))labels.push(label)});return (labels.length?labels:['DONE']).slice(0,3)}
 function releaseDeliveryTokens(target,record){if(orbMotionReduced()||!target?.isConnected)return;const rect=target.getBoundingClientRect(),layer=orbSignalLayer();deliveryTokenLabels(record).forEach((label,index)=>{const token=document.createElement('b');token.className='orb-delivery-token';token.textContent=label;token.style.left=`${rect.left+Math.min(rect.width*.24,106)+index*9}px`;token.style.top=`${rect.top+Math.min(rect.height*.48,42)}px`;layer.appendChild(token);const drift=(index-1)*34;const animation=token.animate([{transform:'translate3d(0,10px,0) scale(.6)',opacity:0},{transform:`translate3d(${drift*.35}px,-28px,0) scale(1)`,opacity:1,offset:.32},{transform:`translate3d(${drift}px,-7px,0) scale(.92)`,opacity:1,offset:.76},{transform:`translate3d(${drift}px,4px,0) scale(.82)`,opacity:0}],{duration:1250+index*90,delay:index*90,easing:'cubic-bezier(.2,.75,.24,1)',fill:'forwards'});animation.onfinish=()=>token.remove()})}
 function collectOrbTransitions(runs) {
   const experience = state.orbExperience;

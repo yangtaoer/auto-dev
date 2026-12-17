@@ -27,6 +27,7 @@ from ..db import add_artifact, request_detail
 from ..domain import DELIVERY_MODE_LABELS, STATUS_LABELS, DeliveryMode, RunStatus, TaskType, visible_delivery_artifacts
 from .blocker_summary import summarize_blocker
 from .process_env import sanitized_process_env
+from .menu_links import menu_link_from_view_path, menu_path, resolve_menu_links
 from .command_logs import capture_progress, clean_log, decode_output, command_failure
 from .artifact_content import ArtifactContentError, decode_artifact_text, read_artifact_bytes, read_oss_artifact
 from .artifact_contract import CHANGED_ASSET_KINDS, PACKAGE_EXTENSIONS, changed_asset_kind, configuration_template, enforce_artifact_policy, matches_patterns
@@ -157,18 +158,6 @@ def added_files(worktree: Path, base_commit: str) -> list[str]:
     return list(dict.fromkeys(paths))
 
 
-def menu_link_from_view_path(path: str) -> str | None:
-    normalized = path.replace("\\", "/")
-    match = re.search(
-        r"(?:^|/)tbp_config/runtime/module/(?P<module>[^/]+)/views/(?P<view>[^/]+)\.view\.xml$",
-        normalized,
-        re.IGNORECASE,
-    )
-    if not match:
-        return None
-    return f"/{match.group('module')}/views/{match.group('view')}"
-
-
 def matches_any(path: str, patterns: Iterable[str]) -> bool:
     return matches_patterns(path, patterns)
 
@@ -272,16 +261,33 @@ class ArtifactService:
                 ids.append(artifact_id)
         return ids
 
-    def collect_menu_links(self, request_id: str, worktree: Path, base_commit: str) -> list[int]:
+    def collect_menu_links(
+        self, request_id: str, worktree: Path, base_commit: str, *, repository_name: str = "",
+        commit: str = "", changed_paths: list[str] | None = None, declarations: list[dict] | None = None,
+    ) -> list[int]:
+        if changed_paths is not None and not (declarations or any(
+            name.lower().endswith((".view.xml", ".html", ".htm")) for name in changed_paths
+        )):
+            return []
+        if commit:
+            additions = git(worktree, "-c", "core.quotepath=false", "diff", "--name-only",
+                            "--diff-filter=A", base_commit, commit, "--").splitlines()
+        else:
+            additions = added_files(worktree, base_commit)
+        if changed_paths is not None:
+            scope = {p.replace("\\", "/") for p in changed_paths}
+            additions = [p for p in additions if p in scope]
+        paths = resolve_menu_links(repository_name, additions, changed_paths or [], declarations or [])
+        if not paths:
+            return []
         ids: list[int] = []
         existing = {
-            str(item.get("name") or "")
+            menu_path(item.get("external_url") or item.get("name"))
             for item in (self.detail_loader(request_id) or {}).get("artifacts", [])
             if item.get("kind") == "menu_link"
         }
-        for relative in added_files(worktree, base_commit):
-            menu_link = menu_link_from_view_path(relative)
-            if not menu_link or menu_link in existing:
+        for menu_link in paths:
+            if menu_link in existing:
                 continue
             ids.append(self.record(request_id, "menu_link", menu_link, external_url=menu_link))
             existing.add(menu_link)
@@ -344,7 +350,7 @@ class ArtifactService:
             "rollback_note": "旧数据回退说明",
             "business_logic_diagram": "业务逻辑图",
             "merge_screenshot": "PR 合并截图",
-            "menu_link": "新增视图菜单链接",
+            "menu_link": "新增菜单链接",
             "license_request": "License 授权申请",
             "release_artifact": "自动发版产物",
             "analysis_report": "问题分析报告",
@@ -855,7 +861,7 @@ class Mailer:
             "rollback_note": "旧数据回退说明",
             "business_logic_diagram": "业务逻辑图",
             "merge_screenshot": "合并截图",
-            "menu_link": "新增视图菜单链接",
+            "menu_link": "新增菜单链接",
             "license_request": "License 授权申请",
             "release_artifact": "自动发版产物",
             "analysis_report": "问题分析报告",

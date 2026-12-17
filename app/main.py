@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.77",
+    version="1.0-Beta.78",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -513,13 +513,14 @@ def public_artifact(artifact: dict[str, Any]) -> dict[str, Any]:
 
 
 def public_request_payload(detail: dict[str, Any]) -> dict[str, Any]:
+    from .services.menu_links import visible_menu_links
     result = dict(detail)
     if detail.get('joint_children'):
         from .services.deployment_links import services_for_request
         result['deployment_services']=services_for_request(detail)
     result["can_continue_in_place"] = recoverable_preflight_failure(detail)
     result.pop("codex_thread_id", None)
-    result["artifacts"] = [public_artifact(item) for item in prefer_consolidated_sql(detail.get("artifacts") or [])
+    result["artifacts"] = [public_artifact(item) for item in visible_menu_links(prefer_consolidated_sql(detail.get("artifacts") or []))
                            if item.get("kind") != "joint_sql"]
     for key in ("title", "requirement_summary", "result_summary", "error_message"):
         result[key] = public_engine_text(result.get(key))
@@ -2821,6 +2822,11 @@ async def runner_upload_artifact(
     runner_request(request_id)
     if file is None and not external_url:
         raise HTTPException(status_code=400, detail="必须上传文件或提供外部链接")
+    if kind == "menu_link":
+        from .services.menu_links import menu_path
+        name = external_url = menu_path(external_url)
+        if not name or file is not None:
+            raise HTTPException(status_code=422, detail="菜单链接仅接受应用相对路径或 Vue 路由")
     script_kind = kind if kind in {"sql", "rollback_note"} else ""
     if name.casefold().endswith(".sql"):
         script_kind = "sql"
@@ -3097,6 +3103,9 @@ def download_artifact(
         allowed.add(artifact.get("acceptance_owner_id"))
     if user["role"] != "admin" and user["id"] not in allowed:
         raise HTTPException(status_code=403, detail="无权访问该产物")
+    if artifact["kind"] == "menu_link":
+        from .services.menu_links import menu_path
+        return PlainTextResponse(menu_path(artifact["external_url"] or artifact["name"]))
     if preview and artifact["kind"] not in {"merge_screenshot", business_logic_diagrams.ARTIFACT_KIND}:
         if not text_artifact_previewable(artifact):
             raise HTTPException(status_code=415, detail="该产物不支持在线预览")
@@ -3348,6 +3357,9 @@ def mobile_task(
     task["can_followup"] = kind == "request" and bool(detail.get("can_followup"))
     task["activity"] = task["activity"] or (detail.get("task_progress") or {}).get("message")
     task["result"] = public_engine_text(detail.get("error_message") or detail.get("result_summary"))
+    task["menu_links"] = [item["external_url"] for item in visible_delivery_artifacts(
+        detail.get("delivery_mode", ""), detail.get("artifacts") or [],
+    ) if item["kind"] == "menu_link"]
     task["steps"] = [
         {key: step.get(key) for key in ("name", "status", "message")} for step in detail.get("steps", [])
     ]

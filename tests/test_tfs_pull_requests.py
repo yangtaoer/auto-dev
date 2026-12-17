@@ -63,6 +63,45 @@ class TfsPullRequestTests(unittest.TestCase):
             "completionOptions": {"deleteSourceBranch": True},
         })
 
+    def configure_chongqing(self):
+        tfs = self.tfs_module
+        self.tfs.base_url = "http://dev.tellhowsoft.com/DefaultCollection"
+        self.tfs.review_project = tfs.CHONGQING_REVIEW_PROJECT
+        self.repo.name = "dcsd-direct-ui-chongqing"
+        tfs.settings.tfs_chongqing_reviewer_id = "cq-id"
+        tfs.settings.tfs_chongqing_reviewer_pat = "cq-pat"
+        return {**self.active, "targetRefName": "refs/heads/dev", "lastMergeSourceCommit": {"commitId": "a" * 40}}
+
+    def test_chongqing_uses_own_identity_and_author_auto_complete(self):
+        pr = self.configure_chongqing()
+        self.respond((200, pr), (200, {"authenticatedUser": {"id": "cq-id"}}), (200, pr),
+                     (200, {"id": "cq-id", "vote": 10}), (200, pr), (200, self.completed))
+        self.assertTrue(self.tfs.approve_pull_request("repo", 123, expected_source="a" * 40))
+        self.assertEqual([call.args[0] for call in self.client.call_args_list], [None, "cq-pat", "cq-pat", "cq-pat", None, None])
+        self.assertEqual(self.requests[3].url.path, self.pr_path + "/reviewers/cq-id")
+        self.assertEqual(self.requests[-1].method, "PATCH")
+        self.tfs.review_project = "sichuan-dispatch-network-command"
+        self.assertEqual(self.tfs._review_credentials(), ("reviewer-id", "reviewer-pat"))
+
+    def test_chongqing_scope_and_identity_must_match_before_vote(self):
+        pr = self.configure_chongqing()
+        for repo, branch in [("dcsd-direct-ui-sichuan", "dev"), ("dcsd-springboot-starter", "sichuan"),
+                             ("dcsd-notice-srv-chongqing", "other")]:
+            self.repo.name = repo
+            self.respond((200, {**pr, "targetRefName": "refs/heads/" + branch}))
+            with self.assertRaisesRegex(self.tfs_module.TfsError, "仓库及目标分支"):
+                self.tfs.approve_pull_request("repo", 123, expected_source="a" * 40)
+            self.assert_requests(("GET", self.pr_path))
+        self.repo.name = "dcsd-notice-srv-chongqing"
+        self.respond((200, pr), (200, {"authenticatedUser": {"id": "other"}}))
+        with self.assertRaisesRegex(self.tfs_module.TfsError, "实际身份"):
+            self.tfs.approve_pull_request("repo", 123, expected_source="a" * 40)
+        self.tfs_module.settings.tfs_chongqing_reviewer_pat = ""
+        self.respond((200, pr))
+        with self.assertRaisesRegex(self.tfs_module.TfsError, "独立审核账号"):
+            self.tfs.approve_pull_request("repo", 123, expected_source="a" * 40)
+        self.assert_requests(("GET", self.pr_path))
+
     def test_default_creation_still_enables_auto_complete(self) -> None:
         enabled = {
             **self.active, "autoCompleteSetBy": {"id": "creator-id"},

@@ -63,7 +63,7 @@ class Settings:
     ).resolve()
     runner_token: str = env_secret("AUTODEV_RUNNER_TOKEN")
     cloud_url: str = os.getenv("AUTODEV_CLOUD_URL", "").rstrip("/")
-    runner_version: str = os.getenv("AUTODEV_RUNNER_VERSION", "1.0-Beta.77").strip() or "1.0-Beta.77"
+    runner_version: str = os.getenv("AUTODEV_RUNNER_VERSION", "1.0-Beta.78").strip() or "1.0-Beta.78"
     runner_monitor_host: str = os.getenv("AUTODEV_RUNNER_MONITOR_HOST", "127.0.0.1").strip()
     runner_monitor_port: int = int(os.getenv("AUTODEV_RUNNER_MONITOR_PORT", "28766"))
     # Exclusive single-file limit; MB uses 1024**2 bytes (1 GB = 1024 MB here).
@@ -85,6 +85,9 @@ class Settings:
     tfs_reviewer_pat: str = env_secret("TFS_REVIEWER_PAT")
     tfs_reviewer_id: str = os.getenv("TFS_REVIEWER_ID", "")
     tfs_reviewer_name: str = os.getenv("TFS_REVIEWER_NAME", "四川审核人").strip()
+    tfs_chongqing_reviewer_pat: str = env_secret("TFS_CHONGQING_REVIEWER_PAT")
+    tfs_chongqing_reviewer_id: str = os.getenv("TFS_CHONGQING_REVIEWER_ID", "").strip()
+    tfs_chongqing_reviewer_name: str = os.getenv("TFS_CHONGQING_REVIEWER_NAME", "重庆市调审核人").strip()
     tfs_tianfu_reviewer_pat: str = env_secret("TFS_TIANFU_REVIEWER_PAT")
     tfs_tianfu_reviewer_id: str = os.getenv("TFS_TIANFU_REVIEWER_ID", "").strip()
     tfs_sonar_url: str = os.getenv("TFS_SONAR_URL", "http://192.168.14.131:9000").strip().rstrip("/")

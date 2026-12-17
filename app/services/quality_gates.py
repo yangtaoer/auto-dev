@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .delivery import added_files, menu_link_from_view_path
+from .menu_links import menu_path, html_menu_path
 from .delivery_assets import reconcile_delivery_assets
 from .java_code_checks import report_message
 from .commit_policy import is_local_validation_file
@@ -327,6 +328,16 @@ def evaluate_development_quality(
             "已检查资源哈希、目录层级和缓存策略" if not missed else "缺少：" + "、".join(missed),
         )
 
+    menus = []
+    for item in result.get("menu_changes") or []:
+        if not isinstance(item, dict):
+            continue
+        source = str(item.get("view_file") or "").strip().replace("\\", "/")
+        link = menu_link_from_view_path(source) or html_menu_path(source) or menu_path(item.get("menu_link"))
+        if not source or not link:
+            blockers.append("新增菜单需填写对应源文件和可用的应用相对路径或 Vue 路由：" + source)
+            continue
+        menus.append({**item, "view_file": source, "menu_link": link})
     menu_profile = profile.get("menu") or {}
     if menu_profile.get("require_binding_manifest"):
         required_links: list[str] = []
@@ -341,11 +352,7 @@ def evaluate_development_quality(
                 link = menu_link_from_view_path(relative)
                 if link:
                     required_links.append(link)
-        declared = {
-            str(item.get("menu_link") or "")
-            for item in result.get("menu_changes") or []
-            if isinstance(item, dict)
-        }
+        declared = {item["menu_link"] for item in menus}
         missing_links = [link for link in required_links if link not in declared]
         if missing_links:
             blockers.append("新增视图缺少菜单绑定清单：" + "、".join(missing_links))
@@ -382,7 +389,7 @@ def evaluate_development_quality(
         "database_validation": result.get("database_validation") or {},
         "visual_validation": result.get("visual_validation") or {},
         "deployment_validation": result.get("deployment_validation") or {},
-        "menu_changes": result.get("menu_changes") or [],
+        "menu_changes": menus,
         "existing_implementation": result.get("existing_implementation") or {},
         "delivery_assets": delivery_assets,
         "database_changes": result.get("database_changes") or [],

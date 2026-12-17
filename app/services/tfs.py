@@ -28,6 +28,12 @@ LICENSE_PRODUCT_LINE_FIELD = "Custom.ba3bada3-5db5-489c-8566-6ef7e5790912"
 LICENSE_REGION_FIELD = "Custom.4662e0f8-1a77-4dea-babc-04ddef70fb46"
 LICENSE_PURPOSE_FIELD = "Custom.979182e5-279b-40ad-92bf-8876c59b5c78"
 TIANFU_REVIEW_PROJECT = "tianfu-section"
+CHONGQING_REVIEW_PROJECT = "chongqing-dispatch-network-command"
+CHONGQING_REVIEW_REPOSITORIES = frozenset({
+    "dcsd-certify-ui-chongqing", "dcsd-common-srv-chongqing", "dcsd-direct-ui-chongqing",
+    "dcsd-homepage-ui-chongqing", "dcsd-machineset-ui-chongqing", "dcsd-notice-srv-chongqing",
+    "dcsd-notice-ui-chongqing", "dcsd-permit-ui-chongqing", "dcsd-report-ui-chongqing",
+})
 TIANFU_REVIEW_REPOSITORIES = frozenset({
     "th-oms-po-limit-module-parent", "th-oms-po-limit-vue", "th-oms-starter-vue",
     "th-oms-tile-starter", "th-oms-po-limit",
@@ -84,6 +90,8 @@ class TfsClient:
         self.review_project = review_project
 
     def _review_credentials(self) -> tuple[str, str]:
+        if self.review_project == CHONGQING_REVIEW_PROJECT:
+            return settings.tfs_chongqing_reviewer_id, settings.tfs_chongqing_reviewer_pat
         if self.review_project == TIANFU_REVIEW_PROJECT:
             return settings.tfs_tianfu_reviewer_id, settings.tfs_tianfu_reviewer_pat
         return settings.tfs_reviewer_id, settings.tfs_reviewer_pat
@@ -700,7 +708,7 @@ class TfsClient:
         return [item for item in (pr.get("reviewers") or [])
                 if item.get("isRequired") is True and item.get("id") and (item.get("vote") or 0) < 5]
 
-    def _require_tianfu_review_groups(self, pr: dict, reviewer_id: str, reviewer_pat: str, pr_id: int) -> set[str]:
+    def _require_review_groups(self, pr: dict, reviewer_id: str, reviewer_pat: str, pr_id: int) -> set[str]:
         required = {item["id"].casefold(): item for item in self._pending_required_reviewers(pr)
                     if item["id"].casefold() != reviewer_id.casefold()}
         if not required:
@@ -737,36 +745,53 @@ class TfsClient:
             return False
         if status != "active":
             raise TfsError(f"PR #{pr_id} 状态为 {status or '未知'}，无法自动审核")
-        scoped = self.review_project == TIANFU_REVIEW_PROJECT
+        chongqing = self.review_project == CHONGQING_REVIEW_PROJECT
+        scoped = chongqing or self.review_project == TIANFU_REVIEW_PROJECT
+        region = "重庆市调" if chongqing else "天府断面"
         if scoped:
             collection = self.base_url.casefold()
-            if (collection not in {"http://dev.tellhowsoft.com/defaultcollection", "https://dev.tellhowsoft.com/defaultcollection"}
-                    or repo.project.casefold() != "dcoms" or repo.name.casefold() not in TIANFU_REVIEW_REPOSITORIES):
-                raise TfsError("天府断面审核凭据仅适用于登记的 DCOMS 仓库")
+            name = repo.name.casefold()
+            if chongqing:
+                allowed = repo.project.casefold() == "dcs" and (
+                    (name in CHONGQING_REVIEW_REPOSITORIES and pr.get("targetRefName") == "refs/heads/dev")
+                    or (name == "dcsd-springboot-starter" and pr.get("targetRefName") == "refs/heads/chongqing")
+                )
+            else:
+                allowed = repo.project.casefold() == "dcoms" and name in TIANFU_REVIEW_REPOSITORIES
+            if collection not in {"http://dev.tellhowsoft.com/defaultcollection", "https://dev.tellhowsoft.com/defaultcollection"} or not allowed:
+                raise TfsError("重庆市调审核凭据仅适用于登记的 DCS 仓库及目标分支" if chongqing else "天府断面审核凭据仅适用于登记的 DCOMS 仓库")
             if not re.fullmatch(r"[a-fA-F0-9]{40}", expected_source or ""):
                 raise TfsError(f"PR #{pr_id} 缺少已通过校验的源提交")
         self._require_pull_request_commits(pr, pr_id, expected_source, expected_merge)
         reviewer_id, reviewer_pat = self._review_credentials()
         if scoped and not (reviewer_id and reviewer_pat):
-            raise TfsError("天府断面自动审核需要配置独立审核账号与 PAT")
+            raise TfsError(f"{region}自动审核需要配置独立审核账号与 PAT")
         if not (reviewer_id and reviewer_pat):
             raise TfsError("四川自动审核需要配置 TFS_REVIEWER_PAT 和 TFS_REVIEWER_ID")
+        if chongqing:
+            if str((pr.get("createdBy") or {}).get("id") or "").casefold() == reviewer_id.casefold():
+                raise TfsReviewPermissionError(f"PR #{pr_id} 作者不能使用重庆市调审核账号自审")
+            if any((item.get("vote") or 0) < 0 for item in pr.get("reviewers") or []):
+                raise TfsReviewPermissionError(f"PR #{pr_id} 已有反对票，需人工复核")
         if not self._reviewer_approved(pr, reviewer_id):
             if scoped:
                 try:
                     identity = self._request("GET", f"{self.base_url}/_apis/connectionData?connectOptions=1",
                                              pat=reviewer_pat).get("authenticatedUser") or {}
                 except TfsPermissionError as exc:
-                    raise TfsReviewPermissionError(f"PR #{pr_id} 的天府断面审核 PAT 未获 TFS 授权") from exc
+                    raise TfsReviewPermissionError(f"PR #{pr_id} 的{region}审核 PAT 未获 TFS 授权") from exc
                 if str(identity.get("id") or "").casefold() != reviewer_id.casefold():
-                    raise TfsError("天府断面审核 PAT 的实际身份与配置不一致")
-                pr = self._request("GET", pr_url)
+                    raise TfsError(f"{region}审核 PAT 的实际身份与配置不一致")
+                if chongqing:
+                    pr = self._request("GET", pr_url, pat=reviewer_pat)
+                else:
+                    pr = self._request("GET", pr_url)
                 if pr.get("status") == "completed":
                     return False
                 if pr.get("status") != "active":
                     raise TfsError(f"PR #{pr_id} 已停止审核")
                 self._require_pull_request_commits(pr, pr_id, expected_source, expected_merge)
-                checked_groups = self._require_tianfu_review_groups(pr, reviewer_id, reviewer_pat, pr_id)
+                checked_groups = self._require_review_groups(pr, reviewer_id, reviewer_pat, pr_id)
                 if checked_groups:
                     pr = self._request("GET", pr_url)
                     if pr.get("status") == "completed":
@@ -792,10 +817,10 @@ class TfsClient:
                 if scoped:
                     raise TfsReviewPermissionError(f"PR #{pr_id} 的自动审核投票被 TFS 权限策略拒绝") from exc
                 raise
-            if reviewer.get("vote") != 10:
+            if reviewer.get("vote") != 10 or (chongqing and str(reviewer.get("id") or "").casefold() != reviewer_id.casefold()):
                 raise TfsError(f"TFS 未确认 PR #{pr_id} 的批准票")
         elif scoped:
-            self._require_tianfu_review_groups(pr, reviewer_id, reviewer_pat, pr_id)
+            self._require_review_groups(pr, reviewer_id, reviewer_pat, pr_id)
         if not pr.get("autoCompleteSetBy"):
             if expected_merge or scoped:
                 pr = self._request("GET", pr_url)

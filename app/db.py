@@ -1145,7 +1145,7 @@ def add_artifact(request_id: str, kind: str, name: str, local_path: str = "", ex
         except OSError:
             pass
     with transaction() as conn:
-        if (kind, name) in {("sql", SQL_BUNDLE_NAME), ("joint_sql", JOINT_SQL_BUNDLE_NAME)}:
+        if kind == "menu_link" or (kind, name) in {("sql", SQL_BUNDLE_NAME), ("joint_sql", JOINT_SQL_BUNDLE_NAME)}:
             conn.execute("BEGIN IMMEDIATE")
             existing = conn.execute(
                 "SELECT id FROM delivery_artifacts WHERE request_id=? AND kind=? AND name=? ORDER BY id LIMIT 1",

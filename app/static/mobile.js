@@ -340,6 +340,24 @@ function renderDetail(task) {
     section.append(element("p", "detail-text", task.result));
     body.push(section);
   }
+  if (task.menu_links?.length) {
+    const section = detailSection("新增菜单链接");
+    for (const path of task.menu_links) {
+      const item = element("p", "detail-text", path);
+      const copy = element("button", "mobile-followup-link", "复制链接");
+      copy.type = "button";
+      copy.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(path);
+          notify("菜单链接已复制");
+        } catch {
+          notify("请长按路径复制");
+        }
+      };
+      section.append(item, copy);
+    }
+    body.push(section);
+  }
   if (task.children.length) {
     const section = detailSection(task.kind === "intake" ? "已识别项目" : "关联项目");
     const list = element("ul", "task-list");

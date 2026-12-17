@@ -61,7 +61,7 @@ class DeliveryContractTests(unittest.TestCase):
         from app.domain import visible_delivery_artifacts
         kinds = ["package", "sql", "config", "rollback_note", "release_artifact", "business_logic_diagram", "delivery_manifest", "verification_report",
                  "package_note", "license_request", "merge_screenshot", "menu_link", "report", "email_preview"]
-        names = {"sql": "upgrade.sql", "config": "runtime.properties", "rollback_note": "rollback.txt"}
+        names = {"sql": "upgrade.sql", "config": "runtime.properties", "rollback_note": "rollback.txt", "menu_link": "/eomp/view/page"}
         artifacts = [{"kind": kind, "name": names.get(kind, kind)} for kind in kinds]
         for mode in ["local_package", "sichuan_auto_review", "sichuan_review_local_package", "product_manual_review"]:
             for options in [None, [], ["auto_release"], ["merge_screenshot", "license_request"]]:

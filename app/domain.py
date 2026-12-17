@@ -48,7 +48,7 @@ DELIVERY_OPTIONS = {
     DELIVERY_OPTION_LICENSE_REQUEST,
     DELIVERY_OPTION_AUTO_RELEASE,
 }
-REVIEW_DELIVERABLE_KINDS = {"package", "release_artifact", "sql", "config", "rollback_note", "business_logic_diagram"}
+REVIEW_DELIVERABLE_KINDS = {"package", "release_artifact", "sql", "config", "rollback_note", "business_logic_diagram", "menu_link"}
 
 
 def visible_delivery_artifacts(
@@ -63,10 +63,11 @@ def visible_delivery_artifacts(
     """
     from .services.artifact_contract import BUSINESS_ARTIFACT_KINDS, CHANGED_ASSET_KINDS, changed_asset_kind
     from .services.delivery_sql import prefer_consolidated_sql
+    from .services.menu_links import visible_menu_links
 
     del delivery_mode, delivery_options
     return [
-        item for item in prefer_consolidated_sql(artifacts)
+        item for item in visible_menu_links(prefer_consolidated_sql(artifacts))
         if str(item.get("name") or "").replace("\\", "/").split("/")[-1].casefold() != "delivery-validation-manifest.json"
         and (item.get("kind") == "analysis_report" or (
             item.get("kind") in BUSINESS_ARTIFACT_KINDS

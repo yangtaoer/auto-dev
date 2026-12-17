@@ -9,7 +9,7 @@ from typing import Any, Iterable
 
 
 CHANGED_ASSET_KINDS = frozenset({"sql", "config", "rollback_note"})
-BUSINESS_ARTIFACT_KINDS = CHANGED_ASSET_KINDS | {"package", "release_artifact", "business_logic_diagram"}
+BUSINESS_ARTIFACT_KINDS = CHANGED_ASSET_KINDS | {"package", "release_artifact", "business_logic_diagram", "menu_link"}
 PACKAGE_EXTENSIONS = frozenset({".zip", ".jar", ".war", ".tar", ".gz", ".tgz", ".7z", ".exe", ".msi", ".apk", ".aab", ".deb", ".rpm"})
 SQL_PATTERNS = ["*.sql", "**/*.sql"]
 CONFIG_PATTERNS = [
@@ -18,7 +18,8 @@ CONFIG_PATTERNS = [
     "deploy/*.sh", "deploy/*.ps1", "**/*.template", "**/*.example",
 ]
 DELIVERY_CONTRACT_INSTRUCTIONS = """
-全平台研发交付只包含业务系统包（或成功流水线的业务包产物链接）、SQL 脚本、必要部署配置和适用的旧数据回退说明。截图、普通说明报告、菜单链接、校验 JSON、测试程序不作为独立研发交付物。
+研发交付包含业务系统包（或成功流水线的业务包产物链接）、SQL 脚本、必要部署配置、适用的旧数据回退说明和新增菜单链接。截图、普通说明报告、校验 JSON、测试程序不作为独立研发交付物。
+各项目新增菜单入口时逐条填写 menu_changes。view_file 填仓库名和相对源文件路径，menu_link 只填菜单路径，permission_binding 说明权限绑定。网络发令框架内的 view.xml 用 /eomp/view/视图ID，省略域名、/netorder 和模块目录。独立 HTML 页面用部署根路径如 /scsd/html/xxx.html。Vue 页面填写路由配置中完整的实际路由，包含父路由和必要参数，不填 .vue 文件位置。已有页面增加按钮、弹窗或组件不新增菜单。链接与 delivery_assets 文件分别记录。
 所有项目的正向和回退交付脚本一律禁止创建、修改、删除或调用存储过程，禁止用匿名过程块或动态执行包装部署 SQL。业务建表、改表、索引、初始化和可用直接 SQL 完成的存量数据迁移或修复，必须先保存为本需求仓库中的可执行 .sql 文件再执行。补齐顺序、适用 Schema、前置条件和重复执行保护。回退可用直接 SQL 时单独交付回退 SQL。临时测试造数与清理不得混入正式脚本。
 按实际交付基线整理 SQL，尽量使用一个脚本。仓库中确有多份脚本时逐项声明用途和执行顺序，平台会合为一个交付文件并保留各段。需要选择安装、升级或回退路径时，写清每段适用条件。
 交付表结构 SQL 时，为新建表的每个字段以及新增或变更的字段写非空业务注释。达梦、Oracle 和 PostgreSQL 在同一脚本内于结构语句后添加 COMMENT ON COLUMN 完整表名.字段名 IS '字段业务含义'，MySQL 可在字段定义中使用 COMMENT '字段业务含义'。每条可独立执行的安装、升级或回退路径应包含本路径涉及的字段注释。
