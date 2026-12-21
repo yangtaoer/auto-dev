@@ -1,10 +1,10 @@
 /* The orange character and its physically connected miniature garden. */
 import * as THREE from './vendor/three/three.module.js';
-import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.80';
-import {GardenDirector} from './garden-motion.js?v=1.0-Beta.80';
-import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.80';
-import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.80';
-import {OrangeCompanion, HabitatDrift} from './orange-companion.js?v=1.0-Beta.80';
+import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.81';
+import {GardenDirector} from './garden-motion.js?v=1.0-Beta.81';
+import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.81';
+import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.81';
+import {OrangeCompanion, HabitatDrift} from './orange-companion.js?v=1.0-Beta.81';
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const instanceSeed = () => {
@@ -362,7 +362,7 @@ window.AutoDevOrb?.instances.forEach(orb => orb.attachScene(AutoDevOrbScene));
 
 const perch = document.querySelector?.('.login-hop');
 if (perch) {
-  import('./login-hop.js?v=1.0-Beta.80').then(({mountLoginHop}) => {
+  import('./login-hop.js?v=1.0-Beta.81').then(({mountLoginHop}) => {
     if (perch.isConnected) mountLoginHop(perch, new OrangeStage());
   }).catch(() => { /* The prerendered orange stays on the mark without WebGL. */ });
 }

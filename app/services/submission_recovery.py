@@ -8,6 +8,7 @@ from urllib.parse import quote
 from ..config import settings
 from ..domain import SICHUAN_APPROVAL_DELIVERY_MODES
 from .artifact_contract import enforce_artifact_policy
+from .commit_policy import assert_no_starter_config
 from .delivery import git, run_command
 from .execution_recovery import submission_ready
 from .tfs import TfsClient
@@ -80,6 +81,7 @@ def resume(worker, request_id: str) -> None:
     fingerprints={state['name']:state['commit_hash'] for state in changed}
     # Validate every repository before invoking a build or creating the first PR.
     for state in changed:
+        assert_no_starter_config(project, state["name"], state.get("changed_files") or [])
         reconcile_pr(tfs,state,detail['work_item_id'],'',dry_run=True)
     context.update(state='running',resumed_at=datetime.now(UTC).isoformat())
     worker.store.update_request(request_id,status='submitting',current_step='submit',error_message='',recovery_context=context)

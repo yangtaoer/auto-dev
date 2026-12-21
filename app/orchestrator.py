@@ -26,7 +26,8 @@ from .domain import (
     TaskType,
 )
 from .services.codex_runner import CodexRunner
-from .services.artifact_contract import enforce_artifact_policy
+from .services.artifact_contract import enforce_artifact_policy, tianfu_starter
+from .services.starter_config import separate_starter_configs
 from .services.database_audit import DatabaseWriteJournal
 from .services.development_retry import DevelopmentProgress, retry_cloud
 from .services.task_cancellation import TaskCancelled as Cancelled
@@ -822,6 +823,13 @@ class Worker:
             ):
                 raise RuntimeError("已配置 TFS 合并验证的仓库需要使用 PR 交付")
             self.store.update_request(request_id, status=RunStatus.SUBMITTING.value, current_step="submit", progress=62)
+            if separate_starter_configs(self, request_id, project, repository_states, quality_gate):
+                changed_states = [state for state in repository_states if state["changed_files"]]
+                if not changed_states:
+                    self.store.update_step(request_id, "submit", "skipped", "本次仅交付 Starter 配置，无需提交代码或创建 PR")
+                    self.store.update_request(request_id, status=RunStatus.DELIVERING.value, current_step="deliver", progress=91)
+                    self._complete_delivery(request_id)
+                    return
             verification_command = str(project.get("verification_command") or project.get("build_command") or "").strip()
             verify_before_push = (mode != DeliveryMode.LOCAL_PACKAGE and not project.get("simulation_mode")
                                   and bool(verification_command))
@@ -1112,7 +1120,8 @@ class Worker:
                     self._schedule_next_poll(request_id)
                 return
 
-            repository_states = [state for state in detail.get("repository_states", []) if state.get("pr_id")]
+            repository_states = [state for state in detail.get("repository_states", [])
+                                 if state.get("pr_id") or state.get("delivery_only_configs")]
             if not repository_states:
                 repository_states = [
                     {
@@ -1129,6 +1138,8 @@ class Worker:
             auto_complete_waiting: list[int] = []
             validation_notes: list[str] = []
             for state in repository_states:
+                if not state.get("pr_id") and state.get("delivery_only_configs"):
+                    continue
                 pr = tfs.get_pull_request(state["repository_path"], int(state["pr_id"]))
                 if pr["status"] == "abandoned":
                     raise RuntimeError(f"{state['name']} 的 PR #{state['pr_id']} 已被放弃，无法完成交付")
@@ -1395,8 +1406,12 @@ class Worker:
                         env=sanitized_process_env(),
                     )
                     current_action = f"更新基础分支（{repo.name}）"
+                    # A single-branch clone may only track dev. Fetching dev-limit
+                    # by name alone updates FETCH_HEAD but leaves origin/dev-limit stale.
+                    refspec = (f"refs/heads/{base_branch}:refs/remotes/origin/{base_branch}"
+                               if tianfu_starter(project, repo.name) else base_branch)
                     subprocess.run(
-                        ["git", "-C", str(repo), "fetch", "origin", base_branch],
+                        ["git", "-C", str(repo), "fetch", "origin", refspec],
                         check=True,
                         capture_output=True,
                         text=True,
@@ -1546,8 +1561,8 @@ class Worker:
         git(worktree, "config", "user.name", os.getenv("AUTODEV_GIT_NAME", "AutoDev Codex"))
         git(worktree, "config", "user.email", os.getenv("AUTODEV_GIT_EMAIL", "autodev@localhost"))
         if base_commit:
-            assert_delivery_history(worktree, base_commit)
-        included, excluded = stage_delivery_changes(worktree)
+            assert_delivery_history(worktree, base_commit, project=project)
+        included, excluded = stage_delivery_changes(worktree, project=project)
         if java_report:
             java_code_checks.verify_staged(java_report, {
                 "worktree_path": str(worktree), "base_commit": base_commit,

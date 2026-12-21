@@ -79,6 +79,29 @@ def changed_asset_kind(path: str, project: dict[str, Any] | None = None, *, decl
     return ""
 
 
+TIANFU_STARTERS = frozenset({"th-oms-tile-starter", "th-oms-starter-vue"})
+TIANFU_CONFIG_INSTRUCTIONS = (
+    "天府断面的 th-oms-tile-starter、th-oms-starter-vue 部署配置只作为配置交付物。"
+    "优先生成只含新增或修改项的增量模板，注明合并目标和使用方式，敏感值使用环境变量占位符。"
+    "将文件保存在本任务隔离工作区并登记 delivery_assets（kind=config）和 config_changes。"
+    "禁止自行暂存、提交或推送这些文件，禁止为它们创建 PR。平台在提交前单独归集配置，业务源码照常审核。"
+)
+
+
+def tianfu_starter(project: dict, repository: str) -> bool:
+    return project.get("project_key") == "tianfu-section" and repository.casefold() in TIANFU_STARTERS
+
+
+def delivery_only_config(project: dict, repository: str, path: str, *, declared_kind: str = "") -> bool:
+    """Keep Tianfu's deployment templates out of both starter repositories."""
+    if not tianfu_starter(project, repository):
+        return False
+    # A restricted directory must not turn an undeliverable runtime configuration into source.
+    if PurePosixPath(path).suffix.casefold() in {".yml", ".yaml", ".properties", ".conf", ".cfg", ".ini"}:
+        return True
+    return changed_asset_kind(path, project, declared_kind=declared_kind) == "config"
+
+
 def enforce_artifact_policy(project: dict[str, Any]) -> dict[str, Any]:
     """Do not let stale project/queued-task whitelists undo the global contract."""
     result = dict(project)

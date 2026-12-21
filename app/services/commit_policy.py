@@ -4,6 +4,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path, PurePosixPath
 
+from .artifact_contract import delivery_only_config, tianfu_starter
 from .process_env import sanitized_process_env
 
 
@@ -56,12 +57,20 @@ def committable_changes(worktree: Path, base_commit: str, *, staged: bool = Fals
     return list(dict.fromkeys(paths))
 
 
-def stage_delivery_changes(worktree: Path) -> tuple[list[str], list[str]]:
+def assert_no_starter_config(project: dict, repository: str, paths: list[str]) -> None:
+    blocked = [name for name in paths if delivery_only_config(project, repository, name)]
+    if blocked:
+        raise RuntimeError("天府断面 Starter 配置只允许作为交付产物，已阻止提交或推送：" + "、".join(blocked[:10]))
+
+
+def stage_delivery_changes(worktree: Path, *, project: dict | None = None) -> tuple[list[str], list[str]]:
     """Reset only excluded index entries to HEAD; keep every working file intact.
 
     Rename pairs are atomic: neither side is submitted when one side is excluded.
     NUL pathspecs support Chinese names, spaces and metacharacters without globbing.
     """
+    if project and tianfu_starter(project, worktree.name):
+        assert_no_starter_config(project, worktree.name, committable_changes(worktree, "HEAD"))
     _git(worktree, "add", "--all")
     status = iter(_paths(worktree, "diff", "--cached", "--name-status", "-z", "--find-renames"))
     excluded: list[str] = []
@@ -75,16 +84,20 @@ def stage_delivery_changes(worktree: Path) -> tuple[list[str], list[str]]:
     if excluded:
         _git(worktree, "restore", "--source=HEAD", "--staged", "--pathspec-from-file=-", "--pathspec-file-nul", paths=excluded)
     included = _paths(worktree, "diff", "--cached", "--no-renames", "--name-only", "-z")
+    if project:
+        assert_no_starter_config(project, worktree.name, included)
     if any(is_local_validation_file(path, worktree=worktree) for path in included):
         raise RuntimeError("暂存区仍包含本地验证材料，已停止提交")
     return included, excluded
 
 
-def assert_delivery_history(worktree: Path, base_commit: str) -> None:
+def assert_delivery_history(worktree: Path, base_commit: str, *, project: dict | None = None) -> None:
     """Do not push excluded files hidden inside agent-created intermediate commits."""
     _git(worktree, "merge-base", "--is-ancestor", base_commit, "HEAD")
     for commit in _git(worktree, "rev-list", f"{base_commit}..HEAD").splitlines():
         paths = _paths(worktree, "diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", commit)
+        if project:
+            assert_no_starter_config(project, worktree.name, paths)
         forbidden = [path for path in paths if is_local_validation_file(path, worktree=worktree)]
         if forbidden:
             raise RuntimeError("工作区自行创建的提交包含禁止交付的验证文件，未推送：" + "、".join(forbidden[:20]))

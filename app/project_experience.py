@@ -3,7 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
-from .services.artifact_contract import DELIVERY_CONTRACT_INSTRUCTIONS, enforce_artifact_policy
+from .services.artifact_contract import DELIVERY_CONTRACT_INSTRUCTIONS, TIANFU_CONFIG_INSTRUCTIONS, enforce_artifact_policy
 from .services.java_code_checks import JAVA_INSTRUCTIONS
 
 
@@ -156,6 +156,8 @@ def apply_project_experience(project: dict[str, Any]) -> dict[str, Any]:
 
     from .services.commit_policy import COMMIT_POLICY_INSTRUCTIONS
     instructions = [COMMIT_POLICY_INSTRUCTIONS, DELIVERY_CONTRACT_INSTRUCTIONS, JAVA_INSTRUCTIONS]
+    if key == "tianfu-section":
+        instructions.append(TIANFU_CONFIG_INSTRUCTIONS)
     if key not in {"network-command-app", "bazhong-self-developed", "aba-self-developed"}:
         instructions.append(NETWORK_COMMON_INSTRUCTIONS)
     if PROJECT_SPECIFIC_INSTRUCTIONS.get(key):

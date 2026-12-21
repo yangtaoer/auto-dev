@@ -220,6 +220,11 @@ class ArtifactService:
             for item in declared_assets or []
             if str(item.get("repository") or "").casefold() == repository_name.casefold()
         }
+        frozen = {
+            item["path"]: item["delivery_sha256"] for item in declared_assets or []
+            if item.get("repository") == repository_name and item.get("kind") == "config"
+            and item.get("delivery_sha256")
+        }
         paths = list(dict.fromkeys([*paths, *declared]))
         existing = {
             (item.get("kind"), item.get("name")): item
@@ -230,14 +235,24 @@ class ArtifactService:
             kind = changed_asset_kind(relative, project, declared_kind=declared.get(relative, ""))
             if not kind:
                 continue
+            if repository_name and Path(repository_name).name != repository_name:
+                raise RuntimeError("交付仓库名称必须是单层目录名")
+            delivery_relative = Path(repository_name) / relative if repository_name else Path(relative)
+            key = (kind, delivery_relative.as_posix())
+            target = self.request_dir(request_id) / kind / delivery_relative
+            if relative in frozen:
+                # The working file is now the upstream version. Never collect it
+                # over a template saved before submission, including on resume.
+                if (key not in existing or not target.is_file()
+                        or hashlib.sha256(target.read_bytes()).hexdigest() != frozen[relative]):
+                    raise RuntimeError(f"已归集的独立配置丢失或内容变化：{key[1]}")
+                ids.append(int(existing[key]["id"]))
+                continue
             source = (worktree / relative).resolve()
             if not source.is_relative_to(root):
                 raise RuntimeError(f"交付文件不能引用仓库外路径：{relative}")
             if not source.is_file():
                 continue
-            if repository_name and Path(repository_name).name != repository_name:
-                raise RuntimeError("交付仓库名称必须是单层目录名")
-            delivery_relative = Path(repository_name) / relative if repository_name else Path(relative)
             data = source.read_bytes()
             try:
                 content = decode_artifact_text(data)
@@ -246,13 +261,11 @@ class ArtifactService:
             problem = delivery_script_problem(kind, content)
             if problem:
                 raise RuntimeError(f"{delivery_relative.as_posix()}：{problem}")
-            target = self.request_dir(request_id) / kind / delivery_relative
             target.parent.mkdir(parents=True, exist_ok=True)
             if kind == "config":
-                target.write_text(configuration_template(content), encoding="utf-8")
+                target.write_bytes(configuration_template(content).encode("utf-8"))
             else:
                 target.write_bytes(data)
-            key = (kind, delivery_relative.as_posix())
             if key in existing:
                 ids.append(int(existing[key]["id"]))
             else:
