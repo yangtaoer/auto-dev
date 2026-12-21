@@ -462,8 +462,10 @@ class Worker:
                                      metadata=stage_recovery.failed_release_metadata(exc.result))
             raise
         self._check_cancelled(request_id)
+        from .services.deployment_sql14 import deploy_sql
+        sql_message = deploy_sql(self, request_id, self.store.detail(request_id), project, result=result)
         self._record_release_result(request_id, result, project)
-        self.store.update_step(request_id, "release", "completed", "使用原构建产物完成部署验证")
+        self.store.update_step(request_id, "release", "completed", sql_message or "使用原构建产物完成部署验证")
         self._finish_development_delivery(request_id, self.store.detail(request_id), project)
 
     @staticmethod
@@ -2319,8 +2321,11 @@ class Worker:
                 current_step="release",
                 progress=93,
             )
-            self.store.update_step(request_id, "release", "running", "正在执行 TFS 自动发版并核验发布产物")
-            self.store.update_step(request_id, "release", "completed", "TFS 自动发版成功，发布产物链接已生成")
+            self.store.update_step(request_id, "release", "running", "正在核对自动发版与本次数据库交付")
+            from .services.deployment_sql14 import deploy_sql
+            sql_message = deploy_sql(self, request_id, self.store.detail(request_id), project)
+            self.store.update_step(request_id, "release", "completed",
+                                   sql_message or "TFS 自动发版成功，发布产物链接已生成")
             detail = self.store.detail(request_id)
         elif detail["delivery_mode"] == DeliveryMode.SICHUAN_REVIEW_LOCAL_PACKAGE.value:
             # The reviewed local-package flow completed this step immediately before final delivery.

@@ -59,6 +59,9 @@ def plan(detail: dict, *, include_queued=False) -> dict | None:
             or deployment.get("eligible") is not True
             or deployment.get("status") not in {"blocked", "failed", "failed-rolled-back"}):
         return None
+    if deployment.get("sqlFailed"):
+        return {"action": DEPLOY, "label": "重试数据库交付", "stage": "deploy", "build_id": build_id,
+                "definition_id": definition_id, "description": f"复核 Build #{build_id}，接续本次未完成的 14 数据库脚本。"}
     return {"action": DEPLOY, "label": "重试部署", "stage": "deploy", "build_id": build_id,
             "definition_id": definition_id, "description": f"使用 Build #{build_id}，从 14 环境部署验证继续。"}
 
