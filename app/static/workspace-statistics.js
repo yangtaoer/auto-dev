@@ -9,14 +9,10 @@
     return span.innerHTML;
   }
 
-  function renderDashboardStatistics({stats, counts, runners}){
+  function renderDashboardStatistics({stats, runners}){
     const metrics = document.getElementById('metrics');
-    const values = {
-      ...stats,
-      attention: (counts.failed || 0) + (counts.waiting_approval || 0) + (counts.waiting_input || 0),
-    };
     const numbers = Array.from(metrics.querySelectorAll('[data-stat]'), item => {
-      const value = values[item.dataset.stat] ?? 0;
+      const value = stats[item.dataset.stat] ?? 0;
       item.querySelector('b').textContent = value.toLocaleString('zh-CN');
       return value;
     });

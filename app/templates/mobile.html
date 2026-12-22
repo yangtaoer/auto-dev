@@ -67,7 +67,6 @@
           </div>
           <div class="metrics" aria-label="看板任务统计">
             <button type="button" class="metric" data-filter="active"><strong id="count-active">—</strong><span>进行中</span></button>
-            <button type="button" class="metric" data-filter="attention"><strong id="count-attention">—</strong><span>需关注</span></button>
             <button type="button" class="metric" data-filter="done"><strong id="count-done">—</strong><span>已完成</span></button>
           </div>
         </div>
@@ -92,7 +91,6 @@
 
       <section id="submit" aria-labelledby="submit-title" hidden>
         <h1 id="submit-title" class="page-title" tabindex="-1">提交任务</h1>
-        <a href="/requirements?mobile=1">需求助手 →</a>
         <form id="task-form" class="form task-form" method="post" action="/api/mobile/tasks">
           <fieldset class="panel form">
             <legend>任务信息</legend>
@@ -102,7 +100,8 @@
             </div>
             <label for="work-item">TFS 需求编号</label>
             <input id="work-item" name="work_item_id" inputmode="numeric" pattern="[0-9]+" maxlength="16"
-                   placeholder="输入数字编号" autocomplete="off" required>
+                   placeholder="已有编号可直接输入" autocomplete="off">
+            <a id="mobile-intake" class="text-button" href="/requirements?mobile=1">还没有编号？用需求助手创建 →</a>
             <label for="task-project">归属项目</label>
             <select id="task-project" name="project_id">
               <option value="">自动识别</option>

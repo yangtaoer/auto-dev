@@ -1378,20 +1378,30 @@ document.querySelector('#artifact-preview').onclick=event=>{if(event.target===ev
 const textPreviewDialog=document.querySelector('#text-artifact-preview');
 document.querySelector('#close-text-artifact-preview').onclick=()=>textPreviewDialog.close();
 textPreviewDialog.addEventListener('close',()=>{if(!textPreviewDialog.open)textPreviewRequest?.abort()});
+function requestAction(){
+  const form=document.querySelector('#request-form');
+  const analysis=form.elements.task_type.value==='analysis';
+  const field=form.elements.work_item_id;
+  field.required=analysis;
+  field.placeholder=analysis?'输入 TFS 用户情景编号':'已有编号可直接输入';
+  document.querySelector('#request-intake').hidden=analysis||!!field.value;
+  document.querySelector('#request-submit-button').textContent=analysis?'开始问题分析 ↗':field.value?'确认并进入队列 ↗':'前往需求助手 →';
+}
 function setRequestTaskType(taskType='development'){
   const form=document.querySelector('#request-form'),analysis=taskType==='analysis',radio=form.querySelector(`[name="task_type"][value="${taskType}"]`);
   if(radio)radio.checked=true;
   document.querySelector('#request-modal-title').textContent=analysis?'发起问题分析':'发起自主研发';
   document.querySelector('#request-modal-eyebrow').textContent=analysis?'问题诊断 / NEW ANALYSIS RUN':'新研发任务 / NEW DEVELOPMENT RUN';
-  document.querySelector('#request-modal-description').textContent=analysis?'输入 TFS 用户情景编号，系统会结合代码、TFS 附件、配置、日志和本机开发库形成可复核的问题分析报告。':'输入 TFS 用户情景编号，系统会自动识别一个或多个项目，并统一完成研发、审核与交付。';
+  document.querySelector('#request-modal-description').textContent=analysis?'输入 TFS 用户情景编号，系统会结合代码、TFS 附件、配置、日志和本机开发库形成可复核的问题分析报告。':'已有 TFS 编号可直接发起研发。还没建单时，可先用需求助手整理需求，创建后带回编号。';
   document.querySelector('#request-delivery-block').hidden=analysis;
   document.querySelector('#analysis-mode-note').hidden=!analysis;
-  document.querySelector('#request-submit-button').textContent=analysis?'开始问题分析 ↗':'确认并进入队列 ↗';
+  requestAction();
   document.querySelector('#request-modal').classList.toggle('analysis-mode',analysis);
 }
-function openRequestModal(taskType='development'){
+function openRequestModal(taskType='development',workItem=''){
   const form=document.querySelector('#request-form');
   form.reset();
+  form.elements.work_item_id.value=workItem;
   setRequestTaskType(taskType);
   if(!state.notificationUsers.length)state.notificationUsers=[USER];
   renderRequestEmailOptions(true);
@@ -1400,6 +1410,15 @@ function openRequestModal(taskType='development'){
   readRecipients().catch(()=>{});
   setTimeout(()=>form.querySelector('[name="work_item_id"]').focus(),0);
 }
+document.querySelector('#request-form [name="work_item_id"]').addEventListener('input',requestAction);
+function openCreatedStory(){
+  const match=/^#develop\/([1-9]\d{0,9})$/.exec(location.hash);
+  if(!match||Number(match[1])>2147483647)return;
+  history.replaceState(history.state,'',location.pathname+location.search);
+  openRequestModal('development',match[1]);
+}
+window.addEventListener('hashchange',openCreatedStory);
+openCreatedStory();
 document.querySelector('#open-request').onclick=()=>openRequestModal('development');
 document.querySelector('#open-analysis').onclick=()=>openRequestModal('analysis');
 document.querySelectorAll('[name="task_type"]').forEach(input=>input.addEventListener('change',()=>setRequestTaskType(input.value)));
@@ -1415,7 +1434,11 @@ document.addEventListener('click',()=>closeLedgerPopovers());
 document.querySelector('#new-user')?.addEventListener('click',()=>openUser());
 document.querySelector('#add-user-email')?.addEventListener('click',()=>addEmailRow());
 
-document.querySelector('#request-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,error=document.querySelector('#request-error'),button=form.querySelector('button[type="submit"]');error.hidden=true;const taskType=form.elements.task_type.value,data={work_item_id:Number(form.elements.work_item_id.value),task_type:taskType,notification_emails:[...new Set([...form.querySelectorAll('[name="notification_emails"]:checked')].map(input=>input.value))],delivery_options:taskType==='analysis'?[]:[...new Set([...form.querySelectorAll('[name="delivery_options"]:checked')].map(input=>input.value))]};if(!data.notification_emails.length){error.textContent='请至少选择一个通知邮箱';error.hidden=false;return}if(taskType==='development'&&!data.delivery_options.length){error.textContent='请至少选择一种交付产物';error.hidden=false;return}button.disabled=true;try{const result=await api('/api/requests',{method:'POST',body:JSON.stringify(data)});closeModals();form.reset();if(result.routing){addOptimisticIntake(result.id,data.work_item_id,result.runner_online!==false,data.delivery_options,taskType);toast(result.message||'提交成功，任务已进入运行看板');openRoutingDetail(result.id,data.work_item_id,result.status,taskType)}else{toast(result.message||(taskType==='analysis'?'问题分析任务已进入队列':'研发任务已进入队列'));await refresh();await openDetail(result.id)}}catch(err){form.elements.work_item_id.value=data.work_item_id;setRequestTaskType(taskType);document.querySelector('#request-modal').hidden=false;error.textContent=err.message;error.hidden=false}finally{button.disabled=false}});
+document.querySelector('#request-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,error=document.querySelector('#request-error'),button=form.querySelector('button[type="submit"]');error.hidden=true;const taskType=form.elements.task_type.value;
+if(taskType==='development'&&!form.elements.work_item_id.value){
+  location.assign(document.querySelector('#request-intake').href);return;
+}
+const data={work_item_id:Number(form.elements.work_item_id.value),task_type:taskType,notification_emails:[...new Set([...form.querySelectorAll('[name="notification_emails"]:checked')].map(input=>input.value))],delivery_options:taskType==='analysis'?[]:[...new Set([...form.querySelectorAll('[name="delivery_options"]:checked')].map(input=>input.value))]};if(!data.notification_emails.length){error.textContent='请至少选择一个通知邮箱';error.hidden=false;return}if(taskType==='development'&&!data.delivery_options.length){error.textContent='请至少选择一种交付产物';error.hidden=false;return}button.disabled=true;try{const result=await api('/api/requests',{method:'POST',body:JSON.stringify(data)});closeModals();form.reset();if(result.routing){addOptimisticIntake(result.id,data.work_item_id,result.runner_online!==false,data.delivery_options,taskType);toast(result.message||'提交成功，任务已进入运行看板');openRoutingDetail(result.id,data.work_item_id,result.status,taskType)}else{toast(result.message||(taskType==='analysis'?'问题分析任务已进入队列':'研发任务已进入队列'));await refresh();await openDetail(result.id)}}catch(err){form.elements.work_item_id.value=data.work_item_id;setRequestTaskType(taskType);document.querySelector('#request-modal').hidden=false;error.textContent=err.message;error.hidden=false}finally{button.disabled=false}});
 document.querySelector('#user-form [name="role"]')?.addEventListener('change', event => syncQaAccess(event.currentTarget.form));
 document.querySelector('#user-form')?.addEventListener('submit', async event => {
   event.preventDefault();

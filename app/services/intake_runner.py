@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 from ..config import settings
 from ..project_catalog import load_project_presets
 from . import intake_brain as brain, intake_knowledge as knowledge
+from .intake import blockers
+from .intake_parents import NeedProjectFields, StoryParents
 from .intake_tfs import StoryTfs, UnconfirmedWrite
 from .tfs import TfsError
 
@@ -90,6 +92,23 @@ def process(store, job, stop):
                     r.raise_for_status()
                     images.append(r.content)
             result = brain.analyze(job, project, images, progress, cancelled)
+            # Provision once with the runner identity, solely from trusted project metadata.
+            # No user PAT or TFS registration fields are passed to the model.
+            if not project.get("simulation_mode") and not blockers(
+                result["document"], result["pending"]
+            ):
+                parents = StoryParents(StoryTfs(project))
+                if not parents.path.exists() and not cancelled():
+                    progress("正在核对项目的长篇故事和专属特性")
+                    try:
+                        parents.ensure()
+                    except NeedProjectFields:
+                        result["reply"] += (
+                            " 首次关联项目时，请在提交到 TFS 前补充立项资料。"
+                        )
+                    except (TfsError, brain.IntakeError, OSError):
+                        # A failed lookup must not discard the completed draft. Review rechecks it.
+                        result["reply"] += " 项目归属将在提交前再次核对。"
         else:
             if project.get("simulation_mode"):
                 raise brain.IntakeError("演示项目不能操作 TFS")
@@ -100,8 +119,13 @@ def process(store, job, stop):
                 progress("只读导入用户情景")
                 result = tfs.import_story(job)
             elif kind == "review":
-                progress("正在核对特性、创建身份、迭代及相似需求")
-                result = tfs.review(draft["document"], job["payload"]["feature_id"])
+                progress("正在匹配长篇故事、专属特性并核对相似需求")
+                try:
+                    result = tfs.review(
+                        draft["document"], job["payload"].get("epic_fields")
+                    )
+                except NeedProjectFields:
+                    result = {"needs_epic": True}
             elif kind == "create":
                 progress("正在创建 TFS 用户情景")
                 result = tfs.create_confirmed(job)

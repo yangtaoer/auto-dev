@@ -1,4 +1,4 @@
-"""Read and prepare a story locally. Only create_confirmed() may write to TFS."""
+"""Prepare project parents and create a user story only after explicit confirmation."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from ..project_catalog import matching_project_terms
 from .intake import blockers, document, public_text, render_description
 from .intake_brain import IntakeError
 from .intake_knowledge import keywords
+from .intake_parents import StoryParents
 from .tfs import TfsClient, TfsError
 
 
@@ -228,9 +229,9 @@ class StoryTfs:
         wit = self.read("workitemtypes/" + quote("用户情景", safe=""))
         return {v["name"]: v["referenceName"] for v in wit["fields"]}
 
-    def review(self, doc, feature_id):
+    def review(self, doc, epic_fields=None):
         identity = self.identity()
-        parent = self.feature(feature_id)
+        parent = StoryParents(self).ensure(details=epic_fields)
         today = datetime.now(timezone(timedelta(hours=8))).date()
         nodes = list(
             paths(
@@ -253,7 +254,7 @@ class StoryTfs:
         if not dates:
             raise IntakeError("TFS 没有可选的迭代日期，请先配置迭代")
         province = "重庆" if "重庆" in self.project["name"] else "四川"
-        area = self.project.get("tfs_area_path") or self.team
+        area = parent["area"]
         available = [
             p
             for p, a in paths(
@@ -326,7 +327,7 @@ class StoryTfs:
             raise IntakeError("请提供并核对所属特性编号")
         if self.identity() != review.get("identity"):
             raise IntakeError("TFS 创建身份已变更，请重新核对")
-        if self.feature(feature_id) != review["feature"]:
+        if StoryParents(self).verified(feature_id) != review["feature"]:
             raise IntakeError("所属特性已变更，请重新核对")
         if (
             not review

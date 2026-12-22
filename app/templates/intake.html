@@ -49,6 +49,20 @@
             <h2>这次想改什么？</h2>
           </div>
           <div id="dialogue" aria-label="需求对话"></div>
+          <template id="waitingTurn">
+            <div class="response waiting">
+              <span class="orange-avatar" aria-hidden="true"></span>
+              <div>
+                <strong>DevCore</strong>
+                <div class="progressText">
+                  <span id="live" role="status"></span>
+                  <span class="typingDots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span id="elapsed" aria-hidden="true"></span>
+                </div>
+                <p id="partial" hidden></p>
+              </div>
+            </div>
+          </template>
           <section id="projectQuestion" aria-live="polite" hidden>
             <div id="originalRequest" class="userText"></div>
             <div class="response"><span class="orange-avatar" aria-hidden="true"></span><div>
@@ -69,7 +83,7 @@
                 <button id="import" class="flat" type="button">{{icon('network')}}导入已有 TFS</button>
                 <label id="deep"><input type="checkbox" id="research">深入核实</label>
                 <button id="send" class="primary" type="submit" disabled><span>开始梳理</span>{{icon('arrow-right')}}</button>
-                <button id="stop" type="button" hidden>停止</button>
+                <button id="stop" type="button" hidden><span aria-hidden="true"></span>停止</button>
               </div>
             </form>
           </div>
@@ -78,7 +92,7 @@
         <section id="paper">
           <div class="paperTop">{{icon('clipboard')}}<h2 id="docHeading">TFS 需求草稿</h2><span id="badge"></span><button type="button" class="flat" id="edit">{{icon('gear')}}编辑</button></div>
           <article id="doc"></article>
-          <div id="actions"><button data-copy>{{icon('clipboard')}}复制草稿</button><button id="preview" class="primary">{{icon('check')}}提交到 TFS</button></div>
+          <div id="actions"><button data-copy>{{icon('clipboard')}}复制草稿</button><button id="preview" class="primary">{{icon('check')}}提交到 TFS</button><button id="develop" class="primary" hidden>发起研发 {{icon('arrow-right')}}</button></div>
         </section>
         <aside id="fields">
           <h2>{{icon('gear')}}TFS 录入信息</h2>
@@ -115,14 +129,16 @@
       <div class="bar"><button data-close type="button">取消</button><button class="primary" type="submit">导入</button></div>
     </form>
   </dialog>
-  <dialog id="featureDialog" class="qa-organize" aria-labelledby="featureTitle">
-    <form id="featureForm">
-      <h2 id="featureTitle">关联 TFS 特性</h2>
-      <p>请填写本次用户情景所挂的父级特性编号。下一步核对标题和创建身份，暂不写入。</p>
-      <label>特性编号（必填）<input id="feature" type="text" inputmode="numeric" pattern="[1-9][0-9]{0,9}" maxlength="10" placeholder="请输入特性编号" autocomplete="off" required></label>
-      <a href="/#my-tfs" target="_blank" rel="noopener">设置个人 PAT ↗</a>
+  <dialog id="epicDialog" class="qa-organize" aria-labelledby="epicTitle">
+    <form id="epicForm">
+      <h2 id="epicTitle">首次关联项目</h2>
+      <p id="epicHelp"></p>
+      <label>立项编号<input name="项目编号" required maxlength="100" autocomplete="off" placeholder="填写真实项目编号"></label>
+      <label>项目名称<input name="项目名称" required maxlength="150" autocomplete="off"></label>
+      <label>项目类型<input name="项目类型" list="registrationTypes" required maxlength="50" autocomplete="off" placeholder="按立项资料选择或填写"></label>
+      <datalist id="registrationTypes"><option>已签未完项目</option><option>预实施项目</option><option>市场立项项目</option><option>已正常验收项目</option><option>已提前验收但未完工项目</option></datalist>
       <div class="problem" role="alert"></div>
-      <div class="bar"><button data-close type="button">取消</button><button class="primary" type="submit">核对特性 →</button></div>
+      <div class="bar"><button data-close type="button">取消</button><button class="primary" type="submit">关联并继续核对</button></div>
     </form>
   </dialog>
   <div id="toast" role="status" hidden></div>

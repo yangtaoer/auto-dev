@@ -149,7 +149,16 @@ def latest(c, identifier):
 
 def view(c, actor, identifier):
     d = owned(c, actor["id"], identifier)
-    d["job"] = latest(c, identifier)
+    job = d["job"] = latest(c, identifier)
+    if job.get("status") in ("queued", "running"):
+        # Restore the in-flight turn after a reload. Never expose the job payload.
+        active = one(
+            c, "SELECT created_at,payload FROM story_jobs WHERE id=?", (job["id"],)
+        )
+        elapsed = datetime.now(UTC) - datetime.fromisoformat(active["created_at"])
+        job["elapsed_seconds"] = max(0, int(elapsed.total_seconds()))
+        if job["kind"] in ("ask", "research"):
+            job["text"] = public_text(json.loads(active["payload"]).get("text"))
     d["files"] = [
         dict(x)
         for x in c.execute(
@@ -250,12 +259,22 @@ def queue(actor, identifier, req):
                 )
             )
         if kind in ("review", "create"):
-            if not req.get("feature_id"):
-                raise ValueError("请提供该需求所挂的 TFS 特性编号")
-            payload["feature_id"] = req["feature_id"]
             problems = blockers(d["document"], d["pending"])
             if problems or files:
                 raise ValueError("，".join(problems) or "还有未处理的附件")
+        if req.get("epic_fields"):
+            details = req["epic_fields"]
+            if (
+                kind != "review"
+                or not d["review"].get("needs_epic")
+                or set(details) != {"项目编号", "项目名称", "项目类型"}
+                or any(
+                    not v.strip() or len(v) > 150 or re.search(r"[<>\x00-\x1f]", v)
+                    for v in details.values()
+                )
+            ):
+                raise ValueError("请在首次关联项目时填写完整、有效的项目资料")
+            payload["epic_fields"] = {k: v.strip() for k, v in details.items()}
         if kind in ("review", "create", "import"):
             payload["credential_revision"] = one(
                 c,
@@ -264,8 +283,10 @@ def queue(actor, identifier, req):
             ).get("revision", "service")
         if kind == "create":
             review = d["review"]
-            if review.get("feature", {}).get("id") != payload["feature_id"]:
+            feature_id = review.get("feature", {}).get("id")
+            if not feature_id or req.get("feature_id") not in (None, feature_id):
                 raise ValueError("所属特性已变更，请重新核对")
+            payload["feature_id"] = feature_id
             if review.get("credential_revision") != payload["credential_revision"]:
                 raise ValueError("TFS 凭据已变更，请重新核对创建身份")
             if review["feature"].get("state") == "已关闭" and not req.get(
@@ -473,8 +494,13 @@ def update(identifier, runner_id, event):
             )
         elif kind == "review":
             confirmed = json.loads(job["payload"])
-            if result.get("feature", {}).get("id") != confirmed["feature_id"]:
-                raise ValueError("特性编号与请求不符")
+            fid = result.get("feature", {}).get("id")
+            if result.get("needs_epic"):
+                result = {"needs_epic": True}
+            elif type(fid) is not int or not 0 < fid <= 2147483647:
+                raise ValueError("未取得有效的项目专属特性")
+            elif confirmed.get("feature_id") not in (None, fid):
+                raise ValueError("特性编号与核对结果不符")
             result["credential_revision"] = confirmed["credential_revision"]
             result["id"] = identifier
             c.execute(

@@ -35,10 +35,10 @@ test('a background refresh updates the topbar without drawing hidden dashboard c
 });
 
 test('standalone pages poll totals only and suspend refresh while hidden', async () => {
-  const counts = {failed: 2, waiting_approval: 1, waiting_input: 4};
+  const stats = {running: 1, success: 7};
   const value = {};
   const metrics = {
-    querySelectorAll: () => [{dataset: {stat: 'attention'}, querySelector: () => value}],
+    querySelectorAll: () => [{dataset: {stat: 'success'}, querySelector: () => value}],
     removeAttribute() {},
   };
   const listeners = {};
@@ -55,7 +55,7 @@ test('standalone pages poll totals only and suspend refresh while hidden', async
     clearTimeout(id) { if (timer === id) timer = null; },
     async fetch(url) {
       requests.push(url);
-      return {ok: true, json: async () => ({stats: {running: 1}, counts})};
+      return {ok: true, json: async () => ({stats})};
     },
   });
   await new Promise(resolve => setImmediate(resolve));
@@ -65,9 +65,9 @@ test('standalone pages poll totals only and suspend refresh while hidden', async
   document.hidden = true;
   await listeners.visibilitychange();
   assert.equal(timer, null);
-  counts.failed = 0;
+  stats.success = 8;
   document.hidden = false;
   await listeners.visibilitychange();
-  assert.equal(value.textContent, '5');
+  assert.equal(value.textContent, '8');
   assert.equal(requests.length, 2);
 });

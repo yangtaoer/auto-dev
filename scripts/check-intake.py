@@ -43,12 +43,17 @@ DOC = {
         "其他用户和其他业务提醒保持不变。",
     ],
 }
+resume_reply = threading.Event()
 
 
 def chat(messages, tools, progress, deep):
-    progress("正在核对规则", "整理中")
     body = json.loads(messages[-1]["content"])
-    if not body["历史对话"]:
+    progress("正在核对项目规则")
+    if "查询时段" in body["本轮输入"]:
+        result = dict(
+            DOC, reply="需要确认时段。", question="从几点到几点？", options=[]
+        )
+    elif not body["历史对话"]:
         result = dict(
             DOC,
             scope="当前项目",
@@ -57,6 +62,9 @@ def chat(messages, tools, progress, deep):
             dimension="client",
         )
     elif len(body["历史对话"]) == 2:
+        progress("正在整理需求与验收", "已确认开关只对四川省调的发令端用户可见。")
+        if not resume_reply.wait(timeout=45):
+            raise AssertionError("Waiting turn did not resume")
         result = dict(
             DOC,
             reply="已更新适用范围。",
@@ -77,13 +85,27 @@ def chat(messages, tools, progress, deep):
     return {"content": json.dumps(result, ensure_ascii=False)}
 
 
-def review(self, doc, feature_id):
-    assert feature_id == 1234 and self.personal
+def review(self, doc, epic_fields):
+    if "首次立项" in doc["scope"]:
+        if not epic_fields:
+            raise intake_runner.NeedProjectFields()
+        assert epic_fields == {
+            "项目编号": "P-987",
+            "项目类型": "预实施项目",
+            "项目名称": PROJECT["name"],
+        }
+    else:
+        assert epic_fields is None and self.personal
     return {
-        "identity": {"id": "test", "name": "演示用户", "personal": True},
+        "identity": {"id": "test", "name": "演示用户", "personal": self.personal},
         "feature": {
             "id": 1234,
-            "title": "调度业务功能完善",
+            "title": "【四川省调网络发令】自动研发平台需求",
+            "epic": {
+                "id": 765,
+                "title": "调度业务功能完善",
+                "url": "https://example.org/765",
+            },
             "state": "新建",
             "area": "四川省区团队",
             "url": "https://example.org/1234",
@@ -160,7 +182,12 @@ def check(url, folder):
             page.locator("#save-pat").click()
             page.locator("#personal-pat").wait_for(state="hidden")
             assert page.locator("#pat-input").input_value() == ""
-            page.goto(url + "/requirements")
+            page.locator("#open-request").click()
+            page.locator("#request-intake").wait_for()
+            assert not page.locator("[name=work_item_id]").evaluate("el=>el.required")
+            shot("00-new")
+            page.locator("#request-submit-button").click()
+            page.wait_for_url("**/requirements")
             page.locator("#send:enabled").wait_for()
             page.fill("#query", "增加 AVC 投退申请语音开关")
             page.locator("#send").click()
@@ -172,17 +199,66 @@ def check(url, folder):
             page.get_by_text("哪些人可以看到这个开关？", exact=True).wait_for()
             assert (
                 "增加 AVC 投退申请语音开关"
-                in page.locator(".userText").first.inner_text()
+                in page.locator("#dialogue .userText").first.inner_text()
             )
-            page.fill("#query", "只给四川省调的发令端用户，受令端不显示。")
-            page.locator("#send").click()
+            choices = page.locator('.choice input[type="radio"]')
+            assert choices.count() == 3
+            assert page.locator(".choice input:checked").count() == 0
+            assert page.locator("#send").is_disabled()
+            page.get_by_text("发令端", exact=True).click()
+            page.get_by_text("受令端", exact=True).click()
+            assert page.locator(".choice input:checked").count() == 1
+            assert page.input_value("#query") == "受令端"
+            page.get_by_text("自定义回答", exact=True).click()
+            assert page.input_value("#query") == ""
+            assert page.locator("#query").evaluate("el=>el===document.activeElement")
+            answer = "只给四川省调的发令端用户，受令端不显示。"
+            page.fill("#query", answer)
+            page.get_by_text("受令端", exact=True).click()
+            page.get_by_text("自定义回答", exact=True).click()
+            assert page.input_value("#query") == answer
+            page.locator("#query").press("Shift+Enter")
+            assert page.input_value("#query").endswith("\n")
+            page.locator("#query").press("Enter")
+            page.locator("#partial:visible").wait_for()
+            page.locator("#elapsed:not(:empty)").wait_for()
+            assert page.locator("#live").inner_text() == "正在整理需求与验收"
+            assert page.locator(".typingDots i").count() == 3
+            assert page.locator("#stop").is_visible()
+            assert page.locator("#query").is_disabled()
+            assert page.locator("#dialogue .userText").last.inner_text() == answer
+            shot("02-waiting")
+            page.emulate_media(reduced_motion="reduce")
+            assert page.locator(".typingDots i").first.evaluate(
+                "el=>getComputedStyle(el).animationName==='none'"
+            )
+            page.emulate_media(reduced_motion="no-preference")
+            page.reload()
+            page.locator("#partial:visible").wait_for()
+            assert page.locator("#dialogue .userText").last.inner_text() == answer
+            resume_reply.set()
             page.get_by_text("保留上次设置", exact=True).click()
+            assert page.locator("#live").count() == 0
+            assert page.locator("#dialogue .userText").last.inner_text() == answer
+            assert page.input_value("#query") == "保留上次设置"
+            page.fill("#query", "自定义临时内容")
+            assert page.locator("#customAnswer").is_checked()
+            page.get_by_text("保留上次设置", exact=True).click()
+            assert page.input_value("#query") == "保留上次设置"
             assert page.locator("#preview").is_disabled()
             shot("02-chat")
             assert not page.locator(".qa-history").is_visible()
             page.wait_for_function("!!window.AutoDevAppearance")
             page.locator("#open-appearance").click()
             page.locator(".appearance-dialog[open]").wait_for()
+            assert page.locator("#currentQuestion").evaluate(
+                "el=>getComputedStyle(el).fontSize==='16px'"
+            )
+            page.locator('label:has(input[name="font_size"][value="large"])').click()
+            assert page.locator("#currentQuestion").evaluate(
+                "el=>getComputedStyle(el).fontSize==='18px'"
+            )
+            page.locator('label:has(input[name="font_size"][value="normal"])').click()
             choices = page.locator("button[data-theme-choice]")
             count = choices.count()
             assert count >= 10, count
@@ -219,8 +295,21 @@ def check(url, folder):
             shot("02-mobile-draft")
             page.locator("#chatTab").click()
             page.set_viewport_size({"width": 1366, "height": 768})
-            page.get_by_text("确认答案 →").click()
+            page.route(
+                "**/api/stories/*/jobs",
+                lambda route: route.fulfill(status=409, json={"detail": "请重试"}),
+                times=1,
+            )
+            page.get_by_role("button", name="发送回答").click()
+            page.locator("#notice:visible").wait_for()
+            assert page.input_value("#query") == "保留上次设置"
+            assert page.locator(".choice input").first.is_checked()
+            assert page.locator("#live").count() == 0
+            page.get_by_role("button", name="发送回答").click()
             page.locator("#preview:enabled").wait_for()
+            assert (
+                page.locator("#dialogue .userText").last.inner_text() == "保留上次设置"
+            )
             assert page.locator("#doc li").count() == 5
             page.locator("#edit").click()
             page.locator("#scope").fill(DOC["scope"] + " 其他声音不变。")
@@ -229,19 +318,37 @@ def check(url, folder):
             page.reload()
             page.get_by_text("其他声音不变。", exact=False).first.wait_for()
             page.locator("#preview").click()
-            page.locator("#featureForm button[type=submit]").click()
-            assert page.locator("#feature:invalid").is_visible()
-            page.fill("#feature", "1234")
-            page.locator("#featureForm button[type=submit]").click()
+            assert page.locator("#featureForm").count() == 0
             page.locator("#create:enabled").wait_for()
             assert "本人 PAT" in page.locator("#inputs").inner_text()
             assert "#1234" in page.locator("#inputs").inner_text()
+            assert "#765" in page.locator("#inputs").inner_text()
             shot("03-review")
             page.set_viewport_size({"width": 390, "height": 844})
             shot("03-mobile")
             page.on("dialog", lambda d: d.accept())
             page.locator("#create").click()
             page.get_by_text("已创建 TFS #12345", exact=False).first.wait_for()
+            created_url = page.url
+            page.set_viewport_size({"width": 1366, "height": 768})
+            page.locator("#develop").click()
+            page.locator("#request-modal:visible").wait_for()
+            assert page.locator("[name=work_item_id]").input_value() == "12345"
+            assert page.locator("[name=task_type][value=development]").is_checked()
+            assert db.row("SELECT count(*) n FROM request_intakes")["n"] == 0
+            shot("03-develop")
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.goto(url + "/mobile/#submit")
+            page.locator("#submit-button:enabled").wait_for()
+            page.locator("#submit-button").click()
+            page.wait_for_url("**/requirements?mobile=1")
+            page.goto(created_url + "&mobile=1")
+            page.locator("#draftTab").click()
+            page.locator("#develop").click()
+            page.locator("#submit-button:enabled").wait_for()
+            assert page.input_value("#work-item") == "12345"
+            assert db.row("SELECT count(*) n FROM request_intakes")["n"] == 0
+            shot("03-mobile-develop")
             page.set_viewport_size({"width": 1366, "height": 768})
             page.goto(url + "/project-qa")
             assert not page.locator("#qa-history").is_visible()
@@ -273,22 +380,65 @@ def check(url, folder):
             assert page.locator("#users-table .edit-user").count() == 0
             page.locator("#clear-user-filters").click()
             assert page.locator("#users-table .edit-user").count() == 2
-            if not page.locator('a[href="/requirements"]').is_visible():
+            if not page.locator('a.nav-item[href="/requirements"]').is_visible():
                 page.get_by_text("研发交付", exact=True).click()
-            page.locator('a[href="/requirements"]').click()
+            page.locator('a.nav-item[href="/requirements"]').click()
             page.wait_for_url("**/requirements")
             page.locator("#query:enabled").wait_for()
             page.fill("#query", "四川省调网络发令增加 AVC 投退申请语音开关")
             page.locator("#send").click()
             page.get_by_text("哪些人可以看到这个开关？", exact=True).wait_for()
             assert not page.locator("#projectQuestion").is_visible()
+            resume_reply.clear()
+            page.get_by_text("发令端", exact=True).click()
+            page.locator("#send").click()
+            page.locator("#partial:visible").wait_for()
+            page.locator("#stop").click()
+            page.locator("#query:enabled").wait_for()
+            assert page.locator("#live").count() == 0
+            assert page.input_value("#query") == "发令端"
+            assert page.locator(".choice input").first.is_checked()
+            resume_reply.set()
+            page.locator("#quickNew").click()
+            page.set_viewport_size({"width": 360, "height": 740})
+            page.fill("#query", "四川省调网络发令调整查询时段")
+            page.locator("#send").click()
+            page.get_by_text("从几点到几点？", exact=True).wait_for()
+            assert not page.locator(".choice").count()
+            page.fill("#query", "上午八点至下午六点")
+            page.locator("#send").click()
+            page.locator(".choice input").first.wait_for()
+            assert (
+                page.locator("#dialogue .userText").last.inner_text()
+                == "上午八点至下午六点"
+            )
+            page.get_by_text("暂时跳过", exact=True).click()
+            page.locator("#query:enabled").wait_for()
+            assert page.locator("#preview").is_disabled()
+            assert page.locator("#dialogue .userText").last.inner_text() == "暂时跳过"
+            assert not page.locator(".choose").count()
+            page.locator("#draftTab").click()
+            page.locator("#edit").click()
+            page.fill("#scope", "首次立项，重新登录后保留上次设置。")
+            page.locator("#resolved").check()
+            page.get_by_text("保存修改").click()
+            page.locator("#preview:enabled").click()
+            page.locator("#epicDialog[open]").wait_for()
+            page.locator('#epicForm [name="项目编号"]').fill("P-987")
+            page.locator('#epicForm [name="项目类型"]').fill("预实施项目")
+            page.locator('#epicForm [type="submit"]').click()
+            page.locator("#create:enabled").wait_for()
+            assert "#1234" in page.locator("#inputs").inner_text()
             assert not errors, errors
-            print("desktop and mobile, SSE, runner, mock creation OK")
+            print(
+                "single choice, free text, waiting, stop, reload, font sizes, desktop and mobile, SSE, runner, mock creation OK"
+            )
         except BaseException:
             shot("failed")
             print(errors, page.locator("body").inner_text()[-650:])
             raise
         finally:
+            resume_reply.set()
             browser.close()
 
 
@@ -364,6 +514,9 @@ def main_check(folder):
                 return_value=("glm", "", "glm-5.4", "stub"),
             ),
             patch.object(intake_runner.StoryTfs, "review", review),
+            patch.object(
+                intake_runner.StoryParents, "ensure", return_value={"id": 1234}
+            ),
             patch.object(
                 intake_runner.StoryTfs,
                 "create_confirmed",

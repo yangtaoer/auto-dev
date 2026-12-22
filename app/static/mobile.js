@@ -191,7 +191,7 @@ function renderBoard() {
     runner.textContent = "连接中";
     runner.classList.remove("online", "offline");
     byId("board-scope").hidden = true;
-    for (const key of ["active", "attention", "done"]) byId("count-" + key).textContent = "—";
+    for (const key of ["active", "done"]) byId("count-" + key).textContent = "—";
     return;
   }
   const { tasks, runner_online: online } = state.board;
@@ -208,8 +208,8 @@ function renderBoard() {
       (value) => String(value ?? "").toLowerCase().includes(query),
     );
   });
-  for (const key of ["active", "attention", "done"]) byId("count-" + key).textContent = counts[key];
-  window.AutoDevMotion?.metrics(byId("board"), [counts.active, counts.attention, counts.done]);
+  for (const key of ["active", "done"]) byId("count-" + key).textContent = counts[key];
+  window.AutoDevMotion?.metrics(byId("board"), [counts.active, counts.done]);
   byId("task-list").replaceChildren(...matches.map(taskCard));
   byId("board-scope").hidden = !tasks.length;
   showMessage("board-message", matches.length ? "" : (tasks.length ? "没有符合条件的任务。" : "当前还没有任务。"));
@@ -272,6 +272,9 @@ function renderRecipients(recipients) {
 
 function updateTaskType() {
   const development = byId("task-form").elements.task_type.value === "development";
+  byId("work-item").required = !development;
+  byId("mobile-intake").hidden = !development || Boolean(byId("work-item").value);
+  byId("submit-button").textContent = development && !byId("work-item").value ? "前往需求助手" : "提交任务";
   byId("deliverables").hidden = !development;
   byId("deliverables").disabled = !development;
 }
@@ -420,6 +423,14 @@ function fitFollowupViewport() {
 
 function renderRoute() {
   if (!state.user) return;
+  const created = /^#submit\/([1-9]\d{0,9})$/.exec(location.hash);
+  if (created && Number(created[1]) <= 2147483647) {
+    byId("task-form").elements.task_type.value = "development";
+    byId("task-project").value = "";
+    byId("work-item").value = created[1];
+    history.replaceState(history.state, "", "#submit");
+    updateTaskType();
+  }
   const hash = location.hash.slice(1);
   const match = /^detail\/(request|intake)\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/followup)?$/i.exec(hash);
   const followup = match?.[1] === "request" && Boolean(match[3]);
@@ -491,6 +502,10 @@ byId("task-form").addEventListener("submit", async (event) => {
   const button = byId("submit-button");
   if (!state.options || button.disabled) return;
   const values = new FormData(form);
+  if (values.get("task_type") === "development" && !values.get("work_item_id")) {
+    location.assign(byId("mobile-intake").href);
+    return;
+  }
   const workItem = Number(values.get("work_item_id"));
   if (!Number.isSafeInteger(workItem) || workItem < 1) {
     showMessage("submit-message", "请输入有效的 TFS 需求编号。", true);
@@ -557,6 +572,7 @@ byId("refresh-board").addEventListener("click", () => { void refreshBoard(); });
 byId("refresh-detail").addEventListener("click", () => { void refreshDetail(); });
 byId("retry-options").addEventListener("click", () => { void loadOptions(); });
 byId("task-form").addEventListener("change", updateTaskType);
+byId("work-item").addEventListener("input", updateTaskType);
 window.addEventListener("hashchange", renderRoute);
 window.visualViewport?.addEventListener("resize", fitFollowupViewport);
 

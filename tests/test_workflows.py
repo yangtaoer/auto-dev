@@ -1877,10 +1877,11 @@ else:
         self.assertEqual(page.count('id="dashboard-statistics"'), 1)
         self.assertIn('id="dashboard-statistics"', topbar)
         self.assertNotIn("<details", topbar)
-        self.assertEqual(topbar.count('data-stat="'), 5)
+        self.assertEqual(topbar.count('data-stat="'), 4)
+        self.assertNotIn('data-stat="waiting_input"', topbar)
         for key, label in (
             ("today_total", "今日任务"), ("success", "累计完成"), ("executing", "运行中"),
-            ("waiting_input", "待补充"), ("waiting_merge", "待合并"),
+            ("waiting_merge", "待合并"),
         ):
             self.assertIn(f'data-stat="{key}"', topbar)
             self.assertIn(label, topbar)
@@ -2545,7 +2546,7 @@ else:
         pm_page = self.client.get("/")
         self.assertNotIn("<span>自主项目</span>", pm_page.text)
         self.assertIn('id="project-guide"', pm_page.text)
-        self.assertIn('data-stat="attention"', pm_page.text)
+        self.assertNotIn('data-stat="attention"', pm_page.text)
         self.assertIn('data-stat="success"', pm_page.text)
         self.assertNotIn('id="devcore-quota"', pm_page.text)
         self.assertIn("支持项目与别名", pm_page.text)
@@ -2562,7 +2563,7 @@ else:
         for path in ("/requirements", "/project-qa", "/mobile/"):
             body = self.client.get(path).text
             self.assertNotIn('id="devcore-quota"', body)
-            self.assertIn('data-stat="attention"', body)
+            self.assertNotIn('data-stat="attention"', body)
         pm_projects = self.client.get("/api/projects")
         self.assertEqual(pm_projects.status_code, 200, pm_projects.text)
         self.assertIn("projects", pm_projects.json())

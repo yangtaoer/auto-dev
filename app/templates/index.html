@@ -220,7 +220,11 @@
       </header>
       <form id="request-form" class="form-grid">
         <div class="span-2 request-basics">
-          <label class="request-number-field"><span>TFS 用户情景编号</span><span class="request-number-input"><span aria-hidden="true">#</span><input type="number" name="work_item_id" min="1" inputmode="numeric" placeholder="例如：1551572" required></span></label>
+          <div class="request-number-field">
+            <span id="work-item-label">TFS 用户情景编号</span>
+            <label class="request-number-input"><span aria-hidden="true">#</span><input type="number" name="work_item_id" min="1" max="2147483647" inputmode="numeric" aria-labelledby="work-item-label" placeholder="已有编号可直接输入"></label>
+            <a id="request-intake" href="/requirements">还没有编号？用需求助手创建 →</a>
+          </div>
           <div class="request-kind-field">
             <span class="field-label">任务类型</span>
             <div class="task-type-selector" role="radiogroup" aria-label="任务类型">

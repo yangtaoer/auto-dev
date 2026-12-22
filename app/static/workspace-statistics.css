@@ -55,9 +55,6 @@
   color: var(--skin-success);
 }
 .dashboard-stat[data-stat="executing"] b { color: var(--skin-success); }
-.dashboard-stat:is([data-stat="waiting_input"], [data-stat="attention"]) :is(svg, b) {
-  color: var(--skin-accent);
-}
 #devcore-quota { position: relative; }
 #devcore-quota button {
   width: 100%;
@@ -140,10 +137,9 @@
   .dashboard-stat .metric-value { text-align: center; }
 }
 @container dashboard-stats (width < 325px) {
-  #metrics { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); row-gap: 10px; }
-  #metrics:has(#devcore-quota) { grid-template-columns: repeat(3, 1fr); }
-  #metrics:has(#devcore-quota) > :nth-child(4),
-  #metrics:not(:has(#devcore-quota)) > :nth-child(3) { border: 0; }
+  #metrics:has(#devcore-quota) { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); row-gap: 8px; }
+  #metrics:has(#devcore-quota) > :nth-child(4) { border: 0; }
+  #metrics #devcore-quota { grid-column: span 2; }
 }
 
 /* The conversation views keep their title and actions together at narrow widths. */

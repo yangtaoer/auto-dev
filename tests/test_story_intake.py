@@ -98,6 +98,53 @@ class StoryTests(unittest.TestCase):
         )
         return self.draft()
 
+    def test_reload_exposes_only_the_owners_redacted_pending_answer(self):
+        queued = self.submit(text="月报新增合计，密码：不要回显").json()["job"]
+        self.assertEqual(queued["text"], "月报新增合计，密码〔已隐藏〕")
+        self.assertGreaterEqual(queued["elapsed_seconds"], 0)
+        self.claim()
+        running = self.draft()["job"]
+        self.assertEqual(running["text"], queued["text"])
+        self.assertFalse({"payload", "token"} & running.keys())
+        self.login(self.admin)
+        self.assertEqual(self.client.get(self.path).status_code, 404)
+        self.login(self.pm)
+        stopped = self.client.post(self.path + "/stop").json()["job"]
+        self.assertNotIn("text", stopped)
+        self.assertNotIn("elapsed_seconds", stopped)
+        self.assertEqual(self.draft()["messages"], [])
+
+    def test_single_choice_custom_answers_and_skipped_pending_question(self):
+        question = "两个班组上报同一个任务，应如何统计？"
+        draft = {"messages": [], "project": "巡检", "pending": []}
+        raw = dict(
+            DOC,
+            question=question,
+            options=[
+                " 按编号去重 ",
+                "其他（请说明）",
+                "按编号去重",
+                "自定义回答",
+                "逐条统计",
+                "跳过",
+            ],
+        )
+        ask = brain.normalize(raw, draft, {}, [], [])["question"]
+        self.assertEqual(ask["options"], ["按编号去重", "逐条统计"])
+        self.assertFalse(ask["multiple"])
+        raw.update(dimension="role", question="哪些岗位可以使用？")
+        roles = {"role": ["审核岗", "填报岗"]}
+        ask = brain.normalize(raw, draft, roles, [], [])["question"]
+        self.assertEqual(ask["options"], roles["role"])
+        self.assertFalse(ask["multiple"])
+        self.assertEqual(
+            brain.normalize(raw, draft, {}, [], [])["question"]["options"], []
+        )
+        draft.update(pending=[question])
+        skipped = brain.normalize(dict(DOC), draft, {}, [], [], skip=True)
+        self.assertEqual(skipped["pending"], [question])
+        self.assertIsNone(skipped["question"])
+
     def test_sidebar_numbers_include_requirements_for_both_roles(self):
         for actor, count in ((self.pm, 6), (self.admin, 11)):
             with self.subTest(role=actor["role"]):
@@ -196,8 +243,7 @@ class StoryTests(unittest.TestCase):
     def test_create_requires_preview_and_explicit_confirmation_and_write_lock(self):
         self.populate()
         self.assertEqual(self.submit("create", confirmed=True).status_code, 422)
-        self.assertEqual(self.submit("review").status_code, 422)
-        self.submit("review", feature_id=42)
+        self.assertEqual(self.submit("review").status_code, 202)
         self.update(
             self.claim(),
             {
@@ -209,7 +255,6 @@ class StoryTests(unittest.TestCase):
         )
         data = dict(
             confirmed=True,
-            feature_id=42,
             review_id=self.draft()["review"]["id"],
             fields={"区域": "四川"},
         )
@@ -224,6 +269,7 @@ class StoryTests(unittest.TestCase):
         )
         self.assertEqual(self.submit("create", **data).status_code, 202)
         job = self.claim()
+        self.assertEqual(job["payload"]["feature_id"],42)
         self.assertTrue(self.draft()["locked"])
         self.assertEqual(self.client.post(self.path + "/stop").status_code, 409)
         self.assertEqual(
@@ -256,6 +302,22 @@ class StoryTests(unittest.TestCase):
         self.update(self.claim(), {"id": 88, "url": "https://example.org/88"})
         self.assertEqual(self.draft()["created_item"], 88)
         self.assertEqual(self.submit("create", **data).status_code, 409)
+
+    def test_missing_epic_metadata_is_prompted_once_and_cannot_skip_review(self):
+        self.populate()
+        details = {"项目名称": "巡检", "项目编号": "P123", "项目类型": "预实施项目"}
+        self.assertEqual(self.submit("review", epic_fields=details).status_code, 422)
+        self.submit("review")
+        job = self.claim()
+        self.assertNotIn("feature_id", job["payload"])
+        self.update(job, {"needs_epic": True})
+        self.assertTrue(self.draft()["review"]["needs_epic"])
+        self.assertEqual(
+            self.submit("create", confirmed=True, review_id=job["id"]).status_code,
+            422,
+        )
+        self.assertEqual(self.submit("review", epic_fields=details).status_code, 202)
+        self.assertEqual(self.claim()["payload"]["epic_fields"], details)
 
     def test_only_authorized_history_used(self):
         for actor, n in ((self.pm, 111), (self.admin, 222)):
@@ -604,7 +666,8 @@ class StoryUnitTests(unittest.TestCase):
         )
         t = intake_tfs.StoryTfs(p, client)
         t.mapping = Mock(return_value={"开始日期": "Start", "目标日期": "End"})
-        t.feature = Mock(return_value={"id": 33, "title": "月度统计"})
+        feature = {"id": 33, "title": "月度统计"}
+        self.enterContext(patch.object(intake_tfs.StoryParents, "verified",return_value=feature))
         t.identity = Mock(return_value={"id": "self", "personal": True})
         t.duplicates = Mock(return_value=[])
         t.query = Mock(return_value=[])
@@ -617,7 +680,7 @@ class StoryUnitTests(unittest.TestCase):
                 "review": {
                     "choices": {},
                     "fields": fields,
-                    "feature": t.feature.return_value,
+                    "feature": feature,
                     "identity": t.identity.return_value,
                 },
             },

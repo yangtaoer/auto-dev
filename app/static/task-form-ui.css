@@ -82,10 +82,18 @@
   line-height: 1.5;
 }
 .mint-ui #request-modal #request-form .request-number-field > span:first-child::before { display: none; }
-.mint-ui #request-modal #request-form .request-number-field > span:first-child::after {
+.mint-ui #request-modal.analysis-mode #request-form .request-number-field > span:first-child::after {
   content: " *";
   color: var(--skin-accent,#ef754f);
 }
+.mint-ui #request-intake {
+  justify-self: start;
+  color: var(--skin-success);
+  font-size: 13px;
+  line-height: 1.6;
+  text-underline-offset: 3px;
+}
+.mint-ui #request-intake:hover { text-decoration: underline; }
 .mint-ui #request-modal #request-form .request-number-input::before { display: none; }
 .mint-ui #request-modal #request-form .request-number-input {
   display: flex;

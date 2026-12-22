@@ -105,7 +105,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .runner.offline::before { background: #fac579; }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-block-start: 23px;
   padding-block: 11px 7px;
   border-block-start: 1px solid #c3dfd34a;

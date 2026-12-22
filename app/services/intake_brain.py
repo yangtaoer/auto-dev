@@ -93,7 +93,8 @@ SYSTEM = """你是项目经理的需求分析助手 DevCore。只分析用户本
 先查证后追问。依据本项目当前事实，历史只是线索，代码共现词不能证明行为。已有规则与用户明确答复优先，不相关事项维持原状。只有资料缺失且能解决重要歧义才可补查一次。不要询问实现、SQL、仓库或默认录入字段。
 只有不同答案会改变验收结果时才问，一轮最多一个简短业务问题。优先用最小正反例和可点选答案。充分、简单或已答清则直接成稿。前后矛盾先确认。不要重复已确认或选择暂缓的问题。无权替用户决定。未决业务点写入 pending，不能自动默认为任何选项。
 即使追问也要同步生成部分草稿。不虚构未确定的事实，背景简述现状和目标，范围注明对象和保护范围，验收每条写条件、动作和可观察结果，避免编号。保留用户手改和之前所有已确认要求。多项独立业务提出拆分建议。复杂问题可建议用户用深入核实。
-只输出一个 JSON 对象，严格按下面键名。reply 是一行简短进展或拆分建议，不重复 question。title 无项目括号。question 为空表示本轮不问。涉及岗位、单位、状态或端别时分别用 dimension=role、unit、state、client，候选由系统提供，不得编造字典。其他问题 dimension=choice，options 可有2至3个简短答案或空数组。pending 只存未决问题，已确认的立即移除。
+只输出一个 JSON 对象，严格按下面键名。reply 是一行简短进展或拆分建议，不重复 question。title 无项目括号。question 为空表示本轮不问。涉及岗位、单位、状态或端别时分别用 dimension=role、unit、state、client，候选由系统提供，不得编造字典。
+其他问题用 dimension=choice。能给出明确备选时，options 提供 2 至 3 个简短、互斥、可直接作为回答的单选项，每个选项写清结果。比如重复编号的合计口径可以给出“按编号去重，合计 2 项”和“按记录逐条统计，合计 3 项”。不要加序号、“其他”、“自定义”或“跳过”。开放问题或依据不足时给空数组。界面允许自由输入，按用户实际回复理解，包括多个适用对象。系统会自动把 question 加入待确认列表，pending 只存其余未决问题，已确认的立即移除。
 {"reply":"简短进展","question":"问题或空字符串","dimension":"choice","options":[],"title":"动作和对象","background":"现状与目标","scope":"适用范围","checks":["可核查的结果"],"pending":[]}
 """
 
@@ -263,6 +264,29 @@ def same_decision(left, right):
     return False
 
 
+def answer_options(values):
+    """Keep actual answers. The client supplies free entry and skip actions."""
+    if not isinstance(values, list):
+        return []
+    answers = {}
+    for raw in values:
+        if not isinstance(raw, str) or len(raw.strip()) > 80:
+            continue
+        value = public_text(raw, 80)
+        if (
+            not value
+            or "〔已隐藏〕" in value
+            or re.fullmatch(
+                r"(?:其他|其它|自定义|自行|手动|自由)(?:回答|输入|填写|选项|说明)?(?:[（(].*?[)）])?"
+                r"|(?:暂时)?跳过|暂不确定|待确认|不确定",
+                value,
+            )
+        ):
+            continue
+        answers.setdefault(value.casefold(), value)
+    return list(answers.values())
+
+
 def normalize(data, draft, dictionary, skills, sources, skip=False):
     if not isinstance(data, dict) or not isinstance(data.get("checks"), list):
         raise IntakeError("模型返回的需求格式不完整，请重试")
@@ -305,7 +329,6 @@ def normalize(data, draft, dictionary, skills, sources, skip=False):
         dimension = data.get("dimension", "choice")
         if dimension not in {"role", "unit", "client", "module", "state", "choice"}:
             dimension = "choice"
-        options = data.get("options") or []
         if dimension == "choice" and re.search(
             r"哪些(?:岗位|角色|单位|端)|哪个(?:岗位|单位|端)|谁能|谁可以|哪些人|端别", q
         ):
@@ -316,18 +339,8 @@ def normalize(data, draft, dictionary, skills, sources, skip=False):
                 if "单位" in q
                 else "client"
             )
-        if dimension != "choice":
-            options = dictionary.get(dimension, [])
-        else:
-            options = (
-                [
-                    public_text(s, 80)
-                    for s in options
-                    if isinstance(s, str) and s.strip()
-                ][:3]
-                if isinstance(options, list)
-                else []
-            )
+        if dimension == "choice":
+            options = answer_options(data.get("options"))[:3]
             if any(
                 re.search(
                     "值班员|值班长|值长|副职|正值|副值|观察员|端用户|班组长|管理员", s
@@ -335,12 +348,13 @@ def normalize(data, draft, dictionary, skills, sources, skip=False):
                 for s in options
             ):
                 dimension = "role"
-                options = dictionary.get(dimension, [])
+        if dimension != "choice":
+            options = answer_options(dictionary.get(dimension))
         question = {
             "text": q,
             "dimension": dimension,
-            "options": list(dict.fromkeys(options)),
-            "multiple": dimension in ("role", "unit", "client", "module", "state"),
+            "options": options,
+            "multiple": False,
         }
     elif pending:
         title = "未确认的事项保留在草稿里。可以直接补充业务决定，或编辑文档后确认。"
@@ -369,7 +383,7 @@ def analyze(job, project, images, progress, cancelled):
     ).strip()
     skills = choose_skills(query)
     with Knowledge(job, project) as kb:
-        progress("检索本项目规则、历史交付与版本线索")
+        progress("正在查找项目规则和历史需求")
         kb.prefetch(query or "附件")
         sources = kb.sources
         deep = job["kind"] == "research"
@@ -431,7 +445,7 @@ def analyze(job, project, images, progress, cancelled):
             {"role": "system", "content": policy},
             {"role": "user", "content": content},
         ]
-        progress("分析本次范围，筛选需要确认的问题")
+        progress("正在分析需求，梳理待确认的细节")
         tools = list(kb.tools)
         if not deep and kb.locations and len(skills) >= 2:
             tools.append(RESEARCH_TOOL)

@@ -95,6 +95,7 @@ class Command(BaseModel, extra="forbid"):
     text: str = Field(default="", max_length=12000)
     item: int | None = Field(default=None, ge=1, le=2147483647)
     feature_id: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
+    epic_fields: dict[str, str] = Field(default_factory=dict)
     confirmed: bool = False
     closed_feature: bool = False
     review_id: str = ""
