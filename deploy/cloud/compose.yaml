@@ -23,7 +23,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/cloud/Dockerfile
-    image: autodev-cloud:1.0-Beta.87
+    image: autodev-cloud:1.0-Beta.88
     restart: unless-stopped
     depends_on:
       permissions:

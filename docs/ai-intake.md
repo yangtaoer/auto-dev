@@ -31,15 +31,18 @@
 
 | 参数 | 默认设置 |
 |---|---|
-| AUTODEV_INTAKE_PROVIDER | glm。另有 openai 和 deepseek 的 Chat Completions 适配 |
-| AUTODEV_INTAKE_MODEL | GLM 默认为 glm-5.4。切换供应商时同步核实模型、密钥和工具支持 |
+| AUTODEV_INTAKE_PROVIDER | 默认 glm。openai 使用 Responses API，glm 和 deepseek 使用 Chat Completions |
+| AUTODEV_INTAKE_MODEL | GLM 默认为 glm-5.4，OpenAI 默认为 gpt-6.3-astra。切换供应商时同步核实模型、密钥和工具支持 |
 | AUTODEV_INTAKE_API_KEY_FILE | 本机 local-runner/secrets/intake-key.txt。其他供应商默认为 intake-openai.txt 和 intake-deepseek.txt |
-| AUTODEV_INTAKE_EFFORT | GLM 日常为 low，深入核实时为 high |
+| AUTODEV_INTAKE_EFFORT | GLM 与 OpenAI 日常为 low，深入核实时为 high |
+| AUTODEV_INTAKE_OPENAI_PROXY | 可选的本机回环代理。仅影响 OpenAI 需求问答，默认直连 |
 | AUTODEV_INTAKE_PARALLEL | 默认 3，范围 1 到 6 |
 
 只在本机密钥目录保存凭据，限制为执行器账户可读。凭据不随任务、MCP、发布包或浏览器传递。模型 API 会收到用户发送的需求、对话上下文、提交的图片或文档预览、当前项目字典和筛选后的业务摘要。程序遮蔽常见口令、密钥、地址与联系方式，不能保证识别所有敏感内容，特别是图片。请遵守项目的数据使用范围。上传的截图与提取的文字在完成对应轮次后从附件表清空，保留文件名。失败和未发送的附件可由所有者移除。
 
 项目专属规则位于 `local-runner/intake-knowledge/<project_key>.json`，可参考成都配置。facts 支持 name、text 和 active 字段。dictionary 支持 client、role、unit、state、module。仅填可在该项目共享的候选词，不填私人账号、密钥、测试地址或原始业务记录。没有字典的维度允许手填。项目数据需核对版本，候选词不能代替实际授权判断。
+
+OpenAI 使用流式 Responses 请求并设置 `store=false`。工具调用的输出项仅在本机同一轮补查中回传，浏览器与草稿仅收到可显示的回答和检索依据。修改执行器配置后应在空闲时重启执行器。回退时将供应商、模型和密钥文件同时还原。
 
 ## 故障和验证
 

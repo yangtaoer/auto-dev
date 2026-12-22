@@ -22,7 +22,7 @@ from .intake_knowledge import Knowledge
 
 PROVIDERS = {
     "glm": ("https://open.bigmodel.cn/api/paas/v4/chat/completions", "glm-5.4"),
-    "openai": ("https://api.openai.com/v1/chat/completions", "gpt-5"),
+    "openai": ("https://api.openai.com/v1/responses", "gpt-6.3-astra"),
     "deepseek": ("https://api.deepseek.com/chat/completions", "deepseek-flash"),
 }
 RESEARCH_SLOT = threading.BoundedSemaphore(1)
@@ -150,6 +150,10 @@ def stream(messages, tools, progress, deep=False):
     provider, url, model, key = configuration()
     if not key:
         raise IntakeError("本机未配置需求助手模型密钥，可先手动编辑草稿")
+    if provider == "openai":
+        from .intake_openai import respond
+
+        return respond(url, model, key, messages, tools, progress, deep)
     body = {"model": model, "messages": messages, "stream": True}
     if tools:
         body["tools"] = tools
@@ -161,8 +165,6 @@ def stream(messages, tools, progress, deep=False):
             max_tokens=5500 if deep else 3600,
             tool_stream=bool(tools),
         )
-    elif provider == "openai":
-        body.update(max_completion_tokens=5500)
     else:
         body.update(max_tokens=4500)
     text = ""
