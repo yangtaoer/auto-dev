@@ -34,11 +34,9 @@
   scrollbar-color: var(--skin-success) var(--skin-surface-alt); scrollbar-width: thin;
 }
 .execution-card-grid {
-  --execution-card-min: 21.25rem;
-  display: grid; grid-template-columns: repeat(auto-fill,minmax(var(--execution-card-min),1fr)); gap: 14px;
-  min-inline-size: var(--execution-card-min); padding: 1px 1px 9px;
+  display: grid; grid-template-columns: repeat(auto-fill, min(100%, 392px)); gap: 14px;
+  padding: 1px 1px 9px;
 }
-@media (max-width: 600px) { .execution-card-grid { --execution-card-min: 19rem; } }
 .execution-card {
   --execution-scan-color: var(--skin-success, var(--skin-accent));
   --execution-scan-wake: transparent;

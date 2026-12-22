@@ -535,15 +535,6 @@
     const panel = document.getElementById('task-panel-' + event.detail.stage);
     if (panel && !panel.hidden) reveal(panel);
   });
-  document.getElementById('dashboard-statistics')?.addEventListener('toggle', event => {
-    if (!event.target.open) return;
-    const group = document.getElementById('metrics');
-    if (group.dataset.motionValues) {
-      const values = group.dataset.motionValues.split(',');
-      delete group.dataset.motionValues;
-      metrics(group, values);
-    }
-  });
   document.addEventListener('autodev:appearance', configure);
   media.addEventListener('change', configure);
   document.addEventListener('visibilitychange', () => {

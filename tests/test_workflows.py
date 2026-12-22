@@ -1863,6 +1863,24 @@ else:
         self.assertIn("today_total", dashboard["stats"])
         self.assertIsNone(dashboard["capacity"]["limit"])
 
+    def test_dashboard_has_one_permanent_statistics_strip_in_the_topbar(self) -> None:
+        page = self.client.get("/").text
+        topbar = page.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
+        self.assertEqual(page.count('id="dashboard-statistics"'), 1)
+        self.assertIn('id="dashboard-statistics"', topbar)
+        self.assertNotIn("<details", topbar)
+        self.assertEqual(topbar.count('data-stat="'), 5)
+        for key, label in (
+            ("today_total", "今日任务"), ("success", "累计完成"), ("executing", "运行中"),
+            ("waiting_input", "待补充"), ("waiting_merge", "待合并"),
+        ):
+            self.assertIn(f'data-stat="{key}"', topbar)
+            self.assertIn(label, topbar)
+        self.assertIn("套餐剩余", topbar)
+        self.assertIn('aria-controls="quota-details"', topbar)
+        self.assertIn('id="quota-details"', topbar)
+        self.assertIn('id="dashboard-recent"', page)
+
     def test_failed_task_can_be_retried_with_original_delivery_context(self) -> None:
         project_id = self.create_project("test-retry", "product_manual_review")
         created = self.client.post(
@@ -2510,6 +2528,9 @@ else:
         pm_page = self.client.get("/")
         self.assertNotIn("<span>自主项目</span>", pm_page.text)
         self.assertIn('id="project-guide"', pm_page.text)
+        self.assertIn('data-stat="attention"', pm_page.text)
+        self.assertIn('data-stat="success"', pm_page.text)
+        self.assertNotIn('id="devcore-quota"', pm_page.text)
         self.assertIn("支持项目与别名", pm_page.text)
         self.assertEqual(pm_page.text.count(f"V{app.version}"), 1)
         self.assertNotIn("系统版本 / VERSION", pm_page.text)

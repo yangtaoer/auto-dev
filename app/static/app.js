@@ -422,30 +422,36 @@ function flushOrbTransitions() {
 }
 let dashboardHasCards = null;
 function syncDashboardFold(hasCards){
-  if(dashboardHasCards===hasCards)return;
-  dashboardHasCards=hasCards;
-  for(const id of ['dashboard-statistics','dashboard-recent']){
-    const section=document.getElementById(id);
-    if(section)section.open=!hasCards;
-  }
+  // Only change the default on transitions, so polling respects a manual toggle.
+  if (dashboardHasCards === hasCards) return;
+  dashboardHasCards = hasCards;
+  document.getElementById('dashboard-recent').open = !hasCards;
+}
+function renderDashboardStatistics({stats, counts, runners}){
+  const metrics = document.getElementById('metrics');
+  const values = {
+    ...stats,
+    attention: (counts.failed || 0) + (counts.waiting_approval || 0) + (counts.waiting_input || 0),
+  };
+  const numbers = Array.from(metrics.querySelectorAll('[data-stat]'), item => {
+    const value = values[item.dataset.stat] ?? 0;
+    item.querySelector('b').textContent = value.toLocaleString('zh-CN');
+    return value;
+  });
+  const quota = document.getElementById('devcore-quota');
+  if (quota) numbers.push(renderDevCoreQuota(quota, runners || []));
+  window.AutoDevMotion?.metrics(metrics, numbers);
 }
 function renderDashboard(){
   if(document.body.dataset.view&&document.body.dataset.view!=='dashboard'){
     document.body.classList.toggle('has-active-runs',state.dashboard.active.length>0);
     syncSidebarOrbState(state.dashboard.active,state.dashboard.runners||[]);flushOrbTransitions();return;
   }
-  const c=state.dashboard.counts;
-  const delivered=c.delivered||0, waiting=c.waiting_merge||0, failed=c.failed||0;
-  const stats=state.dashboard.stats||{};
-  const active=stats.executing||0;
-  const metricData=USER.role==='admin'?[['当日任务',stats.today_total||0,'accent'],['任务总量',stats.total||0,''],['成功交付',stats.success||0,''],['失败 / 驳回',stats.failed||0,'danger'],['系统执行中',active,'accent'],['待补充',stats.waiting_input||0,'attention'],['等待合并',stats.waiting_merge||0,'warn']]:[['系统执行中',active,'accent'],['等待合并',waiting,'warn'],['已交付',delivered,''],['需要关注',failed+(c.waiting_approval||0)+(c.waiting_input||0),'attention']];
-  const metrics=document.querySelector('#metrics');metrics.classList.toggle('admin-metrics',USER.role==='admin');metrics.innerHTML=metricData.map(([l,v,k])=>`<div class="metric ${k} ${l==='运行中'&&Number(v)>0?'live':''}"><span>${l}</span><div class="metric-value"><b>${String(v).padStart(2,'0')}</b><small>个</small></div></div>`).join('');
-  renderDevCoreQuota();
+  renderDashboardStatistics(state.dashboard);
   const activeEl=document.querySelector('#active-runs'),activePipeline=document.querySelector('#active-pipeline');
   const cards=state.dashboard.active;
   activePipeline.hidden=!cards.length;
   syncDashboardFold(cards.length>0);
-  window.AutoDevMotion?.metrics(metrics, metricData.map(([, value]) => value));
   renderActiveRuns(activeEl,cards);
   document.body.classList.toggle('has-active-runs',cards.length>0);
   document.querySelector('#active-summary').textContent=`${cards.length} 个任务`;
@@ -483,7 +489,53 @@ function renderRecentTasks(){
   const reset=document.querySelector('#reset-recent-filters');if(reset)reset.disabled=!active;
   bindRows();
 }
-function renderDevCoreQuota(){const el=document.querySelector('#devcore-quota');if(!el)return;const runners=state.dashboard.runners||[];const runner=runners.find(r=>r.online&&r.devcore_usage?.available)||runners.find(r=>r.devcore_usage?.available);if(!runner){el.innerHTML='<div><p class="eyebrow">研发容量 / DEVCORE CAPACITY</p><h2>套餐信息暂不可用</h2></div><span class="muted">执行器上线后自动同步</span>';return}const usage=runner.devcore_usage,primary=usage.primary||{},remaining=primary.remaining_percent,used=primary.used_percent??0,credits=usage.credits||{},plan=String(usage.plan_type||'unknown').toUpperCase();const reset=primary.resets_at?new Intl.DateTimeFormat('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(primary.resets_at*1000)):'—';const balance=credits.unlimited?'无限':(credits.balance??'0');el.innerHTML=`<div class="quota-copy"><p class="eyebrow">研发容量 / DEVCORE CAPACITY / ${escapeHtml(runner.runner_id)}</p><h2>${escapeHtml(plan)} 套餐</h2><span>周期重置 ${escapeHtml(reset)} · 额外余额 ${escapeHtml(balance)}</span></div><div class="quota-meter"><div class="quota-number"><b>${remaining??'—'}%</b><span>套餐剩余</span></div><div class="quota-track"><i style="width:${Math.max(0,Math.min(100,100-used))}%"></i></div><small>数据更新时间 ${fmt(usage.updated_at)}</small></div>`}
+function renderDevCoreQuota(quota, runners){
+  const runner = runners.find(r => r.online && r.devcore_usage?.available)
+    || runners.find(r => r.devcore_usage?.available);
+  const usage = runner?.devcore_usage;
+  const primary = usage?.primary || {};
+  const remaining = primary.remaining_percent ?? (Number.isFinite(primary.used_percent) ? 100 - primary.used_percent : null);
+  const percent = Number.isFinite(remaining) ? Math.min(100, Math.max(0, remaining)) : null;
+  const label = percent == null ? '—' : `${percent}%`;
+  quota.querySelector('button b').textContent = label;
+  quota.style.setProperty('--remaining', `${percent ?? 0}%`);
+  const details = quota.querySelector('#quota-details');
+  if (!runner) {
+    details.innerHTML = '<strong>套餐信息暂不可用</strong><small>执行器上线后自动同步</small>';
+    return label;
+  }
+  const credits = usage.credits || {};
+  const reset = primary.resets_at ? fmt(primary.resets_at * 1000) : '—';
+  const plan = usage.plan_type ? `${String(usage.plan_type).toUpperCase()} 套餐` : '—';
+  details.innerHTML = `
+    <div><strong>研发容量</strong><span>${escapeHtml(plan)}</span></div>
+    <div>套餐剩余<b>${label}</b></div>
+    <div class="quota-bar" aria-hidden="true"></div>
+    <div>执行器<span>${escapeHtml(runner.runner_id)}</span></div>
+    <div>周期重置<span>${reset}</span></div>
+    <div>额外余额<span>${credits.unlimited ? '无限' : escapeHtml(credits.balance ?? '0')}</span></div>
+    <small>更新于 ${fmt(usage.updated_at)}</small>`;
+  return label;
+}
+
+function bindQuotaDetails(quota){
+  if (!quota) return;
+  const button = quota.querySelector('button');
+  const details = quota.querySelector('#quota-details');
+  let pinned = false;
+  function show(open){
+    if (!open) pinned = false;
+    button.setAttribute('aria-expanded', String(open));
+    details.hidden = !open;
+  }
+  quota.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(true); });
+  quota.addEventListener('pointerleave', () => { if (!pinned) show(false); });
+  button.addEventListener('click', () => { pinned = !pinned; show(pinned); });
+  document.addEventListener('pointerdown', e => { if (!details.hidden && !quota.contains(e.target)) show(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') show(false); });
+  button.addEventListener('blur', () => show(false));
+  document.addEventListener('autodev:view', () => show(false));
+}
 function activeRunKey(r){return `${r.record_type==='intake'||r.intake_id?'intake':'request'}:${r.intake_id||r.id}`}
 function runVisualStatus(r){return r.display_status||r.status}
 function openRun(run) {
@@ -1335,6 +1387,7 @@ function openUser(user = null) {
 async function toggleUser(user){if(!user||user.id===USER.id)return;if(user.active&&!confirm(`确认禁用账号“${user.display_name}”？禁用后该账号会立即退出登录。`))return;try{await api(`/api/users/${user.id}`,{method:'PUT',body:JSON.stringify({username:user.username,display_name:user.display_name,emails:user.emails||[user.email],role:user.role,active:!user.active})});toast(user.active?'账号已禁用':'账号已启用');await refresh()}catch(err){toast(err.message)}}
 function closeModals(){document.querySelectorAll('.modal-backdrop').forEach(x=>x.hidden=true)}
 
+bindQuotaDetails(document.getElementById('devcore-quota'));
 document.querySelectorAll('.nav-item[data-view]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.view));
 document.querySelectorAll('[data-view-link]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.viewLink));
 document.querySelector('#orb-activity-console').addEventListener('click',toggleSidebarTasks);
