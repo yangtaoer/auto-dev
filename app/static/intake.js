@@ -2,8 +2,18 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const api = '/api/stories';
+  const mobile = document.body.classList.contains('qa-mobile');
   const phone = matchMedia('(max-width:750px)');
   const q = $('query');
+  // Older embedded browsers support getRandomValues but not randomUUID.
+  function jobId(){
+    if(crypto.randomUUID)return crypto.randomUUID();
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    bytes[6]=(bytes[6]&15)|64;
+    bytes[8]=(bytes[8]&63)|128;
+    const hex=Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');
+    return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+  }
   const node = (tag, text, cls) => {
     const el = document.createElement(tag);
     if (cls) el.className = cls;
@@ -45,7 +55,10 @@
     if(data instanceof FormData) init.body=data;
     else if(data){init.body=JSON.stringify(data);init.headers={'Content-Type':'application/json'};}
     const res=await fetch(url,init);
-    if(res.status===401){location.assign('/login?story=1');throw Error('请重新登录');}
+    if(res.status===401){
+      if(mobile)location.reload();else location.assign('/login?story=1');
+      throw Error('请重新登录');
+    }
     const result=await res.json();
     if(!res.ok) throw Error(typeof result.detail==='string'?result.detail:'请核对输入内容后重试');
     return result;
@@ -65,6 +78,30 @@
     }
   });
   rail(false);
+  if(mobile){
+    $('tab-intake').onclick=e=>{e.preventDefault();rail(false);};
+    const viewport=window.visualViewport;
+    const fit=()=>{
+      const typing=document.activeElement?.matches('textarea,input:not([type=radio],[type=checkbox],[type=file])');
+      const height=viewport?.height||innerHeight;
+      const keyboard=typing&&(innerHeight-height>100||height<550)&&(!viewport||viewport.scale===1);
+      document.body.classList.toggle('qa-keyboard',!!keyboard);
+      if(keyboard)document.body.style.setProperty('--qa-app-height',Math.round(height)+'px');
+      else document.body.style.removeProperty('--qa-app-height');
+    };
+    viewport?.addEventListener('resize',fit);
+    window.addEventListener('focusin',fit);
+    window.addEventListener('focusout',()=>requestAnimationFrame(fit));
+    window.addEventListener('pageshow',e=>{
+      if(e.persisted)location.reload();
+    });
+    document.addEventListener('autodev:pat-changed',()=>{
+      if($('work').dataset.page==='review'&&!busy()){
+        // The old review is bound to the previous TFS identity.
+        panel('chat');render();submit('review');
+      }else toast('个人 PAT 设置已更新');
+    });
+  }
   document.addEventListener('autodev:appearance',()=>{
     const follow=nearLatest();
     resize();
@@ -117,6 +154,8 @@
     $('stop').hidden=!busy()||sending||draft?.job?.kind==='create';
     $('edit').disabled=disabled;
     $('preview').disabled=disabled||!!draft?.blockers?.length||!!draft?.files?.length||!!stagedFiles.length;
+    if($('reviewStory'))$('reviewStory').hidden=$('preview').disabled;
+    if(mobile)$('mobilePat').disabled=busy();
     $('preview').title=draft?.blockers?.join('，')||'核对 TFS 录入信息';
     $('create').disabled=disabled;
     $('new').disabled=sending;
@@ -161,6 +200,7 @@
       if(busy()){currentText=d.job.text||'';q.value='';}
       render();
       if(busy())watch();
+      else if(mobile&&d?.created_item)panel('draft');
       else if(d?.review?.id&&d.job?.kind==='review'&&d.job.status==='completed')showReview();
     }catch(e){error(e);}
   }
@@ -175,7 +215,7 @@
     if($('currentQuestion'))controls();
     resize();
   };
-  q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!phone.matches){e.preventDefault();$('sendForm').requestSubmit();}};
+  q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!mobile&&!phone.matches){e.preventDefault();$('sendForm').requestSubmit();}};
 
   function askProject(answer,original) {
     clearInterval(waitClock);$('dialogue').replaceChildren();
@@ -215,7 +255,6 @@
     if(draft.created_item){
       target.append(link('已创建 TFS #'+draft.created_item+' ↗',draft.item_url));
       $('develop').onclick=()=>{
-        const mobile=new URL(location.href).searchParams.get('mobile')==='1';
         location.assign((mobile?'/mobile/#submit/':'/#develop/')+draft.created_item);
       };
     }
@@ -331,6 +370,10 @@
         if(active&&!busy()&&!frozen()&&draft.pending.includes(m.question.text))questionView(el,m.question);
         else el.append(node('p',m.question.text));
       }
+      if(mobile&&active&&!busy()&&!frozen()&&!draft.blockers.length){
+        const action=button('核对并提交到 TFS →',()=>$('preview').click(),'primary');
+        action.id='reviewStory';el.append(action);
+      }
       list.append(wrapper);
     });
     if(busy())waitingTurn(list,stage);
@@ -439,7 +482,7 @@
         await ensure(key);
       }
       if(stagedFiles.length){progress('正在上传附件');await uploadPending();}
-      const payload={kind,id:crypto.randomUUID(),revision:draft.revision,text,...extra};
+      const payload={kind,id:jobId(),revision:draft.revision,text,...extra};
       lastDoc=draft.document;
       draft=await request(api+'/'+draft.id+'/jobs','POST',payload);
       if($('importDialog').open)$('importDialog').close();
@@ -550,7 +593,7 @@
       node('div',parent.state+' · '+parent.area,'featureMeta'));
     if(parent.epic)el.append(node('label','长篇故事'),link('#'+parent.epic.id+' '+parent.epic.title+' ↗',parent.epic.url));
     el.append(node('label','TFS 创建人'),node('div',identity.name+(identity.personal?' · 本人 PAT':' · 平台服务账号')));
-    el.append(link('设置个人 PAT ↗','/#my-tfs'));
+    el.append(mobile?button('设置个人 PAT',()=>$('mobilePat').click(),'flat patAction'):link('设置个人 PAT ↗','/#my-tfs'));
     for(const [k,v] of Object.entries(r.fields)){
       const label=node('label',k==='区域路径'?'区域':k==='迭代路径'?'迭代':k);
       const choices=r.choices[k];

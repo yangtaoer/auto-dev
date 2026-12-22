@@ -3,7 +3,7 @@
   z-index: 3;
   inset: auto 0 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 2px;
   max-width: 640px;
   margin: 0 auto;

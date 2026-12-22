@@ -62,8 +62,8 @@
         await load('PUT',{runner:w.runner,key_id:w.key_id,suffix:pat.slice(-4),envelope:btoa(String.fromCharCode(...new Uint8Array(ciphertext)))});
       }
       root.close();
-      window.toast?.(remove?'个人 PAT 已移除':'个人 PAT 已加密保存，录入前将核对创建身份');
       document.dispatchEvent(new CustomEvent('autodev:pat-changed'));
+      if(typeof window.toast==='function')window.toast(remove?'个人 PAT 已移除':'个人 PAT 已加密保存，录入前将核对创建身份');
     }catch{error();}
     finally{busy=false;field.value='';select.disabled=false;}
   }
@@ -71,6 +71,7 @@
   el('pat-form').onsubmit=e=>{e.preventDefault();change(false);};
   el('remove-pat').onclick=()=>change(true);
   function toggleMenu(open){
+    if(!menu||!trigger)return;
     menu.hidden=!open;
     trigger.setAttribute('aria-expanded',String(open));
     if(open){
@@ -79,14 +80,16 @@
       menu.style.right=Math.max(10,Math.min(innerWidth-menu.offsetWidth-10,innerWidth-rect.right))+'px';
     }
   }
-  trigger.addEventListener('click',()=>toggleMenu(menu.hidden));
-  document.addEventListener('click',e=>{
-    if(!menu.hidden&&!menu.contains(e.target)&&!trigger.contains(e.target))toggleMenu(false);
-  });
-  document.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&!menu.hidden){toggleMenu(false);trigger.focus();}
-  });
-  window.addEventListener('resize',()=>toggleMenu(false));
+  if(menu&&trigger){
+    trigger.addEventListener('click',()=>toggleMenu(menu.hidden));
+    document.addEventListener('click',e=>{
+      if(!menu.hidden&&!menu.contains(e.target)&&!trigger.contains(e.target))toggleMenu(false);
+    });
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&!menu.hidden){toggleMenu(false);trigger.focus();}
+    });
+    window.addEventListener('resize',()=>toggleMenu(false));
+  }
   async function open(){
     if(busy||root.open)return;
     toggleMenu(false);

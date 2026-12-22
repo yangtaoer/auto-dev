@@ -6,6 +6,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 import hmac
 import json
+import secrets
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -27,7 +28,12 @@ from starlette.concurrency import run_in_threadpool
 from .config import settings
 from .db import get_session_user, row, rows, transaction, utc_now
 from .main import current_user, learning_call, runner_auth, templates
-from .services import intake as domain, project_qa_material as material, ui_preferences
+from .services import (
+    intake as domain,
+    project_qa_material as material,
+    ui_media,
+    ui_preferences,
+)
 
 router = APIRouter()
 PRIVATE = {
@@ -58,11 +64,35 @@ Runner = Annotated[str, Depends(runner)]
 
 @router.get("/requirements")
 def workspace(request: Request):
+    if request.query_params.get("mobile") == "1":
+        # Previous mobile clients and bookmarks used the desktop path.
+        target = "/mobile/?view=intake"
+        if draft := request.query_params.get("draft"):
+            try:
+                target += "&draft=" + str(UUID(draft))
+            except ValueError:
+                pass
+        return RedirectResponse(target, 303, headers=PRIVATE)
     actor = get_session_user(request.cookies.get("autodev_session"))
     if not actor:
         return RedirectResponse("/login?story=1", 303)
+    return render_intake(request, actor)
+
+
+def render_intake(request: Request, actor: dict, *, mobile: bool = False):
     appearance = ui_preferences.get(actor["id"])
     theme = appearance["theme_id"]
+    nonce = secrets.token_urlsafe(24) if mobile else ""
+    headers = PRIVATE.copy()
+    if mobile:
+        headers["Cache-Control"] = "no-store"
+        headers["X-Frame-Options"] = "DENY"
+        headers["Content-Security-Policy"] = (
+            f"default-src 'none'; script-src 'self' 'nonce-{nonce}'; "
+            "style-src 'self' 'unsafe-inline'; font-src 'self' data:; "
+            f"img-src 'self' data: blob: {ui_media.bundle()['origin']}; "
+            "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        )
     return templates.TemplateResponse(
         request,
         "intake.html",
@@ -72,9 +102,11 @@ def workspace(request: Request):
             "appearance_style": ui_preferences.style(theme, actor["id"]),
             "appearance_theme": ui_preferences.theme(theme, actor["id"]),
             "user": {"id": actor["id"], "role": actor["role"]},
-            "home": "/mobile/#submit" if request.query_params.get("mobile") else "/",
+            "home": "/mobile/" if mobile else "/",
+            "mobile_workspace": "intake" if mobile else "",
+            "script_nonce": nonce,
         },
-        headers=PRIVATE,
+        headers=headers,
     )
 
 

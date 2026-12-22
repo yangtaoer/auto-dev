@@ -57,9 +57,10 @@ def check(response, status):
             from uuid import uuid4
 
             with TestClient(app) as mobile, TestClient(app) as desktop, TestClient(app) as legacy:
-                for view in ("qa", "release"):
+                for view in ("qa", "release", "intake"):
                     page = mobile.get("/mobile/", params={"view": view})
                     assert f'data-mobile-target="{view}"' in page.text
+                    assert 'id="sendForm"' not in page.text
                     assert 'id="login-form"' in page.text and 'id="system-release-form"' not in page.text
                 payload = {"username": "pm", "password": "mobile-fixture-pm"}
                 signed_in = mobile.post("/api/mobile/login", json=payload)
@@ -81,6 +82,23 @@ def check(response, status):
                     release = mobile.get("/mobile/?view=release")
                     assert 'id="system-release-form"' in release.text and 'id="system-release-history"' in release.text
                     assert qa.headers["cache-control"] == release.headers["cache-control"] == "no-store"
+                    intake = mobile.get("/mobile/?view=intake")
+                    for screen in [mobile.get("/mobile/"), qa, release, intake]:
+                        assert 'id="tab-intake" href="/mobile/?view=intake"' in screen.text
+                        assert '/requirements?mobile' not in screen.text
+                    assert 'id="sendForm"' in intake.text and 'id="create"' in intake.text
+                    assert 'id="personal-pat"' in intake.text and 'id="profile-menu"' not in intake.text
+                    assert 'href="/mobile/" aria-label="返回工作台"' in intake.text
+                    assert 'id="tab-intake" href="/mobile/?view=intake" aria-label="需求助手" aria-current="page"' in intake.text
+                    assert 'id="tab-submit" href="/mobile/#submit"' in intake.text
+                    assert intake.headers["cache-control"] == "no-store"
+                    assert "frame-ancestors 'none'" in intake.headers["content-security-policy"]
+                    assert "'nonce-" in intake.headers["content-security-policy"]
+                    assert "Max-Age" in intake.headers["set-cookie"]
+                    draft = "12345678-1234-1234-1234-123456789abc"
+                    legacy_story = mobile.get(f"/requirements?mobile=1&draft={draft}", follow_redirects=False)
+                    assert legacy_story.headers["location"] == f"/mobile/?view=intake&draft={draft}"
+                    check(mobile.get("/api/stories"), 200)
                     conversation = str(uuid4())
                     qa_api = "/api/project-qa/conversations"
                     check(mobile.post(qa_api, json={"id": conversation}), 201)
@@ -89,7 +107,7 @@ def check(response, status):
                     token = mobile.cookies.get("autodev_session")
                     check(mobile.post("/api/auth/logout"), 200)
                     mobile.cookies.set("autodev_session", token)
-                    for path in ("/api/mobile/session", qa_api, "/api/system-releases"):
+                    for path in ("/api/mobile/session", qa_api, "/api/system-releases", "/api/stories"):
                         check(mobile.get(path), 401)
                 previous = db.row("SELECT * FROM users WHERE username='pm'")
                 with TestClient(app) as admin:

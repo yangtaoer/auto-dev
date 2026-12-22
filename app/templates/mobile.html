@@ -36,7 +36,7 @@
       <canvas data-ribbon="banner" aria-hidden="true"></canvas>
       <div class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt=""> AutoDev</div>
       <h1>任务工作台</h1>
-      <p>提交任务、系统问答和发版都在一个工作台。</p>
+      <p>梳理需求、创建 TFS、发起研发，随时跟进进度。</p>
     </div>
     <form id="login-form" class="panel form" method="post" action="/api/mobile/login">
       <label for="username">AutoDev 账号</label>
@@ -101,7 +101,7 @@
             <label for="work-item">TFS 需求编号</label>
             <input id="work-item" name="work_item_id" inputmode="numeric" pattern="[0-9]+" maxlength="16"
                    placeholder="已有编号可直接输入" autocomplete="off">
-            <a id="mobile-intake" class="text-button" href="/requirements?mobile=1">还没有编号？用需求助手创建 →</a>
+            <a id="mobile-intake" class="text-button" href="/mobile/?view=intake">还没有编号？用需求助手创建 →</a>
             <label for="task-project">归属项目</label>
             <select id="task-project" name="project_id">
               <option value="">自动识别</option>
@@ -151,7 +151,10 @@
           <div><h2 id="account-name"></h2><p id="account-username"></p></div>
           <span id="account-role" class="role"></span>
         </div>
-        <div class="panel app-info" aria-label="版本与更新">
+        <div class="panel app-info" aria-label="个人设置和版本">
+          <a class="app-info-row" href="/mobile/?view=intake#my-tfs">
+            <span>个人 TFS 令牌</span><span>设置 PAT →</span>
+          </a>
           <div class="app-info-row">
             <span>{{ 'App 版本' if native_app_version else '工作台版本' }}</span>
             <strong id="installed-app-version">{{ native_app_version or app_version }}</strong>

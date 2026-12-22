@@ -284,3 +284,44 @@ html[data-density=comfortable] .story .response{margin-block:1.7em}
  .story #projectQuestion .response{gap:.4em}
  .story #work[data-page=identify] #send{margin-left:auto}
 }
+
+/* The app navigation already accounts for the bottom safe area. */
+.story.qa-mobile #composer{padding-bottom:0}
+.story.qa-mobile .qa-top :is(#rail,#quickNew,#mobilePat,#open-appearance){min-width:38px;min-height:38px}
+.story.qa-mobile #toast{bottom:calc(74px + env(safe-area-inset-bottom));font-size:14px}
+.story.qa-mobile #reviewStory{margin-top:.95em;min-height:44px}
+.story.qa-mobile #inputs .patAction{justify-self:start;color:var(--story-green);padding-inline:0;text-decoration:underline;text-underline-offset:3px}
+.story.qa-mobile #pat-form #save-pat{background:var(--story-green);color:var(--qa-surface)}
+.story.qa-mobile #pat-form #paste-pat{color:var(--story-green)}
+.story.qa-mobile #pat-form .pat-entry{flex-wrap:nowrap}
+.story.qa-mobile #pat-form #pat-input{border-radius:9px}
+.story.qa-mobile .qa-shell[data-history=open]{z-index:2}
+.story.qa-mobile.qa-keyboard #dashboard-statistics{display:none}
+.story.qa-mobile.qa-keyboard #chat{padding-bottom:6px}
+.story.qa-mobile.qa-keyboard #work[data-page=start] #chat{padding-top:14px;justify-content:end}
+.story.qa-mobile.qa-keyboard #welcome{display:none}
+.story.qa-mobile.qa-keyboard #tabs{margin-block:3px}
+@media(max-width:980px){
+ .story.qa-mobile #reviewBar{gap:8px;padding:8px 12px}
+ .story.qa-mobile #reviewBar b{font-size:1em;padding-left:10px}
+ .story.qa-mobile #work[data-page=review] :is(#paper,#fields){padding-inline:16px}
+ .story.qa-mobile #work[data-page=review] #fieldScroll{min-width:0;overflow-wrap:anywhere}
+ .story.qa-mobile #inputs :is(input,select),.story.qa-mobile dialog :is(input,textarea,select){font-size:16px}
+ .story.qa-mobile #actions{gap:8px;padding-block:12px}
+ .story.qa-mobile #actions button{min-width:0;padding-inline:6px}
+ .story.qa-mobile .paperTop{padding-block:10px}
+ .story.qa-mobile .paperTop h2{font-size:1.06em}
+ .story.qa-mobile #doc{padding-block:1em}
+ .story.qa-mobile #doc h2{font-size:1.15em}
+}
+@media(max-width:380px){
+ .story.qa-mobile .qa-top :is(#rail,#quickNew,#mobilePat,#open-appearance){min-width:33px}
+ .story.qa-mobile .qa-top-title{gap:1px}
+ .story.qa-mobile .qa-top h1{padding-left:1px}
+ .story.qa-mobile .qa-top-controls{gap:2px}
+ .story.qa-mobile #workbench{min-width:31px}
+ .story.qa-mobile .qa-top button{padding-inline:4px;gap:2px}
+ .story.qa-mobile #pat-form footer{gap:6px}
+ .story.qa-mobile #pat-form footer button{padding-inline:9px}
+ .story.qa-mobile .bar #send{gap:2px}
+}

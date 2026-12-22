@@ -1,8 +1,10 @@
+{% if not mobile_workspace %}
 <div id="profile-menu" class="profile-menu" hidden>
   <div class="user-caption"><b>{{user.display_name}}</b><small>{{user.username}}</small></div>
   <button type="button" data-pat-open><svg aria-hidden="true"><use href="/static/editorial-icons.svg#lock"/></svg>设置个人 PAT</button>
   <button type="button" id="logout"><svg aria-hidden="true"><use href="/static/editorial-icons.svg#arrow-right"/></svg>退出登录</button>
 </div>
+{% endif %}
 <dialog id="personal-pat" aria-labelledby="pat-title">
   <form id="pat-form" autocomplete="off">
     <header>

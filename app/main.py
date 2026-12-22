@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.89",
+    version="1.0-Beta.90",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -3258,7 +3258,7 @@ app.mount("/official", StaticFiles(directory=OFFICIAL_SITE, html=True), name="of
 @app.get("/mobile/", response_class=HTMLResponse)
 def mobile_page(request: Request):
     view = request.query_params.get("view", "")
-    if view not in {"qa", "release"}:
+    if view not in {"qa", "release", "intake"}:
         view = ""
     token = request.cookies.get(SESSION_COOKIE)
     user = get_session_user(token) if token else None
@@ -3272,6 +3272,10 @@ def mobile_page(request: Request):
             from .project_qa_api import render_workspace
 
             response = render_workspace(request, user, mobile=True)
+        elif view == "intake":
+            from .intake_api import render_intake
+
+            response = render_intake(request, user, mobile=True)
         else:
             response = templates.TemplateResponse(
                 request, "mobile-release.html", {"app_version": app.version, "user": public_user(user), **motion_options},

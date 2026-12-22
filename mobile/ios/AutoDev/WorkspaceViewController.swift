@@ -140,7 +140,7 @@ final class WorkspaceViewController: UIViewController, WKNavigationDelegate, WKD
         // Preserve the form when a user pulls down while filling in a submission.
         let chatOpen = webView.url.flatMap {
             URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems
-        }?.contains(where: { $0.name == "view" && $0.value == "qa" }) == true
+        }?.contains(where: { $0.name == "view" && ($0.value == "qa" || $0.value == "intake") }) == true
         guard webView.url?.fragment != "submit", !chatOpen else {
             refresh.endRefreshing()
             return

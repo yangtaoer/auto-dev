@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 import socket
 import json
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import uvicorn
@@ -120,6 +121,130 @@ def review(self, doc, epic_fields):
         "duplicates": [],
         "dates": {"当前迭代": ["2026-12-21", "2026-12-25"]},
     }
+
+
+def check_app(browser, url, folder, session, secret):
+    """Exercise the same top-level navigation boundary as all three native shells."""
+    page = browser.new_page(
+        viewport={"width": 390, "height": 844},
+        has_touch=True,
+        is_mobile=True,
+        locale="zh-CN",
+        user_agent=(
+            f"Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 AutoDevNative/{main.app.version}"
+            if browser.browser_type.name == "webkit"
+            else f"Mozilla/5.0 (Linux; Android 13; wv) AutoDevNative/{main.app.version} AutoDevUpdater/1"
+        ),
+    )
+    page.set_default_timeout(14000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    def intercept(route):
+        req = route.request
+        if req.is_navigation_request() and urlsplit(req.url).path != "/mobile/":
+            errors.append("Outside mobile workspace: " + urlsplit(req.url).path)
+            return route.abort()
+        if not req.url.startswith(url + "/"):
+            return route.abort()
+        return route.continue_()
+
+    page.route("**/*", intercept)
+    page.add_init_script(
+        """Object.defineProperty(crypto,'randomUUID',{value:undefined})"""
+    )
+
+    def shot(name):
+        page.screenshot(path=folder / ("app-" + name + ".png"), animations="disabled")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), name
+        assert page.evaluate("""() => {
+          const bar=document.querySelector('.app-tabbar');
+          if(!bar || !bar.offsetHeight) return true;
+          return bar.getBoundingClientRect().bottom <= innerHeight+1 &&
+            [...bar.querySelectorAll('a')].every(a=>a.offsetWidth>=44) &&
+            [...document.querySelectorAll('#actions,#composer')].every(el=>!el.offsetHeight ||
+              el.getBoundingClientRect().bottom<=bar.getBoundingClientRect().top+1);
+        }"""), name
+
+    try:
+        page.goto(url + "/mobile/?view=intake")
+        page.locator("#login-form:visible").wait_for()
+        page.context.add_cookies(
+            [{"name": "autodev_session", "value": session, "url": url}]
+        )
+        page.goto(url + "/mobile/#board")
+        page.locator("#tab-intake").click()
+        page.locator("#send:enabled").wait_for()
+        assert page.locator("#tab-intake").get_attribute("aria-current") == "page"
+        shot("start")
+        page.set_viewport_size({"width": 320, "height": 620})
+        shot("small")
+        page.locator("#mobilePat").click()
+        page.locator("#pat-input:enabled").wait_for()
+        assert page.input_value("#pat-input") == ""
+        page.fill("#pat-input", secret)
+        page.locator("#save-pat").click()
+        page.locator("#personal-pat").wait_for(state="hidden")
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.fill("#query", "四川省调网络发令增加 AVC 投退申请语音开关")
+        page.set_input_files(
+            "#attachments",
+            {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"AVC"},
+        )
+        page.locator("#send").click()
+        page.locator(".choice input").first.wait_for()
+        assert "view=intake" in page.url and "draft=" in page.url
+        assert "notes.txt" in page.locator("#dialogue").inner_text()
+        page.get_by_text("自定义回答", exact=True).click()
+        page.fill("#query", "仅发令端可见，受令端不显示。")
+        page.set_viewport_size({"width": 390, "height": 456})
+        page.locator("body.qa-keyboard").wait_for(state="attached")
+        shot("keyboard")
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.locator("#send").click()
+        page.get_by_text("保留上次设置", exact=True).click()
+        shot("choice")
+        page.locator("#send").click()
+        page.locator("#reviewStory:visible").wait_for()
+        shot("ready")
+        page.locator("#reviewStory").click()
+        page.locator("#create:enabled").wait_for()
+        assert "本人 PAT" in page.locator("#inputs").inner_text()
+        assert "#1234" in page.locator("#inputs").inner_text()
+        page.locator(".patAction").click()
+        page.locator("#pat-input:enabled").wait_for()
+        page.fill("#pat-input", secret)
+        with page.expect_response(
+            lambda r: r.url.endswith("/jobs") and r.request.method == "POST"
+        ):
+            page.locator("#save-pat").click()
+        page.locator("#create:enabled").wait_for()
+        assert "本人 PAT" in page.locator("#inputs").inner_text()
+        page.locator("#create").scroll_into_view_if_needed()
+        shot("review")
+        page.locator("#create").click()
+        page.locator("#develop:visible").wait_for()
+        assert "已创建 TFS #12345" in page.locator("#doc").inner_text()
+        shot("created")
+        page.reload()
+        page.locator("#develop").click()
+        page.locator("#submit-button:enabled").wait_for()
+        assert page.input_value("#work-item") == "12345"
+        assert db.row("SELECT count(*) n FROM request_intakes")["n"] == 0
+        shot("prefill")
+        page.locator("#tab-account").click()
+        page.locator('a[href$="#my-tfs"]').click()
+        page.locator("#pat-input:enabled").wait_for()
+        assert not errors, errors
+        print(
+            "app-only navigation, attachment, choices, keyboard, PAT, review and mock TFS handoff OK"
+        )
+    except BaseException:
+        page.screenshot(path=folder / "app-failed.png", animations="disabled")
+        print(errors, page.locator("body").inner_text()[-440:])
+        raise
+    finally:
+        page.context.close()
 
 
 def check(url, folder):
@@ -341,14 +466,15 @@ def check(url, folder):
             page.goto(url + "/mobile/#submit")
             page.locator("#submit-button:enabled").wait_for()
             page.locator("#submit-button").click()
-            page.wait_for_url("**/requirements?mobile=1")
+            page.wait_for_url("**/mobile/?view=intake")
             page.goto(created_url + "&mobile=1")
-            page.locator("#draftTab").click()
+            page.wait_for_url("**/mobile/?view=intake&draft=*")
             page.locator("#develop").click()
             page.locator("#submit-button:enabled").wait_for()
             assert page.input_value("#work-item") == "12345"
             assert db.row("SELECT count(*) n FROM request_intakes")["n"] == 0
             shot("03-mobile-develop")
+            check_app(browser, url, folder, session, secret)
             page.set_viewport_size({"width": 1366, "height": 768})
             page.goto(url + "/project-qa")
             assert not page.locator("#qa-history").is_visible()
