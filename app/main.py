@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.83",
+    version="1.0-Beta.84",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -1652,8 +1652,24 @@ def create_user(payload: UserInput, user: Annotated[dict, Depends(admin_user)]) 
 
 
 @app.get("/api/users")
-def list_users(_: Annotated[dict, Depends(admin_user)]) -> dict:
-    return {"users": [public_user(item) for item in rows("SELECT * FROM users ORDER BY role,display_name")]}
+def list_users(response: Response, _: Annotated[dict, Depends(admin_user)]) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    credentials = {}
+    for item in rows("SELECT owner_id,suffix,updated_at FROM story_credentials ORDER BY updated_at DESC"):
+        suffix = item["suffix"] if len(item["suffix"]) == 4 else ""
+        credentials.setdefault(item["owner_id"], []).append(
+            {"masked": "•••• •••• " + (suffix or "••••"), "updated_at": item["updated_at"]})
+    users = rows("""SELECT u.*, coalesce(r.tasks,0) tasks, coalesce(r.delivered,0) delivered,
+                      r.latest AS last_request_at, coalesce(s.stories,0) stories
+               FROM users u LEFT JOIN (
+                SELECT requester_id,count(*) tasks,sum(status='delivered') delivered,max(created_at) latest
+                FROM visible_delivery_requests GROUP BY requester_id
+               ) r ON r.requester_id=u.id LEFT JOIN (
+                SELECT owner_id,count(created_item) stories FROM story_drafts GROUP BY owner_id
+               ) s ON u.id=s.owner_id ORDER BY u.role,u.display_name""")
+    return {"users": [{**public_user(u), "created_at": u["created_at"], "last_request_at": u["last_request_at"],
+                       "tasks": u["tasks"], "delivered": u["delivered"], "stories": u["stories"],
+                       "pats": credentials.get(u["id"], [])} for u in users]}
 
 
 @app.get("/api/notification-recipients")

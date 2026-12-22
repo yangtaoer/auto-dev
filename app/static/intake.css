@@ -11,7 +11,7 @@ html[data-font-size=large] .story{font-size:clamp(17px,1.3vw,22px)}
 .story *{box-sizing:border-box}
 .story :is(button,select,input,textarea){font:inherit;color:inherit;letter-spacing:normal}
 .story :is(button,select,input,textarea):focus-visible{outline:2px solid var(--story-green);outline-offset:2px}
-.story button,.story .project{border-radius:10px;min-height:42px;border:1px solid var(--qa-line);background:var(--qa-surface);display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 15px;cursor:pointer;font-size:.92em;box-shadow:none;transition:background .15s,border-color .15s}
+.story button{border-radius:10px;min-height:42px;border:1px solid var(--qa-line);background:var(--qa-surface);display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 15px;cursor:pointer;font-size:.92em;box-shadow:none;transition:background .15s,border-color .15s}
 .story button.flat{border:0;padding:5px;background:transparent}
 .story button:not(:disabled):hover{color:var(--story-green);background:var(--story-mint);border-color:var(--story-green)}
 .story button.primary{color:var(--skin-primary-ink,#fff);background:var(--skin-primary-bg,var(--orange));border-color:transparent;font-weight:650}
@@ -34,25 +34,17 @@ html[data-theme=mint-garden] .story .qa-history{background:linear-gradient(135de
 .story .qa-top{padding:10px 1.6vw;min-height:clamp(63px,5vw,85px);background:var(--qa-bg)}
 .story .qa-top h1{font-size:1.52em;border-left:1px solid var(--qa-line);padding-left:.74em;white-space:nowrap}
 .story .qa-top-title{gap:1em}
-.story .project{padding:5px 10px}
-.story .project select{background:var(--qa-surface);border:none;box-shadow:none;min-width:0;padding:0;max-width:16em;cursor:pointer}
 .story #saved{font-size:.8em;color:var(--qa-muted)}
 .story #open-appearance svg{color:var(--story-green)}
 .story #work{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);min-height:0;background:var(--qa-bg);color:var(--qa-ink);overflow:hidden}
-.story #work[data-page=start]{display:block;overflow:auto}
+.story #work:is([data-page=start],[data-page=identify]){display:block;overflow:auto}
 .story #chat,.story #paper{display:flex;min-height:0;min-width:0;flex-direction:column}
 .story #chat{padding:0 clamp(16px,1.65vw,32px) 12px}
-.story :is(#reviewBar,#fields,#tabs),.story #work:not([data-page=start]) :is(#examples,#welcome,#import),.story [data-page=start] :is(#dialogue,#paper,#deep),.story [data-page=review] :is(#chat,#actions){display:none}
-.story [data-page=start] #chat{max-width:1040px;margin:auto;justify-content:center;width:min(85%,1100px);padding-block:clamp(38px,7vh,92px);min-height:100%}
-.story #welcome{text-align:center}
-.story .planet{position:relative;margin:0 auto 1.55em;width:5.7em;height:5.7em}
-.story .planet .orange-avatar{display:block;width:100%;height:100%;filter:drop-shadow(0 6px 5px #cf5e211e)}
-.story .planet i{position:absolute;inset:20% -85%;border:1.4px solid #8ac68699;border-radius:50%;transform:rotate(-15deg);clip-path:polygon(0 0,29% 0,29% 53%,70% 53%,70% 0,100% 0,100% 100%,0 100%)}
-.story .planet i::before,.story .planet i::after{content:"";position:absolute;top:8%;right:14%;width:1.4em;height:.73em;border-radius:90% 0;background:linear-gradient(45deg,#c7e7a7,#7dbe69)}
-.story .planet i::after{left:6%;top:58%;transform:rotate(22deg)}
+.story :is(#reviewBar,#fields,#tabs),.story #work:not([data-page=start]) :is(#welcome,#import),.story [data-page=start] :is(#dialogue,#paper,#deep),.story [data-page=review] :is(#chat,#actions){display:none}
+.story #work:is([data-page=start],[data-page=identify]) #chat{max-width:1000px;margin:auto;justify-content:center;width:min(85%,1100px);padding-block:clamp(38px,7vh,92px);min-height:100%}
+.story #welcome{text-align:center;margin-bottom:clamp(22px,3.1vh,34px)}
 .story :is(h1,h2,h3,p){margin:0;color:inherit}
-.story #welcome h2{font-size:clamp(34px,3.3vw,58px);line-height:1.25;letter-spacing:-.05em;font-weight:800}
-.story #welcome p{color:var(--qa-muted);margin:.6em 0 1.9em;font-size:1.17em}
+.story #welcome h2{font-size:clamp(26px,2.05vw,36px);line-height:1.25;letter-spacing:-.05em;font-weight:800}
 .story #composer{flex:none}
 .story #sendForm{padding:13px 16px;border:1px solid color-mix(in srgb,var(--story-green) 30%,var(--qa-line));border-radius:17px;background:var(--qa-surface);box-shadow:0 7px 25px #1437240c}
 .story #sendForm:focus-within,.story #sendForm.dragging{border-color:var(--story-green);box-shadow:0 6px 20px #32652712}
@@ -60,18 +52,11 @@ html[data-theme=mint-garden] .story .qa-history{background:linear-gradient(135de
 .story [data-page=start] #query{min-height:4em;font-size:1.1em}
 .story .bar,.story #actions{display:flex;align-items:center;gap:.7em;flex-wrap:wrap}
 .story .bar #send,.story .bar #stop{margin-left:auto}
-.story #work:not([data-page=start]) #send{background:var(--story-green);color:var(--qa-surface);border-radius:50%;width:42px;height:42px;padding:0}
-.story #work:not([data-page=start]) #send span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.story #work:not([data-page=start]) #send svg{transform:rotate(-90deg)}
+.story #work[data-page=chat] #send{background:var(--story-green);color:var(--qa-surface);border-radius:50%;width:42px;height:42px;padding:0}
+.story #work[data-page=chat] #send span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.story #work[data-page=chat] #send svg{transform:rotate(-90deg)}
 .story #deep,.story .confirmCheck,.story #resolveBox{display:flex;align-items:center;gap:.4em;font-size:.81em;color:var(--qa-muted)}
 .story input:is([type=radio],[type=checkbox]){width:1.08em;height:1.08em;flex:none;accent-color:var(--story-green)}
-.story #privacy{font-size:.72em;color:var(--qa-muted);margin:7px 5px 0}
-.story #examples{margin:1.9em .9em 0}
-.story #examples p{color:var(--qa-muted);margin-bottom:.3em;font-size:.9em}
-.story button.example{width:100%;border-bottom:1px solid var(--qa-line);border-radius:0;min-height:55px;justify-content:start;gap:1.3em;font-size:1em;text-align:left}
-.story .example svg:first-child{color:var(--story-green)}
-.story .example b{white-space:nowrap}
-.story .example svg:last-child{margin-left:auto;transform:rotate(-45deg);color:var(--qa-muted)}
 .story #files{display:flex;gap:5px;flex-wrap:wrap}
 .story #files button{font-size:.78em;overflow-wrap:anywhere;min-height:30px;padding:.3em .6em}
 .story #dialogue,.story #doc,.story #fields{overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
@@ -147,41 +132,31 @@ html[data-theme=mint-garden] .story .qa-history{background:linear-gradient(135de
  .story #work[data-page=review] :is(#paper,#fields,#doc){overflow:visible;border:none}
  .story #reviewState{display:none}
  .story #reviewBar{position:sticky;top:0;z-index:1}
- .story #work[data-page=start] #chat{width:100%}
+ .story #work:is([data-page=start],[data-page=identify]) #chat{width:100%}
 }
 @media(max-width:750px){
  .story .qa-history{padding:22px 16px}
  .story .qa-top{gap:6px;flex-wrap:nowrap;padding:7px 10px}
  .story .qa-top-title{flex:1;gap:5px;flex-wrap:nowrap}
- .story .project{padding:3px;min-height:35px;flex:1;min-width:0}
- .story .project select{width:100%;font-size:14px}
- .story .project svg{display:none}
  .story .qa-top h1{border:none;font-size:1em;padding-left:0}
  .story .qa-top-controls{flex-shrink:0}
  .story #open-appearance{padding:6px;min-height:36px}
- .story .planet{font-size:.8em}
- .story #welcome p{font-size:.92em}
  .story .bar{gap:3px}
  .story .bar button{font-size:.84em;padding:6px}
  .story #sendForm{padding:10px}
- .story button.example{font-size:.85em;gap:.6em}
  .story #query{font-size:16px}
- .story #examples{margin:1.8em .15em 0}
  .story #composer{padding-bottom:env(safe-area-inset-bottom)}
  .story #editor input,.story #editor textarea{font-size:16px}
 }
 
-.story #manual{font-size:.84em;margin-top:.7em;color:var(--qa-muted)}
 .story .orange-avatar{position:relative;isolation:isolate;border-radius:50%;background:radial-gradient(ellipse at 36% 18%,#fff6d8 0,#ffc756 11%,#ff8d0a 40%,#ff5900 75%,#dd4710);box-shadow:inset .15em -.18em .38em #f9490090,inset -.08em .11em .23em #fff9ef80,0 .36em .28em -.22em #a1502745}
 .story .orange-avatar::before,.story .orange-avatar::after{content:'';position:absolute;top:37%;width:9%;height:22%;border-radius:100%;background:linear-gradient(#574520,#231709 36%,#080704);left:35%;transform:rotate(-5deg)}
 .story .orange-avatar::after{left:58%}
 .story #doc h2{text-wrap:balance}
 .story #work button.primary:disabled{background:var(--qa-line);color:var(--qa-muted);opacity:.8}
 .story .qa-history-item[aria-current=true]{background:var(--skin-nav-active-bg,var(--story-mint))}
-.story .project select:disabled{opacity:1;cursor:default;appearance:none}
 .story .progressText{color:var(--story-green)}
 .story #reviewError:empty{display:none}
-.story #privacy{overflow-wrap:anywhere}
 
 /* Collapsing history gives its space to the conversation. Keep the reading column stable. */
 @media(min-width:981px){
@@ -224,12 +199,10 @@ html:not([data-theme=mint-garden]) .story #chat{position:relative;isolation:isol
 html:not([data-theme=mint-garden]) .story #work{background:linear-gradient(110deg,color-mix(in srgb,var(--skin-bg) 87%,transparent),color-mix(in srgb,var(--skin-bg) 96%,transparent) 77%),var(--skin-sidebar-art) center/cover,var(--skin-bg)}
 html:not([data-theme=mint-garden]) .story #work[data-page=start]{background:linear-gradient(to bottom,color-mix(in srgb,var(--skin-bg) 73%,transparent),color-mix(in srgb,var(--skin-bg) 92%,transparent) 65%),var(--skin-sidebar-art) center/cover,var(--skin-bg)}
 html:not([data-theme=mint-garden]) .story :is(#welcome h2,#doc h2,.qa-top h1){font-family:var(--skin-display)}
-html:not([data-theme=mint-garden]) .story :is(#sendForm,.userText,.choice,.qa-organize,.pendingText,.qa-control,.project,button.primary,#actions button,.confirmActions button){
+html:not([data-theme=mint-garden]) .story :is(#sendForm,.userText,.choice,.qa-organize,.pendingText,.qa-control,button.primary,#actions button,.confirmActions button){
  border-radius:var(--cut);box-shadow:var(--skin-shadow)
 }
 html:not([data-theme=mint-garden]) .story button.primary{color:var(--skin-primary-ink,#261a0d)}
-html:not([data-theme=mint-garden]) .story .planet i{border-color:var(--skin-success);opacity:.77}
-html:not([data-theme=mint-garden]) .story .planet i::before,html:not([data-theme=mint-garden]) .story .planet i::after{background:var(--skin-success);border-radius:50%;height:.75em;width:.75em}
 html:is([data-theme=moon-courtyard],[data-theme=deep-ocean],[data-theme=sky-atelier]) .story{--cut:22px}
 html:is([data-theme=moon-courtyard],[data-theme=deep-ocean]) .story #sendForm{box-shadow:0 0 23px color-mix(in srgb,var(--skin-info) 14%,transparent)}
 html:is([data-theme=paper-workshop],[data-theme=orbital-station]) .story #sendForm{border-style:dashed;border-width:2px}
@@ -238,3 +211,34 @@ html[data-theme=ink-gallery] .story #sendForm{border-color:var(--skin-ink);box-s
 html[data-theme=workshop-custom] .story #work[data-page=start]{background:linear-gradient(color-mix(in srgb,var(--skin-bg) 80%,transparent),color-mix(in srgb,var(--skin-bg) 91%,transparent)),var(--skin-sidebar-art) center/cover,var(--skin-bg)}
 html[data-density=comfortable] .story .response{margin-block:1.7em}
 @media(max-width:750px){.story #quickNew span{display:none}.story .qa-top-controls{gap:3px}.story #featureDialog input{font-size:16px}.story #confirm .confirmActions{position:static}}
+
+.story #workbench{display:inline-grid;place-items:center;min-width:38px;min-height:38px;border-radius:10px;color:var(--qa-ink)}
+.story #workbench:hover{background:var(--story-mint);color:var(--story-green)}
+.story .qa-top-title{gap:clamp(5px,.65vw,12px)}
+.story [data-page=identify] :is(#paper,#dialogue,#deep){display:none}
+.story #projectQuestion{max-width:100%;overflow-wrap:anywhere}
+.story #projectQuestion .userText{max-height:23vh;overflow:auto;white-space:pre-wrap}
+.story #candidateProjects button.flat,.story #reviseRequest{font-size:.84em;text-decoration:underline;text-underline-offset:4px}
+.story #candidateProjects{display:flex;flex-wrap:wrap;gap:.5em;margin-block:1em;max-height:30vh;overflow:auto;padding:3px}
+.story #candidateProjects button{font-size:.88em}
+.story #reviseRequest{color:var(--qa-muted);font-size:.84em}
+.story #welcome .little-orange{position:relative;isolation:isolate;width:clamp(66px,5.4vw,88px);aspect-ratio:1;margin:0 auto 24px}
+.story #welcome .little-orange .orange-avatar{width:100%;height:100%;background:radial-gradient(ellipse at 33% 18%,#fff7dc 0,#ffce68 10%,#ff960b 39%,#ff6204 77%,#d9570b);box-shadow:inset 2px -5px 8px #f9490066,inset -2px 5px 9px #fff3cf80}
+.story .little-orange::after{content:"";position:absolute;inset:100% 15% -10%;border-radius:50%;background:#ba530532;filter:blur(4px);z-index:-1}
+.story .little-orange i{position:absolute;width:32%;height:19%;background:linear-gradient(140deg,#bbdf62,#529237);top:-10%;left:50%;border-radius:100% 5% 100% 0;transform:rotate(6deg);transform-origin:0 100%;box-shadow:inset 1px 2px 3px #e4f79266}
+.story .little-orange i::before{content:"";position:absolute;width:10%;height:66%;background:#7e8f38;left:-5%;top:42%;border-radius:9px;transform:rotate(-22deg)}
+.story .little-orange em{position:absolute;top:63%;left:44%;width:12%;height:7%;border-bottom:2px solid #703d0c;border-radius:0 0 50% 50%}
+@media(prefers-reduced-motion:no-preference){
+ html[data-motion=full] .story .little-orange .orange-avatar{animation:orange-float 3.6s ease-in-out infinite}
+ html[data-motion=full] .story .little-orange .orange-avatar::before,html[data-motion=full] .story .little-orange .orange-avatar::after{animation:orange-blink 5.4s ease-in-out infinite}
+ html[data-motion=full] .story .little-orange::after{animation:orange-shadow 3.6s ease-in-out infinite}
+}
+@keyframes orange-float{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-7px) rotate(4deg)}}
+@keyframes orange-blink{0%,38%,43%,100%{transform:scaleY(1)}40%,41%{transform:scaleY(.12)}}
+@keyframes orange-shadow{50%{transform:scaleX(.76);opacity:.5}}
+@media(max-width:750px){
+ .story .qa-top h1{font-size:1.05em;padding-left:6px}
+ .story .qa-top-title{gap:3px}
+ .story #projectQuestion .response{gap:.4em}
+ .story #work[data-page=identify] #send{margin-left:auto}
+}

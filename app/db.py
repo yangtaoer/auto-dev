@@ -549,6 +549,8 @@ def _prepare_system_releases(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_schema(conn: sqlite3.Connection) -> None:
+    if "suffix" not in {c["name"] for c in conn.execute("PRAGMA table_info(story_credentials)")}:
+        conn.execute("ALTER TABLE story_credentials ADD COLUMN suffix TEXT NOT NULL DEFAULT ''")
     """Apply additive migrations so an existing local database remains usable."""
     user_columns = {item["name"] for item in conn.execute("PRAGMA table_info(users)")}
     if "qa_local_access" not in user_columns:

@@ -23,10 +23,9 @@
   const button = (label,fn,cls='flat') => {
     const el=node('button',label,cls); el.type='button'; el.onclick=fn; return el;
   };
-  let projects=[], drafts=[], draft=null, generation=0, channel, retry, toastTimer, sending=false;
-  let currentText='', lastDoc=null, changed=false, projectTouched=false;
+  let projects=[], drafts=[], draft=null, generation=0, channel, retry, toastTimer, sending=false, loading=true;
+  let currentText='', lastDoc=null, changed=false, routing=null, stagedFiles=[];
   const memory='story-'+window.__USER__.id+'-';
-  const getProject=()=>projects.find(p=>p.project_key===$('project').value);
   const busy=()=>sending||['queued','running'].includes(draft?.job?.status);
   const frozen=()=>Boolean(draft?.locked||draft?.created_item);
   function toast(t) {
@@ -87,16 +86,11 @@
     if(!target.childElementCount)target.append(node('p',term?'无匹配需求':'尚无草稿','qa-history-note'));
   }
   $('qa-search').oninput=historyList;
-  async function index(first=false) {
+  async function index() {
     const data=await request(api);
     drafts=data.drafts; projects=data.projects;
-    if(first) {
-      $('project').replaceChildren(...projects.map(p=>new Option(p.name,p.project_key)));
-      const key=localStorage.getItem(memory+'project')||'sichuan-dispatch-network-command';
-      if(projects.some(p=>p.project_key===key)) $('project').value=key;
-      if(!projects.length)error(Error('本机尚未同步项目目录'));
-    }
     historyList(); controls();
+    if(!projects.length)error(Error('当前没有可用项目，请联系管理员同步项目目录。'));
   }
   function remember() {
     sessionStorage.setItem(memory+(draft?.id||'new'),q.value);
@@ -105,23 +99,19 @@
     q.style.height='auto'; q.style.height=Math.min(q.scrollHeight,innerHeight*.18)+'px';
   }
   function controls() {
-    const disabled=busy()||frozen(), p=getProject();
-    $('project').disabled=!!draft||sending;
+    const disabled=busy()||frozen()||loading;
     $('send').hidden=busy();
-    $('send').disabled=disabled||!p;
-    $('manual').disabled=$('attach').disabled=$('research').disabled=$('import').disabled=disabled||!p;
-    document.querySelectorAll('.choose button,.choice input,.example').forEach(b=>b.disabled=disabled);
+    $('send').disabled=$('attach').disabled=$('research').disabled=$('import').disabled=disabled||!projects.length;
+    document.querySelectorAll('.choose button,.choice input,#projectQuestion button,#files button').forEach(b=>b.disabled=disabled);
     $('stop').hidden=!busy()||sending||draft?.job?.kind==='create';
     $('edit').disabled=disabled;
-    $('preview').disabled=disabled||!!draft?.blockers?.length||!!draft?.files?.length;
+    $('preview').disabled=disabled||!!draft?.blockers?.length||!!draft?.files?.length||!!stagedFiles.length;
     $('preview').title=draft?.blockers?.join('，')||'核对 TFS 录入信息';
     $('create').disabled=disabled;
     $('new').disabled=sending;
     $('saved').textContent=draft?(busy()?'处理中…':draft.created_item?'已创建 TFS':'✓ 已自动保存'):'';
-    const info=!p?'请选择项目':!p.online?'执行器离线，可编辑草稿，恢复连接后再发送。':
-      !p.configured?'本机未配置模型，可手工整理。':p.model+' · 发送时模型将接收本轮内容和附件，请先移除敏感信息';
-    $('privacy').textContent=info;
-    q.placeholder=draft?'补充业务细节，也可以粘贴截图…':'描述客户的想法，或直接粘贴截图…';
+    q.placeholder=routing?'直接回复项目名称，如“成都网络发令”':draft?'补充业务细节，也可以粘贴截图…':'描述客户的想法，或直接粘贴截图…';
+    $('send').querySelector('span').textContent=routing?'确认项目':draft?'发送':'开始梳理';
     q.disabled=disabled;
     $('composer').hidden=frozen()&&!busy()&&!!draft?.created_item;
   }
@@ -129,7 +119,8 @@
     channel?.close();clearTimeout(retry);channel=null;
   }
   function reset() {
-    closeStream();generation++;lastDoc=null;changed=false;currentText='';
+    closeStream();generation++;lastDoc=null;changed=false;currentText='';routing=null;stagedFiles=[];
+    $('projectQuestion').hidden=true;
     $('notice').hidden=true;$('research').checked=false;
     rail(false);
     panel('chat');
@@ -145,36 +136,44 @@
       const d=id?await request(api+'/'+id):null;
       if(read!==generation)return;
       draft=d;
-      if(d)$('project').value=d.project_key;
       if(!fromHistory){
         const url=new URL(location.href);
         if(id)url.searchParams.set('draft',id);else url.searchParams.delete('draft');
         history.pushState({},'',url);
       }
-      restoreInput();render();
+      restoreInput();loading=false;render();
       if(busy())watch();
       else if(d?.review?.id&&d.job?.kind==='review'&&d.job.status==='completed')showReview();
     }catch(e){error(e);}
   }
   window.addEventListener('popstate',()=>openDraft(new URL(location.href).searchParams.get('draft'),true));
-  $('new').onclick=()=>{sessionStorage.removeItem(memory+'new');projectTouched=false;openDraft(null).then(()=>q.focus());};
-  $('project').onchange=()=>{
-    projectTouched=true;localStorage.setItem(memory+'project',$('project').value);controls();
-  };
-  function detect() {
-    if(draft||projectTouched)return;
-    const normalized=q.value.toLowerCase().replace(/\s+/g,'');
-    const found=projects.map(p=>[p,Math.max(0,...[p.name,...p.aliases].filter(Boolean).map(s=>{
-      const name=s.toLowerCase().replace(/\s+/g,'');
-      return name.length>=3&&normalized.includes(name)?name.length:0;
-    }))]).sort((a,b)=>b[1]-a[1]);
-    if(found[0]?.[1]&&found[0][1]!==found[1]?.[1])$('project').value=found[0][0].project_key;
-    controls();
-  }
-  q.oninput=()=>{remember();resize();detect();};
+  $('new').onclick=()=>{sessionStorage.removeItem(memory+'new');openDraft(null).then(()=>q.focus());};
+  q.oninput=()=>{if(!routing)remember();resize();};
   q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!phone.matches){e.preventDefault();$('sendForm').requestSubmit();}};
-  for (const b of document.querySelectorAll('.example'))b.onclick=()=>{
-    q.value=b.querySelector('span').textContent;q.oninput();q.focus();
+
+  function askProject(answer,original) {
+    routing=original;
+    $('work').dataset.page='identify';
+    $('projectQuestion').hidden=false;
+    $('originalRequest').textContent=original.kind==='import'?'导入 TFS #'+original.extra.item:original.text||'已添加附件';
+    $('clarifyProject').textContent=answer.question;
+    const list=$('candidateProjects');
+    list.replaceChildren();
+    const candidates=projects.filter(p=>answer.candidates.includes(p.project_key));
+    function choices(items){
+      list.replaceChildren(...items.map(p=>button(p.name,()=>submit(original.kind,original.text,original.extra,p.project_key),'projectChoice')));
+    }
+    if(candidates.length)choices(candidates);
+    list.append(button('查看全部项目',()=>choices(projects)));
+    if($('importDialog').open)$('importDialog').close();
+    q.value='';controls();resize();requestAnimationFrame(()=>q.focus());
+  }
+  $('reviseRequest').onclick=()=>{
+    if(!routing)return;
+    const old=routing;
+    q.value=old.text;routing=null;$('projectQuestion').hidden=true;
+    render();remember();q.focus();
+    if(old.kind==='import')$('importDialog').showModal();
   };
   function docView() {
     const target=$('doc'),d=draft.document;
@@ -254,25 +253,33 @@
   }
   function render() {
     $('work').dataset.page=draft?'chat':'start';
-    $('files').replaceChildren();
+    showFiles();
     $('notice').hidden=true;
     if(draft){
-      for(const f of draft.files){
-        $('files').append(button(f.name+(f.note?' ('+f.note+')':'')+' ×',()=>removeFile(f.id),''));
-      }
       conversation();docView();
       if(draft.job?.status==='failed'&&!busy())error(Error(draft.job.progress));
     }
     historyList();controls();resize();
   }
-  async function ensure() {
+  async function ensure(projectKey) {
     if(draft)return;
     rail(false);
-    if(!getProject())throw Error('请选择项目');
-    draft=await request(api,'POST',{project_key:getProject().project_key});
+    draft=await request(api,'POST',{project_key:projectKey});
     sessionStorage.removeItem(memory+'new');remember();
     const url=new URL(location.href);url.searchParams.set('draft',draft.id);history.replaceState({},'',url);
     drafts.unshift(draft);
+  }
+  function showFiles(){
+    const files=$('files');files.replaceChildren();
+    for(const f of draft?.files||[])files.append(button(f.name+(f.note?' ('+f.note+')':'')+' ×',()=>removeFile(f.id),''));
+    stagedFiles.forEach((file,i)=>files.append(button(file.name+' ×',()=>{if(!busy()){stagedFiles.splice(i,1);showFiles();controls();}},'')));
+  }
+  async function uploadPending(){
+    while(stagedFiles.length){
+      const body=new FormData();body.append('file',stagedFiles[0]);
+      draft=await request(api+'/'+draft.id+'/assets?revision='+draft.revision,'POST',body);
+      stagedFiles.shift();showFiles();
+    }
   }
   async function watch() {
     closeStream();
@@ -307,13 +314,30 @@
     };
     es.onerror=()=>{if(g===generation&&es===channel){closeStream();retry=setTimeout(reload,1500);}};
   }
-  async function submit(kind,text='',extra={}) {
-    if(busy()||frozen())return;
+  async function submit(kind,text='',extra={},confirmedKey='') {
+    if(busy()||frozen()||loading)return;
     $('notice').hidden=true;
     if(kind==='ask'&&$('research').checked)kind='research';
     sending=true;controls();
     try{
-      await ensure();
+      if(!draft){
+        let key=confirmedKey;
+        const original=routing||{kind,text,extra};
+        if(!key){
+          let answer=await request(api+'/identify','POST',{text,files:routing?[]:stagedFiles.map(f=>f.name),item:extra.item});
+          if(!answer.project_key&&!answer.candidates.length&&!routing&&stagedFiles.length){
+            const form=new FormData();
+            stagedFiles.forEach(f=>form.append('files',f));
+            answer=await request(api+'/identify-material','POST',form);
+          }
+          if(!answer.project_key){askProject(answer,original);return;}
+          key=answer.project_key;
+        }
+        ({kind,text,extra}=original);
+        q.value=text;routing=null;$('projectQuestion').hidden=true;
+        await ensure(key);
+      }
+      if(stagedFiles.length)await uploadPending();
       const payload={kind,id:crypto.randomUUID(),revision:draft.revision,text,...extra};
       lastDoc=draft.document;
       draft=await request(api+'/'+draft.id+'/jobs','POST',payload);
@@ -322,6 +346,7 @@
       currentText=text;changed=false;$('research').checked=false;q.value='';
       sending=false;panel('chat');render();watch();
     }catch(e){
+      if(draft&&$('work').dataset.page!=='review')render();
       if(kind==='create'){
         $('create').disabled=true;
         toast('请刷新核对提交状态，避免重复创建');
@@ -335,21 +360,18 @@
   };
   $('sendForm').onsubmit=e=>{
     e.preventDefault();
-    if(!q.value.trim()&&!draft?.files.length){q.focus();return;}
+    if(!q.value.trim()&&(routing||(!draft?.files.length&&!stagedFiles.length))){q.focus();return;}
     submit('ask',q.value.trim());
   };
-  async function addFiles(input) {
-    if(busy()||frozen()||!input?.length)return;
-    sending=true;controls();
-    try{
-      await ensure();
-      for(const f of input){
-        const body=new FormData();body.append('file',f);
-        draft=await request(api+'/'+draft.id+'/assets?revision='+draft.revision,'POST',body);
-      }
-      render();
-    }catch(e){render();error(e);}
-    finally{sending=false;controls();$('attachments').value='';}
+  function addFiles(input) {
+    if(busy()||frozen()||loading||!input?.length)return;
+    $('attachments').value='';
+    if(input.length+stagedFiles.length+(draft?.files.length||0)>6){error(Error('每轮最多 6 份附件'));return;}
+    if(input.some(f=>!f.size||f.size>12*1024*1024)){error(Error('请选择非空且不超过 12 MB 的文件'));return;}
+    if(input.some(f=>!$('attachments').accept.split(',').includes('.'+f.name.split('.').pop().toLowerCase()))){
+      error(Error('请添加图片、PDF、Office 文档或文本文件'));return;
+    }
+    stagedFiles.push(...input);$('notice').hidden=true;showFiles();controls();
   }
   async function removeFile(id) {
     if(busy())return;
@@ -363,11 +385,6 @@
   $('sendForm').ondrop=e=>{e.preventDefault();$('sendForm').classList.remove('dragging');addFiles([...e.dataTransfer.files]);};
   document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
   $('import').onclick=()=>{$('item').value='';$('importDialog').showModal();};
-  $('manual').onclick=async()=>{
-    if(busy())return;
-    try{await ensure();render();panel('draft');$('edit').click();if(q.value)$('background').value=q.value;}
-    catch(e){error(e);}
-  };
   $('importForm').onsubmit=e=>{e.preventDefault();submit('import','',{item:Number($('item').value)});};
   $('edit').onclick=()=>{
     const d=draft.document;
@@ -420,7 +437,7 @@
       node('div',parent.state+' · '+parent.area,'featureMeta'));
     el.append(button('更换特性',()=>$('preview').click()));
     el.append(node('label','TFS 创建人'),node('div',identity.name+(identity.personal?' · 本人 PAT':' · 平台服务账号')));
-    el.append(link('用户管理 · 设置个人 PAT ↗','/#my-tfs'));
+    el.append(link('设置个人 PAT ↗','/#my-tfs'));
     for(const [k,v] of Object.entries(r.fields)){
       const label=node('label',k==='区域路径'?'区域':k==='迭代路径'?'迭代':k);
       const choices=r.choices[k];
@@ -460,6 +477,6 @@
     submit('create','',{review_id:r.id,feature_id:r.feature.id,closed_feature:!!$('closedFeature')?.checked,confirmed:true,allow_duplicate:!!$('allowDuplicate')?.checked,
           as_new:!!$('asNew')?.checked,fields});
   };
-  index(true).then(()=>openDraft(new URL(location.href).searchParams.get('draft'),true)).catch(error);
+  index().then(()=>openDraft(new URL(location.href).searchParams.get('draft'),true)).catch(error);
   setInterval(()=>{if(!document.hidden&&!busy())index().catch(()=>{});},30000);
 })();

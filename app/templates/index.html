@@ -45,7 +45,7 @@
         <button class="nav-item active" data-view="dashboard"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#home"/></svg><span class="nav-index">01</span><span>任务总览</span></button>
         <button class="nav-item" data-view="requests"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#clipboard"/></svg><span class="nav-index">02</span><span>交付记录</span></button>
         {% if user.role in ('pm', 'admin') %}<button class="nav-item" data-view="system-releases"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg><span class="nav-index" aria-hidden="true">03</span><span>系统发版</span></button>{% endif %}
-        {% if user.role in ('pm','admin') %}<a class="nav-item qa-nav-link" href="/requirements"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#book"/></svg><span>AI 需求助手</span></a>{% endif %}
+        <a class="nav-item qa-nav-link" href="/requirements"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#book"/></svg><span>需求助手</span></a>
         <a class="nav-item qa-nav-link" href="/project-qa"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#message"/></svg><span class="nav-index" aria-hidden="true">04</span><span>系统问答</span></a>
         {% if user.role == 'admin' %}</div></details><details class="sidebar-nav-group"><summary>项目运营</summary><div>
         <button class="nav-item" data-view="projects"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg><span class="nav-index">05</span><span>自主项目</span></button>
@@ -56,7 +56,6 @@
         <button class="nav-item" data-view="models"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg><span class="nav-index">09</span><span>研发设置</span></button>{% endif %}
         <button class="nav-item" data-view="workshop"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg><span class="nav-index">{{ '10' if user.role=='admin' else '05' }}</span><span>创意工坊</span></button>
         {% if user.role == 'admin' %}</div></details>{% endif %}
-        {% if user.role == 'pm' %}<button class="nav-item" data-view="personal"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#user"/></svg><span>用户管理</span></button>{% endif %}
       </nav>
       <div class="sidebar-character-stage" data-scene="editorial">
         <div id="sidebar-orb-character" class="autodev-orb orange-host" role="button" tabindex="0" aria-label="AutoDev 动态角色">
@@ -122,7 +121,11 @@
           </div>
           <span class="clock" id="clock" hidden></span><button class="btn btn-secondary analysis-launch" id="open-analysis"><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#search"></use></svg>问题分析</button><button class="btn btn-primary" id="open-request"><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#plus"></use></svg>发起自主研发</button>
           <button class="appearance-trigger" id="open-appearance" type="button" title="选择个人主题" aria-label="选择个人主题"><span class="appearance-trigger-icon" aria-hidden="true">◐</span><span id="appearance-current-name">{{ appearance_theme.name|default('薄荷花园') }}</span></button>
-          <div class="profile"><div class="avatar">{{ user.display_name[0] }}</div><div><b>{{ user.display_name }}</b><span>{{ '管理员' if user.role == 'admin' else '项目经理' }}</span></div><button id="logout" title="退出登录" aria-label="退出登录">↪</button></div>
+          <button class="profile" type="button" id="profile-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="profile-menu">
+            <span class="avatar">{{ user.display_name[0] }}</span>
+            <span class="profile-name"><b>{{ user.display_name }}</b><span>{{ '管理员' if user.role == 'admin' else '项目经理' }}</span></span>
+            <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg>
+          </button>
           <div class="system-status offline" id="runner-status"><i></i><span>执行器离线</span></div>
         </div>
       </header>
@@ -210,16 +213,26 @@
         <div class="policy-note"><b>自主决策边界</b><span>普通技术问题由 DevCore 自主处理；重要逻辑冲突与重大安全隐患才进入人工确认。同项目待发版需求自动合并发版。</span></div>
       </section>
       <section class="view" id="view-users">
-        {% include 'personal-pat.html' %}
-        <div class="account-registry"><div class="section-heading"><h2>账号列表</h2><button class="btn btn-primary" id="new-user">＋ 新建账号</button></div>
-        <div class="table-card"><table><thead><tr><th>登录账号</th><th>姓名</th><th>通知邮箱</th><th>角色</th><th>状态</th><th>操作</th></tr></thead><tbody id="users-table"></tbody></table></div></div>
+        <div class="account-registry">
+          <div class="section-heading"><h2>账号列表 <small id="user-count"></small></h2>
+            <div class="user-toolbar"><button type="button" class="btn btn-secondary" data-pat-open>我的 PAT 设置</button><button class="btn btn-primary" id="new-user">＋ 新建账号</button></div>
+          </div>
+          <div class="user-filters">
+            <input type="search" id="user-search" placeholder="搜索姓名、账号或邮箱" aria-label="搜索账号">
+            <select id="user-role-filter" aria-label="角色"><option value="">全部角色</option><option value="admin">管理员</option><option value="pm">项目经理</option></select>
+            <select id="user-status-filter" aria-label="账号状态"><option value="">全部状态</option><option value="true">启用</option><option value="false">停用</option></select>
+            <select id="user-pat-filter" aria-label="PAT 配置"><option value="">全部 PAT</option><option value="true">已配置</option><option value="false">未配置</option></select>
+            <button type="button" id="clear-user-filters" class="text-button">重置</button>
+          </div>
+          <div class="table-card"><table><thead><tr><th>姓名 / 登录账号</th><th>角色 / 状态</th><th>通知邮箱</th><th>个人 PAT / 更新</th><th>本机问答</th><th title="已交付任务数 / 提交的任务数">已交付 / 提交</th><th title="通过需求助手成功创建的 TFS 用户情景数">已建需求</th><th>最近提交 / 注册</th><th>操作</th></tr></thead><tbody id="users-table"></tbody></table></div>
+        </div>
       </section>
       {% endif %}
-      {% if user.role == 'pm' %}<section class="view" id="view-personal">{% include 'personal-pat.html' %}</section>{% endif %}
       <section class="view" id="view-workshop"><div id="workshop-mount"></div></section>
     </main>
   </div>
 
+  {% include 'personal-pat.html' %}
   <section class="sidebar-task-popover" id="sidebar-task-popover" role="dialog" aria-labelledby="sidebar-task-title" hidden>
     <header><div><h2 id="sidebar-task-title">进行中的任务</h2><span id="sidebar-task-count">0 项</span></div><button type="button" id="close-sidebar-tasks" aria-label="收起任务列表">×</button></header>
     <div class="sidebar-task-list" id="sidebar-task-list"></div>

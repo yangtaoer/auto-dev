@@ -1,14 +1,61 @@
-.personal-pat{background:var(--skin-surface);color:var(--skin-ink);border:1px solid var(--skin-line);box-shadow:var(--skin-shadow);border-radius:var(--skin-radius);padding:clamp(16px,2vw,28px);margin:0 0 18px;max-width:100%;overflow-wrap:anywhere}
-.personal-pat .pat-heading,.personal-pat .pat-line,.personal-pat #pat-consent{display:flex;align-items:center;gap:12px}
-.personal-pat .pat-heading svg{width:26px;height:26px;stroke:var(--skin-success);stroke-width:1.6;fill:none;flex-shrink:0}
-.personal-pat h2{font-size:18px;margin:0}
-.personal-pat p,.personal-pat small{color:color-mix(in srgb,var(--skin-ink) 80%,var(--skin-bg));font-size:14px;line-height:1.65;margin:6px 0}
-.personal-pat #pat-status,.personal-pat #pat-message{font-weight:600;color:var(--skin-success)}
-.personal-pat .pat-line{margin:8px 0;flex-wrap:wrap}
-.personal-pat #pat-input{flex:1 1 265px;min-width:0;max-width:540px;background:var(--skin-surface-alt);color:var(--skin-ink)}
-.personal-pat #pat-consent{font-size:14px;line-height:1.55;align-items:start;padding:10px 12px;background:var(--skin-warning-soft);color:var(--skin-warning);border-radius:var(--skin-radius);margin:12px 0}
-.personal-pat #pat-intranet{width:17px;height:17px;flex:none;margin-top:2px}
-.personal-pat [hidden],.personal-pat #pat-consent[hidden]{display:none!important}
-.personal-pat form{margin-top:16px}
-.personal-pat #pat-message:empty{display:none}
-#view-users.active,#view-personal.active{overflow-y:auto;min-height:0}
+.mint-workspace #profile-trigger{
+  border-width:0 0 0 1px;background:transparent;color:var(--skin-ink);cursor:pointer;height:auto;align-items:center;text-align:left;border-radius:0;box-shadow:none;
+}
+.mint-workspace #profile-trigger .profile-name{display:grid;gap:2px;color:var(--skin-ink)}
+.mint-workspace #profile-trigger .avatar{display:grid;color:var(--skin-ink);font-size:13px}
+.mint-workspace #profile-trigger svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6}
+#profile-trigger[aria-expanded=true] svg{transform:rotate(180deg)}
+#profile-menu,#personal-pat{color:var(--skin-ink);background:var(--skin-surface);border:1px solid var(--skin-line);border-radius:var(--skin-radius);box-shadow:0 14px 55px #08242224;line-height:1.6}
+#profile-menu{position:fixed;z-index:2000;width:205px;padding:7px}
+#profile-menu .user-caption{display:grid;padding:8px 12px;border-bottom:1px solid var(--skin-line);margin-bottom:5px;overflow-wrap:anywhere}
+#profile-menu .user-caption small{color:var(--skin-muted)}
+.mint-workspace #profile-menu button,.mint-workspace #profile-menu #logout{display:flex;align-items:center;gap:10px;text-align:left;padding:10px 12px;width:100%;height:auto;font-size:14px;color:var(--skin-ink);border-radius:var(--skin-radius);border:0;background:none;cursor:pointer}
+.mint-workspace #profile-menu button:hover,.mint-workspace #profile-menu #logout:hover{background:var(--skin-surface-alt)}
+#profile-menu svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}
+#personal-pat[open]{display:block;position:fixed;inset:0;margin:auto;width:min(520px,94vw);padding:24px;max-height:90dvh;overflow:auto}
+#personal-pat:not([open]),#profile-menu[hidden],#personal-pat [hidden]{display:none!important}
+#personal-pat::backdrop{background:#071e2d66;backdrop-filter:blur(3px)}
+#pat-form{display:grid;gap:12px;font-size:14px}
+#pat-form h2{font:700 23px/1.3 "Microsoft YaHei UI",sans-serif;margin:0;color:var(--skin-ink)}
+#pat-form p{margin:0;line-height:1.6;color:color-mix(in srgb,var(--skin-ink) 80%,var(--skin-bg))}
+#pat-form :is(header,footer,.pat-tip-title,.pat-entry){display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+#pat-form .pat-tip{background:var(--skin-surface-alt);padding:14px 16px;border-radius:var(--skin-radius)}
+#pat-form ol{padding:0 0 0 1.35em;margin:9px 0 0}
+#pat-form li+li{margin-top:5px}
+#pat-form :is(a,#paste-pat){color:var(--skin-success);text-decoration:underline;text-underline-offset:3px;font:inherit}
+#pat-form #pat-input{flex:1;min-width:0;width:auto;padding:10px 12px;color:var(--skin-ink);background:var(--skin-surface);border:1px solid var(--skin-line)}
+#pat-form #pat-status{font-size:12px;color:var(--skin-muted)}
+#pat-form #pat-consent{display:flex;align-items:flex-start;gap:7px;font-weight:400;font-size:13px;color:var(--skin-warning)}
+#pat-form #pat-intranet{width:16px;height:16px;flex:none;margin:2px}
+#pat-form #pat-message:empty{display:none}
+#pat-form #pat-message{color:var(--skin-danger)}
+#pat-form footer{justify-content:flex-end;padding-top:5px}
+#pat-form button:not(.btn){background:transparent;box-shadow:none;border:0;cursor:pointer;color:inherit;padding:4px}
+#pat-form header button{font-size:23px;line-height:1}
+#pat-form #remove-pat{margin-right:auto;color:var(--skin-danger)}
+.mint-workspace .account-registry #user-count{font:500 14px/1.4 "Segoe UI",sans-serif;color:var(--skin-muted)}
+.mint-workspace .account-registry .section-heading{gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.user-toolbar,.user-filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.user-filters{margin:0 0 16px}
+.user-filters :is(input,select){min-width:110px;width:auto;min-height:38px;font-size:14px}
+.user-filters input[type=search]{min-width:155px;width:min(280px,100%)}
+.user-filters .text-button{color:var(--skin-muted);font-size:14px}
+.mint-workspace .account-registry table{min-width:1060px;width:100%;table-layout:auto}
+.mint-workspace .account-registry :is(th,td){text-align:left;padding:12px 10px;height:auto;vertical-align:middle;font-size:14px;white-space:nowrap}
+.mint-workspace .account-registry th{position:sticky;top:0;z-index:1;color:var(--skin-ink);background:var(--skin-surface-alt);font-weight:650}
+.mint-workspace .account-registry th:nth-child(3){width:auto}
+.mint-workspace .account-registry .account-emails{white-space:normal;overflow-wrap:anywhere;max-width:250px;min-width:140px}
+.mint-workspace .account-registry .account-avatar{width:34px;height:34px;font-size:15px}
+.mint-workspace .account-registry .account-name{gap:10px}
+.account-stack{display:grid;gap:5px}
+.account-stack small{font-size:12px;color:var(--skin-muted)}
+.account-stack code,.account-number{font:500 14px/1.3 Consolas,monospace;color:var(--skin-ink);background:none}
+.mint-workspace .account-registry .text-action{padding:5px 9px}
+.mint-workspace .account-registry .user-none{text-align:center;padding:32px}
+@media(max-width:760px){
+ #pat-form #pat-input{font-size:16px}
+ #personal-pat[open]{padding:18px}
+ .mint-workspace .account-registry{padding:12px}
+ .mint-workspace .account-registry .table-card{min-height:160px}
+ .mint-workspace #view-users.active{overflow-y:auto}
+}

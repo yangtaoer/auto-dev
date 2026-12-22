@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS story_workers(
 CREATE TABLE IF NOT EXISTS story_credentials(
  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  runner_id TEXT NOT NULL, revision TEXT NOT NULL, key_id TEXT NOT NULL,
- envelope TEXT NOT NULL, updated_at TEXT NOT NULL,
+ envelope TEXT NOT NULL, updated_at TEXT NOT NULL, suffix TEXT NOT NULL DEFAULT '',
  PRIMARY KEY(owner_id,runner_id)
 );
 """

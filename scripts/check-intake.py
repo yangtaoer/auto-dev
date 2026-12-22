@@ -122,35 +122,58 @@ def check(url, folder):
         page.goto(url + "/requirements")
 
         def shot(name):
-            page.screenshot(path=folder / (name + ".png"))
+            page.evaluate("document.fonts.ready")
+            page.screenshot(path=folder / (name + ".png"), animations="disabled")
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (
                 name
             )
 
         try:
-            page.wait_for_function(
-                "document.getElementById('privacy').textContent.includes('glm-5.4')"
+            page.locator("#send:enabled").wait_for()
+            assert page.locator("#privacy,#examples,#project,#manual").count() == 0
+            assert page.locator("#workbench").is_visible()
+            assert page.locator("#welcome").inner_text().strip() == "这次想改什么？"
+            assert page.locator(".little-orange .orange-avatar").evaluate(
+                "el=>getComputedStyle(el).animationName.includes('orange-float')"
             )
             shot("01-start")
+            page.set_viewport_size({"width": 390, "height": 844})
+            shot("01-mobile")
+            page.set_viewport_size({"width": 1586, "height": 992})
             assert not page.locator(".qa-history").is_visible()
             page.locator("#rail").click()
             assert page.locator(".qa-history").is_visible()
-            page.goto(url + "/#my-tfs")
+            page.locator("#rail").click()
+            page.locator("#workbench").click()
+            page.locator("#profile-trigger").click()
+            page.locator("#profile-menu [data-pat-open]").click()
             page.locator("#pat-input:enabled").wait_for()
-            page.fill("#pat-input", uuid4().hex)
-            page.locator("#save-pat").click()
-            page.get_by_text(
-                "个人 PAT 已加密保存。下一次核对 TFS 时验证身份。", exact=True
-            ).wait_for()
-            assert page.locator("#pat-input").input_value() == ""
-            shot("04-personal")
-            page.goto(url + "/requirements")
-            page.wait_for_function(
-                "document.getElementById('privacy').textContent.includes('glm-5.4')"
+            assert (
+                page.locator("#pat-link")
+                .get_attribute("href")
+                .endswith("/_usersSettings/tokens")
             )
-            page.locator(".example").first.click()
+            assert page.locator("#pat-form li").count() == 3
+            shot("04-personal")
+            secret = uuid4().hex
+            page.fill("#pat-input", secret)
+            page.locator("#save-pat").click()
+            page.locator("#personal-pat").wait_for(state="hidden")
+            assert page.locator("#pat-input").input_value() == ""
+            page.goto(url + "/requirements")
+            page.locator("#send:enabled").wait_for()
+            page.fill("#query", "增加 AVC 投退申请语音开关")
+            page.locator("#send").click()
+            page.locator("#projectQuestion").wait_for()
+            assert db.row("SELECT count(*) n FROM story_drafts")["n"] == 0
+            shot("01-ask-project")
+            page.fill("#query", "四川省调网络发令")
             page.locator("#send").click()
             page.get_by_text("哪些人可以看到这个开关？", exact=True).wait_for()
+            assert (
+                "增加 AVC 投退申请语音开关"
+                in page.locator(".userText").first.inner_text()
+            )
             page.fill("#query", "只给四川省调的发令端用户，受令端不显示。")
             page.locator("#send").click()
             page.get_by_text("保留上次设置", exact=True).click()
@@ -235,10 +258,30 @@ def check(url, folder):
                 ]
             )
             page.goto(url + "/#my-tfs")
-            page.locator("#view-users #pat-input:enabled").wait_for()
-            assert "尚未配置" in page.locator("#pat-status").inner_text()
-            assert page.locator("#users-table").is_visible()
+            page.locator("#pat-input:enabled").wait_for()
+            assert "未配置" in page.locator("#pat-status").inner_text()
+            page.locator("#pat-form footer [data-pat-close]").click()
+            page.get_by_text("平台管理", exact=True).click()
+            page.locator('button[data-view="users"]').click()
+            page.locator("#users-table .edit-user").first.wait_for()
+            assert secret not in page.locator("#users-table").inner_text()
+            assert secret[-4:] in page.locator("#users-table").inner_text()
             shot("05-admin")
+            page.fill("#user-search", "pm")
+            assert page.locator("#users-table .edit-user").count() == 1
+            page.select_option("#user-pat-filter", "false")
+            assert page.locator("#users-table .edit-user").count() == 0
+            page.locator("#clear-user-filters").click()
+            assert page.locator("#users-table .edit-user").count() == 2
+            if not page.locator('a[href="/requirements"]').is_visible():
+                page.get_by_text("研发交付", exact=True).click()
+            page.locator('a[href="/requirements"]').click()
+            page.wait_for_url("**/requirements")
+            page.locator("#query:enabled").wait_for()
+            page.fill("#query", "四川省调网络发令增加 AVC 投退申请语音开关")
+            page.locator("#send").click()
+            page.get_by_text("哪些人可以看到这个开关？", exact=True).wait_for()
+            assert not page.locator("#projectQuestion").is_visible()
             assert not errors, errors
             print("desktop and mobile, SSE, runner, mock creation OK")
         except BaseException:

@@ -343,6 +343,7 @@ class StoryTests(unittest.TestCase):
         data = {
             "runner": rid,
             "key_id": public["key_id"],
+            "suffix": secret[-4:],
             "envelope": base64.b64encode(buf).decode(),
         }
         headers = {"X-Story-Intent": "personal"}
@@ -354,6 +355,13 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(written.status_code, 200, written.text)
         self.assertNotIn(data["envelope"], written.text)
         self.assertNotIn(secret, written.text)
+        self.assertEqual(
+            self.client.put(
+                addr, json={**data, "suffix": secret}, headers=headers
+            ).status_code,
+            422,
+        )
+        self.assertEqual(self.client.get("/api/users").status_code, 403)
         self.submit()
         job = self.claim()
         self.assertFalse(job["credential"])
@@ -373,6 +381,15 @@ class StoryTests(unittest.TestCase):
         )
         self.login(self.admin)
         self.assertFalse(self.client.get(addr).json()["workers"][0]["configured"])
+        response = self.client.get("/api/users")
+        self.assertNotIn(secret, response.text)
+        self.assertNotIn(data["envelope"], response.text)
+        user = next(u for u in response.json()["users"] if u["id"] == self.pm["id"])
+        self.assertEqual(user["pats"][0]["masked"], "•••• •••• " + secret[-4:])
+        self.assertTrue(
+            {"tasks", "delivered", "stories", "created_at", "last_request_at"}
+            <= set(user)
+        )
         self.login(self.pm)
         self.assertTrue(self.client.get(addr).json()["workers"][0]["configured"])
         self.client.request("DELETE", addr, json={"runner": rid}, headers=headers)
@@ -385,8 +402,65 @@ class StoryTests(unittest.TestCase):
         self.assertFalse(self.client.get(addr).json()["workers"][0]["configured"])
         self.assertNotIn(secret, str(db.rows("SELECT detail FROM audit_logs")))
 
+    def test_identify_and_ask_without_creating_a_default_story(self):
+        before = self.client.get("/api/stories").json()["drafts"]
+        result = self.client.post(
+            "/api/stories/identify", json={"text": "增加一个合计行"}
+        ).json()
+        self.assertTrue(result["question"])
+        self.assertFalse(result["project_key"])
+        named = self.client.post(
+            "/api/stories/identify", json={"text": self.project["name"] + "增加合计行"}
+        ).json()
+        self.assertEqual(named["project_key"], self.project["project_key"])
+        materials = self.client.post(
+            "/api/stories/identify-material",
+            files={"files": ("story.txt", self.project["name"].encode())},
+        )
+        self.assertEqual(materials.json()["project_key"], self.project["project_key"])
+        self.assertEqual(self.client.get("/api/stories").json()["drafts"], before)
+
 
 class StoryUnitTests(unittest.TestCase):
+    def test_project_resolution_suppresses_nested_aliases_and_asks_on_multiple(self):
+        from app.services.story_routing import identify
+
+        projects = [
+            {
+                "name": "成都网络发令",
+                "project_key": "cd",
+                "routing_title_keywords": ["成都网络下令"],
+            },
+            {
+                "name": "网络发令APP",
+                "project_key": "app",
+                "routing_title_keywords": ["成都网络发令APP", "网络下令APP"],
+            },
+            {"name": "南充网络发令", "project_key": "nc"},
+            {"name": "阿坝自巡航", "project_key": "ab1"},
+            {"name": "阿坝调度日志", "project_key": "ab2"},
+        ]
+        for text, key in [
+            ("成都网络下令增加合计", "cd"),
+            ("成都网络发令 APP 调整", "app"),
+            ("南充网络下令APP签到", "app"),
+            ("成都的网络发令", "cd"),
+            ("成都的APP", "app"),
+            ("阿坝日志", "ab2"),
+            ("南充网络发令，不修改成都网络发令", "nc"),
+            ("成都网络发令和南充网络发令", ""),
+            ("阿坝需要增加字段", ""),
+            ("操作票合计", ""),
+        ]:
+            self.assertEqual(identify(text, projects)["project_key"], key, text)
+        self.assertEqual(set(identify("阿坝", projects)["candidates"]), {"ab1", "ab2"})
+        self.assertEqual(
+            identify("成都网络发令", [{**projects[0], "enabled": False}])[
+                "project_key"
+            ],
+            "",
+        )
+
     def test_parent_must_be_tfs_feature_same_team(self):
         client = Mock()
         t = intake_tfs.StoryTfs(

@@ -39,8 +39,6 @@ wakeups: dict[str, set[asyncio.Event]] = {}
 
 
 def user(response: Response, actor: Annotated[dict, Depends(current_user)]):
-    if actor["role"] not in ("admin", "pm"):
-        raise HTTPException(403, "需要项目经理权限")
     response.headers.update(PRIVATE)
     return actor
 
@@ -63,8 +61,6 @@ def workspace(request: Request):
     actor = get_session_user(request.cookies.get("autodev_session"))
     if not actor:
         return RedirectResponse("/login?story=1", 303)
-    if actor["role"] not in ("admin", "pm"):
-        raise HTTPException(403, "需要项目经理权限")
     appearance = ui_preferences.get(actor["id"])
     theme = appearance["theme_id"]
     return templates.TemplateResponse(
@@ -136,6 +132,67 @@ def index(actor: Actor):
             (actor["id"],),
         ),
     }
+
+
+class Identify(BaseModel, extra="forbid"):
+    text: str = Field(default="", max_length=12000)
+    files: list[str] = Field(default_factory=list, max_length=material.MAX_INPUTS)
+    item: int | None = Field(default=None, ge=1, le=2147483647)
+
+
+@router.post("/api/stories/identify")
+def identify(payload: Identify, actor: Actor):
+    from .services.story_routing import identify as resolve
+
+    projects = rows(
+        "SELECT project_key,name,routing_title_keywords FROM projects WHERE enabled=1 ORDER BY name"
+    )
+    for p in projects:
+        p["routing_title_keywords"] = json.loads(p["routing_title_keywords"] or "[]")
+    if payload.item:
+        visible = rows(
+            """SELECT DISTINCT project_key FROM (
+                SELECT project_key FROM story_drafts WHERE created_item=? AND owner_id=?
+                UNION SELECT p.project_key FROM visible_delivery_requests r JOIN projects p ON p.id=r.project_id
+                  WHERE r.work_item_id=? AND (r.requester_id=? OR r.acceptance_owner_id=? OR ?='admin')
+                )""",
+            (
+                payload.item,
+                actor["id"],
+                payload.item,
+                actor["id"],
+                actor["id"],
+                actor["role"],
+            ),
+        )
+        keys = [
+            v["project_key"]
+            for v in visible
+            if any(p["project_key"] == v["project_key"] for p in projects)
+        ]
+        if len(keys) == 1:
+            return {"project_key": keys[0], "candidates": keys, "question": ""}
+    answer = resolve(payload.text, projects)
+    if not answer["project_key"] and not answer["candidates"] and payload.files:
+        answer = resolve("、".join(f[:180] for f in payload.files), projects)
+    return answer
+
+
+@router.post("/api/stories/identify-material")
+async def identify_material(files: Annotated[list[UploadFile], File()], actor: Actor):
+    """Do not bind or retain any upload until its project is known."""
+    if len(files) > material.MAX_INPUTS:
+        raise HTTPException(422, "每轮最多 6 份附件")
+    hints = []
+    for file in files:
+        if file.content_type and file.content_type.startswith("image/"):
+            continue
+        raw = await file.read(material.MAX_FILE_BYTES + 1)
+        asset = await run_in_threadpool(
+            learning_call, material.attachment, raw, file.filename or ""
+        )
+        hints.append(asset.preview[:1900])
+    return await run_in_threadpool(identify, Identify(text=" ".join(hints)), actor)
 
 
 @router.post("/api/stories", status_code=201)
@@ -434,7 +491,12 @@ async def save_pat(request: Request, actor: Actor):
         raise HTTPException(403, "请在本平台的账号管理中操作")
     try:
         data = await request.json()
-        if not isinstance(data, dict) or set(data) - {"runner", "key_id", "envelope"}:
+        if not isinstance(data, dict) or set(data) - {
+            "runner",
+            "key_id",
+            "envelope",
+            "suffix",
+        }:
             raise ValueError()
     except ValueError:
         raise HTTPException(422, "请使用个人凭据表单") from None
@@ -459,6 +521,16 @@ async def save_pat(request: Request, actor: Actor):
                 raise HTTPException(409, "本机公钥已更改，请刷新后重新输入")
             try:
                 envelope = data["envelope"]
+                suffix = data.get("suffix", "")
+                if not isinstance(suffix, str) or (
+                    suffix
+                    and (
+                        len(suffix) != 4
+                        or not suffix.isascii()
+                        or not all(ch.isalnum() or ch in "._~-" for ch in suffix)
+                    )
+                ):
+                    raise ValueError()
                 if (
                     not isinstance(envelope, str)
                     or len(envelope) != 512
@@ -470,9 +542,17 @@ async def save_pat(request: Request, actor: Actor):
                     422, "不接受明文，请使用安全连接和受支持的浏览器"
                 ) from None
             c.execute(
-                """INSERT OR REPLACE INTO story_credentials(owner_id,runner_id,revision,key_id,envelope,updated_at)
-                      VALUES(?,?,?,?,?,?)""",
-                (actor["id"], rid, str(uuid4()), data["key_id"], envelope, utc_now()),
+                """INSERT OR REPLACE INTO story_credentials(owner_id,runner_id,revision,key_id,envelope,updated_at,suffix)
+                      VALUES(?,?,?,?,?,?,?)""",
+                (
+                    actor["id"],
+                    rid,
+                    str(uuid4()),
+                    data["key_id"],
+                    envelope,
+                    utc_now(),
+                    suffix,
+                ),
             )
             action = "save"
         domain.audit(c, {"owner_id": actor["id"], "id": rid}, "pat." + action, {})

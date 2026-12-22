@@ -178,7 +178,6 @@ function switchView(name){
   document.querySelector('#project-breadcrumb').hidden=name!=='project-detail';
   document.body.classList.toggle('ledger-lock',name==='requests'||name==='experiences');
   const titles={dashboard:'任务总览',requests:'交付记录','system-releases':'系统发版',projects:'自主项目',analytics:'统计看板',users:'账号管理',experiences:'项目经验',models:'研发设置',workshop:'创意工坊','project-detail':'项目详情'};
-  titles.personal='用户管理';
   document.querySelector('#view-title').textContent=titles[name];
   document.title=`${titles[name]} · AutoDev`;
   document.body.dataset.view=name;
@@ -768,11 +767,44 @@ function renderAnalyticsTrend(trend){
 }
 function renderAnalyticsBars(selector,items,labeler){const el=document.querySelector(selector);if(!el)return;const max=Math.max(1,...items.map(item=>Number(item.value)||0));el.innerHTML=items.map(item=>`<div class="analytics-bar"><div><span>${escapeHtml(labeler(item.name))}</span><b>${Number(item.value)||0}</b></div><i><em style="width:${(Number(item.value)||0)/max*100}%"></em></i></div>`).join('')||'<p class="muted">暂无数据</p>'}
 function renderUsers(){
-  const el=document.querySelector('#users-table');if(!el)return;
-  el.innerHTML=state.users.map(u=>{const emails=(u.emails||[u.email]).map((email,index)=>`<span class="email-badge ${index===0?'primary':''}">${escapeHtml(email)}</span>`).join('');const self=u.id===USER.id;return `<tr><td><div class="account-name"><span class="account-avatar">${escapeHtml(String(u.display_name||u.username).slice(0,1))}</span><b>${escapeHtml(u.username)}</b>${self?'<small class="self-mark">当前账号</small>':''}</div></td><td>${escapeHtml(u.display_name)}</td><td><div class="email-badges">${emails}</div></td><td><span class="account-role ${u.role==='admin'?'admin':'pm'}">${u.role==='admin'?'管理员':'项目经理'}</span></td><td><span class="status-dot" data-status="${u.active?'delivered':'cancelled'}">${u.active?'启用':'停用'}</span></td><td><div class="row-actions"><button class="text-action edit-user" data-id="${u.id}">编辑</button><button class="text-action ${u.active?'danger':'success'} toggle-user" data-id="${u.id}" ${self?'disabled title="不能停用当前账号"':''}>${u.active?'禁用':'启用'}</button></div></td></tr>`}).join('');
-  document.querySelectorAll('.edit-user').forEach(btn=>btn.onclick=()=>openUser(state.users.find(u=>u.id===Number(btn.dataset.id))));
-  document.querySelectorAll('.toggle-user').forEach(btn=>btn.onclick=()=>toggleUser(state.users.find(u=>u.id===Number(btn.dataset.id))));
+  const el=document.querySelector('#users-table');
+  if(!el)return;
+  const value=id=>document.getElementById(id)?.value.trim().toLowerCase()||'';
+  const [term,role,active,pat]=['user-search','user-role-filter','user-status-filter','user-pat-filter'].map(value);
+  const matches=state.users.filter(u=>
+    (!term||[u.username,u.display_name,...u.emails||[u.email]].join(' ').toLowerCase().includes(term))&&
+    (!role||u.role===role)&&(!active||String(u.active)===active)&&(!pat||String(!!u.pats?.length)===pat));
+  document.querySelector('#user-count').textContent=matches.length+' / '+state.users.length;
+  const date=v=>v?new Date(v).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).replaceAll('/','-'):'暂无';
+  const lines=(a,b)=>'<div class="account-stack"><span>'+a+'</span><small>'+b+'</small></div>';
+  el.innerHTML=matches.map(u=>{
+    const self=u.id===USER.id;
+    const avatar='<span class="account-avatar">'+escapeHtml((u.display_name||u.username).slice(0,1))+'</span>';
+    const name=lines('<b>'+escapeHtml(u.display_name)+'</b>',escapeHtml(u.username)+(self?' · 本人':''));
+    const status='<span class="status-dot" data-status="'+(u.active?'delivered':'cancelled')+'">'+(u.active?'启用':'停用')+'</span>';
+    const emails=(u.emails||[u.email]).map(v=>'<div>'+escapeHtml(v)+'</div>').join('');
+    const masks=(u.pats||[]).map(p=>lines('<code>'+escapeHtml(p.masked)+'</code>',date(p.updated_at))).join('')||'<span class="muted">未配置</span>';
+    const id=Number(u.id);
+    return '<tr><td><div class="account-name">'+avatar+name+'</div></td>'+
+      '<td>'+lines(u.role==='admin'?'管理员':'项目经理',status)+'</td>'+
+      '<td class="account-emails">'+emails+'</td><td>'+masks+'</td>'+
+      '<td>'+(u.role==='admin'||u.qa_local_access?'允许':'未开放')+'</td>'+
+      '<td class="account-number">'+Number(u.delivered||0)+' / '+Number(u.tasks||0)+'</td>'+
+      '<td class="account-number">'+Number(u.stories||0)+'</td>'+
+      '<td>'+lines(date(u.last_request_at),date(u.created_at))+'</td>'+
+      '<td><div class="row-actions"><button class="text-action edit-user" data-id="'+id+'">编辑</button>'+
+      '<button class="text-action toggle-user '+(u.active?'danger':'success')+'" data-id="'+id+'" '+(self?'disabled title="不能停用当前账号"':'')+'>'+(u.active?'禁用':'启用')+'</button></div></td></tr>';
+  }).join('')||'<tr><td colspan="9" class="user-none">没有符合条件的账号</td></tr>';
+  el.querySelectorAll('.edit-user').forEach(btn=>btn.onclick=()=>openUser(state.users.find(u=>u.id===Number(btn.dataset.id))));
+  el.querySelectorAll('.toggle-user').forEach(btn=>btn.onclick=()=>toggleUser(state.users.find(u=>u.id===Number(btn.dataset.id))));
 }
+document.querySelectorAll('.user-filters input,.user-filters select').forEach(x=>x.addEventListener('input',renderUsers));
+document.querySelector('#clear-user-filters')?.addEventListener('click',()=>{
+  document.querySelectorAll('.user-filters input,.user-filters select').forEach(x=>x.value='');renderUsers();
+});
+document.addEventListener('autodev:pat-changed',()=>{
+  if(document.body.dataset.view==='users')readUsers().then(renderUsers).catch(err=>toast(err.message));
+});
 function renderRequestEmailOptions(reset=true){const el=document.querySelector('#request-email-options');if(!el)return;const checked=reset?new Set(USER.emails||[]):new Set([...el.querySelectorAll('input:checked')].map(x=>x.value)),seen=new Set();const groups=(state.notificationUsers||[]).map(user=>{const own=Number(user.id)===Number(USER.id),emails=(user.emails||[]).filter(email=>{const key=String(email).toLowerCase();if(seen.has(key))return false;seen.add(key);return true});if(!emails.length)return '';return `<section class="recipient-group ${own?'current':''}"><header><span>${own?'当前账号':'项目经理'}</span><b>${escapeHtml(user.display_name)}</b><small>@${escapeHtml(user.username)}</small></header><div class="recipient-emails">${emails.map((email,index)=>`<label class="mail-choice"><input type="checkbox" name="notification_emails" value="${escapeHtml(email)}" ${(reset?own:checked.has(email))?'checked':''}><span><b>${escapeHtml(email)}</b><small>${index===0?'主邮箱':'备用邮箱'}</small></span><i>✓</i></label>`).join('')}</div></section>`}).join('');el.innerHTML=groups||'<div class="mail-empty">当前没有可选择的通知邮箱，请联系管理员。</div>'}
 
 async function waitForRouting(intakeId,onUpdate=null){
