@@ -427,39 +427,23 @@ function syncDashboardFold(hasCards){
   dashboardHasCards = hasCards;
   document.getElementById('dashboard-recent').open = !hasCards;
 }
-function renderDashboardStatistics({stats, counts, runners}){
-  const metrics = document.getElementById('metrics');
-  const values = {
-    ...stats,
-    attention: (counts.failed || 0) + (counts.waiting_approval || 0) + (counts.waiting_input || 0),
-  };
-  const numbers = Array.from(metrics.querySelectorAll('[data-stat]'), item => {
-    const value = values[item.dataset.stat] ?? 0;
-    item.querySelector('b').textContent = value.toLocaleString('zh-CN');
-    return value;
-  });
-  const quota = document.getElementById('devcore-quota');
-  if (quota) numbers.push(renderDevCoreQuota(quota, runners || []));
-  window.AutoDevMotion?.metrics(metrics, numbers);
-}
 function renderDashboard(){
-  if(document.body.dataset.view&&document.body.dataset.view!=='dashboard'){
-    document.body.classList.toggle('has-active-runs',state.dashboard.active.length>0);
-    syncSidebarOrbState(state.dashboard.active,state.dashboard.runners||[]);flushOrbTransitions();return;
-  }
-  renderDashboardStatistics(state.dashboard);
+  const {active: cards, runners = []} = state.dashboard;
+  window.WorkspaceStatistics.render(state.dashboard);
+  const online = runners.some(runner => runner.online);
+  const status = document.querySelector('#runner-status');
+  status.classList.toggle('offline', !online);
+  status.querySelector('span').textContent = online ? '执行器在线' : '执行器离线';
+  document.body.classList.toggle('has-active-runs',cards.length>0);
+  syncSidebarOrbState(cards,runners);
+  flushOrbTransitions();
+  if(document.body.dataset.view && document.body.dataset.view!=='dashboard')return;
   const activeEl=document.querySelector('#active-runs'),activePipeline=document.querySelector('#active-pipeline');
-  const cards=state.dashboard.active;
   activePipeline.hidden=!cards.length;
   syncDashboardFold(cards.length>0);
   renderActiveRuns(activeEl,cards);
-  document.body.classList.toggle('has-active-runs',cards.length>0);
-  document.querySelector('#active-summary').textContent=`${cards.length} 个任务`;
+  document.querySelector('#active-summary').textContent=cards.length+' 个任务';
   renderRecentTasks();
-  const runners=state.dashboard.runners||[],online=runners.filter(r=>r.online),status=document.querySelector('#runner-status');
-  status.classList.toggle('offline',online.length===0);status.querySelector('span').textContent=online.length?'执行器在线':'执行器离线';
-  syncSidebarOrbState(state.dashboard.active,runners);
-  flushOrbTransitions();
 }
 function recentProjectKey(record){return record.project_id!=null?`id:${record.project_id}`:record.project_key?`key:${record.project_key}`:`name:${record.project_name||'项目识别中'}`}
 function filterRecentRuns(recent,filters=state.recentFilters){
@@ -488,53 +472,6 @@ function renderRecentTasks(){
   if(table)table.innerHTML=filtered.map(recentRow).join('')||`<tr><td colspan="9" class="muted">${active?'没有符合条件的近期任务':'暂无记录'}</td></tr>`;
   const reset=document.querySelector('#reset-recent-filters');if(reset)reset.disabled=!active;
   bindRows();
-}
-function renderDevCoreQuota(quota, runners){
-  const runner = runners.find(r => r.online && r.devcore_usage?.available)
-    || runners.find(r => r.devcore_usage?.available);
-  const usage = runner?.devcore_usage;
-  const primary = usage?.primary || {};
-  const remaining = primary.remaining_percent ?? (Number.isFinite(primary.used_percent) ? 100 - primary.used_percent : null);
-  const percent = Number.isFinite(remaining) ? Math.min(100, Math.max(0, remaining)) : null;
-  const label = percent == null ? '—' : `${percent}%`;
-  quota.querySelector('button b').textContent = label;
-  quota.style.setProperty('--remaining', `${percent ?? 0}%`);
-  const details = quota.querySelector('#quota-details');
-  if (!runner) {
-    details.innerHTML = '<strong>套餐信息暂不可用</strong><small>执行器上线后自动同步</small>';
-    return label;
-  }
-  const credits = usage.credits || {};
-  const reset = primary.resets_at ? fmt(primary.resets_at * 1000) : '—';
-  const plan = usage.plan_type ? `${String(usage.plan_type).toUpperCase()} 套餐` : '—';
-  details.innerHTML = `
-    <div><strong>研发容量</strong><span>${escapeHtml(plan)}</span></div>
-    <div>套餐剩余<b>${label}</b></div>
-    <div class="quota-bar" aria-hidden="true"></div>
-    <div>执行器<span>${escapeHtml(runner.runner_id)}</span></div>
-    <div>周期重置<span>${reset}</span></div>
-    <div>额外余额<span>${credits.unlimited ? '无限' : escapeHtml(credits.balance ?? '0')}</span></div>
-    <small>更新于 ${fmt(usage.updated_at)}</small>`;
-  return label;
-}
-
-function bindQuotaDetails(quota){
-  if (!quota) return;
-  const button = quota.querySelector('button');
-  const details = quota.querySelector('#quota-details');
-  let pinned = false;
-  function show(open){
-    if (!open) pinned = false;
-    button.setAttribute('aria-expanded', String(open));
-    details.hidden = !open;
-  }
-  quota.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(true); });
-  quota.addEventListener('pointerleave', () => { if (!pinned) show(false); });
-  button.addEventListener('click', () => { pinned = !pinned; show(pinned); });
-  document.addEventListener('pointerdown', e => { if (!details.hidden && !quota.contains(e.target)) show(false); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') show(false); });
-  button.addEventListener('blur', () => show(false));
-  document.addEventListener('autodev:view', () => show(false));
 }
 function activeRunKey(r){return `${r.record_type==='intake'||r.intake_id?'intake':'request'}:${r.intake_id||r.id}`}
 function runVisualStatus(r){return r.display_status||r.status}
@@ -935,7 +872,7 @@ function taskReceipt(event) {
 
 function renderSonarRepairs(attempts){
   if(!attempts?.length)return '';
-  const labels={started:'修复中',validated:'本地验证通过',submitted:'已推送复验',retry:'等待自动重试',merged:'已合并'};
+  const labels={started:'修复中',validated:'本地验证通过',submitted:'已推送复验',retry:'等待自动重试',needs_review:'修复待核对',merged:'已合并'};
   const body=attempts.map(item=>{
     const latest=item.timeline.at(-1);
     const title=`PR #${item.pr_id} · 第 ${item.attempt} 次 · ${labels[latest?.status]||'已记录'}`;
@@ -1420,7 +1357,6 @@ function openUser(user = null) {
 async function toggleUser(user){if(!user||user.id===USER.id)return;if(user.active&&!confirm(`确认禁用账号“${user.display_name}”？禁用后该账号会立即退出登录。`))return;try{await api(`/api/users/${user.id}`,{method:'PUT',body:JSON.stringify({username:user.username,display_name:user.display_name,emails:user.emails||[user.email],role:user.role,active:!user.active})});toast(user.active?'账号已禁用':'账号已启用');await refresh()}catch(err){toast(err.message)}}
 function closeModals(){document.querySelectorAll('.modal-backdrop').forEach(x=>x.hidden=true)}
 
-bindQuotaDetails(document.getElementById('devcore-quota'));
 document.querySelectorAll('.nav-item[data-view]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.view));
 document.querySelectorAll('[data-view-link]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.viewLink));
 document.querySelector('#orb-activity-console').addEventListener('click',toggleSidebarTasks);

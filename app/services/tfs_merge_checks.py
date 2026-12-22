@@ -7,6 +7,17 @@ from .java_code_checks import required_merge_builds
 
 
 _SHA = re.compile(r"[0-9a-fA-F]{40}")
+_COMMENT_RESOLUTION = "c6a1889d-b943-4856-b76f-9e46bb6b0df2"
+
+
+def unresolved_comments(evaluations: list[dict]) -> bool:
+    for item in evaluations:
+        config = item.get("configuration") or {}
+        policy = config.get("type") or {}
+        if (config.get("isEnabled") and config.get("isBlocking") and item.get("status") == "rejected"
+                and str(policy.get("id")).lower() == _COMMENT_RESOLUTION):
+            return True
+    return False
 
 
 def required_build_definitions(project: dict, state: dict) -> tuple[int, ...]:
@@ -26,12 +37,14 @@ def required_build_definitions(project: dict, state: dict) -> tuple[int, ...]:
     return tuple(dict.fromkeys(definitions))
 
 
-def current_build_policies(tfs, pr: dict) -> list[dict]:
+def current_build_policies(tfs, pr: dict, *, evaluations: list[dict] | None = None) -> list[dict]:
     source, merge = pr.get("source_commit") or "", pr.get("merge_commit") or ""
     if not _SHA.fullmatch(source) or not _SHA.fullmatch(merge):
         return []
     result = []
-    for item in tfs.pull_request_policies(pr):
+    if evaluations is None:
+        evaluations = tfs.pull_request_policies(pr)
+    for item in evaluations:
         config = item.get("configuration") or {}
         context = item.get("context") or {}
         definition = str((config.get("settings") or {}).get("buildDefinitionId") or "")

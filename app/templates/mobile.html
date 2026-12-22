@@ -16,6 +16,8 @@
   <link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/followup-ui.css?v={{ app_version }}">
   {% include 'motion-head.html' %}
+  {% if user %}<link rel="stylesheet" href="/static/workspace-statistics.css?v={{ app_version }}">
+  <script defer data-poll src="/static/workspace-statistics.js?v={{ app_version }}"></script>{% endif %}
   <script src="/static/vendor/markdown/marked.umd.js?v={{ app_version }}" defer></script>
   <script src="/static/vendor/markdown/purify.min.js?v={{ app_version }}" defer></script>
   <script src="/static/followup-ui.js?v={{ app_version }}" defer></script>
@@ -51,6 +53,7 @@
   <div id="workspace" class="workspace" hidden>
     <header class="topbar">
       <div class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt=""> AutoDev</div>
+      {% if user %}{% include 'workspace-statistics.html' %}{% endif %}
       <a class="avatar" id="account-shortcut" href="#account" aria-label="我的账号"></a>
     </header>
 

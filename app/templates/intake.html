@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="/static/{{css}}.css?v={{ app_version }}">
   {% endfor %}
   {% include 'motion-head.html' %}
+  <link rel="stylesheet" href="/static/workspace-statistics.css?v={{ app_version }}">
+  <script defer data-poll src="/static/workspace-statistics.js?v={{ app_version }}"></script>
   {% include 'media-head.html' %}
 </head>
 <body class="mint-ui qa-workspace story">
@@ -32,6 +34,7 @@
           <button id="rail" class="flat" aria-label="切换需求历史" title="需求历史"><svg class="qa-icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M9 3v18 M5.5 10v3"/></svg></button>
           <h1>需求助手</h1>
         </div>
+        {% include 'workspace-statistics.html' %}
         <div class="qa-top-controls">
           <span id="saved" role="status"></span>
           <button id="quickNew" class="flat" aria-label="新建需求" title="新建需求">{{icon('plus')}}<span>新需求</span></button>

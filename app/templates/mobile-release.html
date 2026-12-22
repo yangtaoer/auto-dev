@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="/static/system-release.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">
   {% include 'motion-head.html' %}
+  <link rel="stylesheet" href="/static/workspace-statistics.css?v={{ app_version }}">
+  <script defer data-poll src="/static/workspace-statistics.js?v={{ app_version }}"></script>
   <script src="/static/system-release.js?v={{ app_version }}" defer></script>
   <script src="/static/mobile-update.js?v={{ app_version }}" defer></script>
 </head>
@@ -18,7 +20,7 @@
   <div class="workspace release-workspace">
     <header class="topbar">
       <a href="/mobile/" class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt="">AutoDev</a>
-      <canvas class="release-signature" data-ribbon="signature" aria-hidden="true"></canvas>
+      {% include 'workspace-statistics.html' %}
       <button class="text-button" id="system-release-refresh" type="button">刷新</button>
     </header>
     <main id="mobile-main">

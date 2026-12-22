@@ -1857,6 +1857,14 @@ else:
         dashboard = self.client.get("/api/dashboard").json()
         runner = next(item for item in dashboard["runners"] if item["runner_id"] == "quota-test-runner")
         self.assertEqual(runner["devcore_usage"]["primary"]["remaining_percent"], 58)
+        header = self.client.get("/api/dashboard?statistics_only=1").json()
+        self.assertEqual(header["stats"], dashboard["stats"])
+        self.assertEqual(header["counts"], dashboard["counts"])
+        self.assertNotIn("active", header)
+        self.assertNotIn("recent", header)
+        quota = next(item for item in header["runners"] if item["runner_id"] == "quota-test-runner")
+        self.assertEqual(quota["devcore_usage"]["primary"]["remaining_percent"], 58)
+        self.assertNotIn("hostname", quota)
         self.assertNotIn("codex_usage", runner)
         self.assertEqual(runner["max_concurrency"], 5)
         self.assertGreaterEqual(dashboard["stats"]["total"], 1)
@@ -1880,6 +1888,15 @@ else:
         self.assertIn('aria-controls="quota-details"', topbar)
         self.assertIn('id="quota-details"', topbar)
         self.assertIn('id="dashboard-recent"', page)
+        for path in ("/", "/requirements", "/project-qa", "/mobile/", "/mobile/?view=qa", "/mobile/?view=release"):
+            with self.subTest(path=path):
+                body = self.client.get(path).text
+                self.assertEqual(body.count('id="dashboard-statistics"'), 1)
+                self.assertNotIn('data-ribbon="signature"', body)
+                self.assertEqual(body.count('id="devcore-quota"'), 1)
+                self.assertEqual(body.count("/static/workspace-statistics.js"), 1)
+                self.assertIn("/static/workspace-statistics.css", body)
+                self.assertEqual('data-poll src="/static/workspace-statistics.js' in body, path != "/")
 
     def test_failed_task_can_be_retried_with_original_delivery_context(self) -> None:
         project_id = self.create_project("test-retry", "product_manual_review")
@@ -2539,6 +2556,13 @@ else:
         pm_dashboard = self.client.get("/api/dashboard")
         self.assertEqual(pm_dashboard.status_code, 200, pm_dashboard.text)
         self.assertIn("stats", pm_dashboard.json())
+        header = self.client.get("/api/dashboard?statistics_only=1").json()
+        self.assertEqual(header["stats"], pm_dashboard.json()["stats"])
+        self.assertEqual(header["runners"], [])
+        for path in ("/requirements", "/project-qa", "/mobile/"):
+            body = self.client.get(path).text
+            self.assertNotIn('id="devcore-quota"', body)
+            self.assertIn('data-stat="attention"', body)
         pm_projects = self.client.get("/api/projects")
         self.assertEqual(pm_projects.status_code, 200, pm_projects.text)
         self.assertIn("projects", pm_projects.json())

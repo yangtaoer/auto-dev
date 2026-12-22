@@ -1,0 +1,30 @@
+<section id="dashboard-statistics" class="control-strip" aria-label="统计信息">
+  {% macro counter(key, label, path) %}
+  <div class="dashboard-stat" data-stat="{{ key }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ path }}"/></svg>
+    <span class="metric-value">{{ label }}<b>—</b></span>
+  </div>
+  {% endmacro %}
+  <div id="metrics">
+    {% if user.role == 'admin' %}
+    {{ counter('today_total', '今日任务', 'M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 2v4m10-4v4M3 9h18') }}
+    {% endif %}
+    {{ counter('success', '累计完成', 'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM7.5 12l3 3 6-6') }}
+    {{ counter('executing', '运行中', 'M2 12h4.5L10 3l4 18 3.5-9H22') }}
+    {% if user.role == 'admin' %}
+    {{ counter('waiting_input', '待补充', 'M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8l5 5v2m-5-7v5h5M7 11h5m-5 4h3m2 6 1-3 6.5-6.5a1.8 1.8 0 0 1 2.5 2.5L15.5 20.5Z') }}
+    {% endif %}
+    {{ counter('waiting_merge', '待合并', 'M6 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 1 0 0 5Zm0 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 1 0 0 5Zm12-5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 1 0 0 5ZM6 7v10M6 7c0 5 3 7.5 9.5 7.5') }}
+    {% if user.role == 'admin' %}
+    <div id="devcore-quota">
+      <button type="button" class="dashboard-stat" aria-expanded="false" aria-controls="quota-details">
+        <i class="quota-ring" aria-hidden="true"></i>
+        <span class="metric-value">套餐剩余<b>—</b></span>
+      </button>
+      <div id="quota-details" hidden></div>
+    </div>
+    {% else %}
+    {{ counter('attention', '需要关注', 'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM12 7v6m0 4h.01') }}
+    {% endif %}
+  </div>
+</section>

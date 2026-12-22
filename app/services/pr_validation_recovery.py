@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import time
+import zlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
@@ -13,7 +14,7 @@ import httpx
 from ..config import settings
 from ..db import json_value
 from .codex_runner import CodexRunner
-from .command_logs import bounded_log, clean_log
+from .command_logs import CommandFailure, bounded_log, clean_log, progress_text
 from .commit_policy import committable_changes
 from .delivery import git, protected_changes, run_command
 from .process_env import git_authenticated_env
@@ -23,6 +24,7 @@ from . import java_code_checks, tfs_merge_checks
 
 
 MAX_BUILD_REPAIRS = 2
+MAX_REJECTED_SONAR_PLANS = 3
 REPAIR_TIMEOUT = 12 * 60
 TIANFU_REVIEW_RECHECK_SECONDS = 90
 DIAGNOSIS_VERSION = 2
@@ -62,6 +64,20 @@ class RepairSource:
     text: str
     encoding: str
     newline: str
+
+
+class InvalidRepairPlan(RuntimeError):
+    """The proposed change cannot be applied to the verified checkout."""
+
+
+@dataclass(frozen=True, slots=True)
+class SourceLine:
+    start: int
+    end: int
+    section: int
+
+
+LineRefs = dict[str, dict[str, SourceLine]]
 
 
 def failed_checks(tfs: TfsClient, pr: dict) -> list[FailedCheck]:
@@ -236,83 +252,126 @@ def _read_repair_sources(root: Path, allowed: set[str]) -> dict[str, RepairSourc
     return sources
 
 
-def _source_context(sources: dict[str, RepairSource], diagnostics: str) -> dict[str, str]:
+def _source_context(sources: dict[str, RepairSource], diagnostics: str, *, refs: LineRefs | None = None) -> dict[str, str]:
     result = {}
     remaining = 110_000
-    # Start with files named in diagnostics. Include affected methods and the file header.
     ordered = sorted(sources.items(), key=lambda entry: entry[1].path.name not in diagnostics)
     for name, source in ordered:
         if remaining < 1000:
             break
         limit = min(36_000, remaining)
-        text = source.text.replace("\r\n", "\n")
-        if len(text) > limit:
-            lines = text.splitlines(keepends=True)
+        lines = source.text.splitlines(keepends=True)
+        # Reserve room for the line references when deciding whether to excerpt a large file.
+        indices = None
+        if len(source.text) + (len(lines) * 16 if refs is not None else 0) > limit:
             pattern = re.escape(source.path.name) + r"\s*[:(]\[?(\d+)"
             line_numbers = {int(value) for value in re.findall(pattern, diagnostics, re.I)}
             indices = set(range(min(60, len(lines))))
             for line in sorted(line_numbers)[:8]:
                 indices.update(range(max(0, line - 85), min(len(lines), line + 150)))
-            snippets = []
-            previous = -1
-            for index in sorted(indices):
-                if index != previous + 1:
-                    snippets.append(f"\n…（跳至第 {index + 1} 行）…\n")
-                snippets.append(lines[index])
-                previous = index
-            text = "".join(snippets)[:limit]
-        result[name] = text
-        remaining -= len(text)
+        snippets = []
+        offset = section = size = 0
+        previous = -1
+        for index, line in enumerate(lines):
+            start = offset
+            offset += len(line)
+            if indices is not None and index not in indices:
+                continue
+            gap = index != previous + 1
+            marker = f"\n…（跳至第 {index + 1} 行）…\n" if gap else ""
+            text = line.replace("\r\n", "\n")
+            if refs is not None:
+                key = f"L{index + 1}-{zlib.crc32(text.encode()):08x}"
+                text = f"{key} {text}"
+            if size + len(marker) + len(text) > limit:
+                continue
+            if gap:
+                section += 1
+            if refs is not None:
+                refs.setdefault(name, {})[key] = SourceLine(start, offset, section)
+            snippets.append(marker + text)
+            size += len(marker) + len(text)
+            previous = index
+        if snippets:
+            result[name] = "".join(snippets)
+            remaining -= size
     return result
 
 
-def _replacement_content(sources: dict[str, RepairSource], replacements: list[dict]) -> dict[str, bytes]:
+def _replacement_content(sources: dict[str, RepairSource], replacements: list[dict],
+                         *, refs: LineRefs | None = None) -> dict[str, bytes]:
     if not 0 < len(replacements) <= 20:
-        raise RuntimeError("DevCore 没有返回可核对的源码替换")
-    updated: dict[str, str] = {}
+        raise InvalidRepairPlan("每轮需提供 1 到 20 处源码替换")
+    edits: dict[str, list[tuple[int, int, str]]] = {}
     for replacement in replacements:
         name = replacement.get("path")
-        if name not in sources or not replacement.get("old") or "new" not in replacement:
-            raise RuntimeError("自动修复包含超出范围或缺少原文的替换")
+        if name not in sources or not isinstance(replacement.get("new"), str):
+            raise InvalidRepairPlan("自动修复包含超出范围或缺少替换内容的修改")
         source = sources[name]
-        text = updated.get(name, source.text)
-        old, new = (
-            replacement[field].replace("\r\n", "\n").replace("\n", source.newline)
-            for field in ("old", "new")
-        )
-        offset = text.find(old)
-        if offset == -1 or text.find(old, offset + 1) != -1:
-            raise RuntimeError(f"{name} 的修复原文缺失或不唯一")
-        updated[name] = text[:offset] + new + text[offset + len(old):]
+        new = replacement["new"].replace("\r\n", "\n")
+        if refs is not None:
+            # Only accept complete, contiguous lines that this round actually sent.
+            anchors = refs.get(name, {})
+            first = anchors.get(replacement.get("start"))
+            last = anchors.get(replacement.get("end"))
+            if not first or not last or first.start > last.start or first.section != last.section:
+                raise InvalidRepairPlan(f"{name} 的起止行标识无效、逆序或跨越省略区，请复制同一片段的行标识")
+            start, end = first.start, last.end
+            if new:
+                new = new.removesuffix("\n")
+                if source.text[end - 1] == "\n":
+                    new += "\n"
+        else:
+            if not replacement.get("old"):
+                raise InvalidRepairPlan("自动修复缺少替换原文")
+            old = replacement["old"].replace("\r\n", "\n").replace("\n", source.newline)
+            start = source.text.find(old)
+            if start == -1 or source.text.find(old, start + 1) != -1:
+                raise InvalidRepairPlan(f"{name} 的修复原文缺失或不唯一")
+            end = start + len(old)
+        edits.setdefault(name, []).append((start, end, new.replace("\n", source.newline)))
+
+    updated = {}
+    for name, spans in edits.items():
+        source = sources[name]
+        text = source.text
+        boundary = len(text)
+        for start, end, new in sorted(spans, reverse=True):
+            if end > boundary:
+                raise InvalidRepairPlan(f"{name} 的替换区间重叠，请合并为一处修改")
+            text = text[:start] + new + text[end:]
+            boundary = start
+        updated[name] = text.encode(source.encoding)
     if any(sources[name].path.read_bytes() != sources[name].original for name in updated):
         raise RuntimeError("应用修复前工作区源码已变化")
-    return {name: text.encode(sources[name].encoding) for name, text in updated.items()}
+    return updated
 
 
-def _planned_patch(root: Path, sources: dict[str, RepairSource], result: dict) -> dict[str, tuple[bytes | None, bytes | None]]:
-    replacements = _replacement_content(sources, result.get("replacements") or [])
+def _planned_patch(root: Path, sources: dict[str, RepairSource], result: dict,
+                   *, refs: LineRefs | None = None) -> dict[str, tuple[bytes | None, bytes | None]]:
+    replacements = _replacement_content(sources, result.get("replacements") or [], refs=refs)
     patch = {name: (sources[name].original, content) for name, content in replacements.items()}
     for entry in result.get("renames") or []:
         old, new = entry.get("from"), entry.get("to")
         if old not in replacements or old not in patch or patch[old][1] is None or not isinstance(new, str):
-            raise RuntimeError("Java 包迁移必须包含原文件的包声明修改")
+            raise InvalidRepairPlan("Java 包迁移必须包含原文件的包声明修改")
         old_path, new_path = PurePosixPath(old), PurePosixPath(new)
         parts = old_path.parts
         roots = [i + 3 for i in range(len(parts) - 3)
                  if parts[i:i + 3] in {("src", "main", "java"), ("src", "test", "java")}]
         if (not roots or new_path.as_posix() != new or new_path.is_absolute() or ".." in new_path.parts
                 or old_path.name != new_path.name or old_path.suffix != ".java"):
-            raise RuntimeError("Java 包迁移须保留源码根目录和类文件名")
+            raise InvalidRepairPlan("Java 包迁移须保留源码根目录和类文件名")
         java_root = roots[0]
         package = ".".join(new_path.parts[java_root:-1])
         if (new_path.parts[:java_root] != parts[:java_root]
                 or not re.fullmatch(r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*", package)
                 or not re.search(rf"(?m)^\s*package\s+{re.escape(package)}\s*;",
                                  replacements[old].decode(sources[old].encoding))):
-            raise RuntimeError("目标路径与小写 Java 包声明不一致")
+            raise InvalidRepairPlan("目标路径与小写 Java 包声明不一致")
         target = root / new
         if target.resolve() != target or target.exists() or new.lower() in {item.lower() for item in patch}:
-            raise RuntimeError("Java 包迁移的目标已存在或超出工作区")
+            raise InvalidRepairPlan("Java 包迁移的目标已存在或超出工作区")
         patch[old] = (sources[old].original, None)
         patch[new] = (None, replacements[old])
     return patch
@@ -354,7 +413,7 @@ def _sonar_event(worker, detail, state, repair, status, message, **extra) -> Non
     if repair.get("kind") != "sonar" or not repair.get("sonar_attempts"):
         return
     worker.store.add_event(
-        detail["id"], "pr.sonar_repair", message, level="warning" if status == "retry" else "info",
+        detail["id"], "pr.sonar_repair", message, level="warning" if status in {"retry", "needs_review"} else "info",
         metadata={"pr_id": state["pr_id"], "repository": state["name"], "build_id": repair.get("build_id"),
                   "attempt": repair["sonar_attempts"], "status": status,
                   "source": repair.get("source"), "preview": repair.get("preview"), **extra},
@@ -521,7 +580,8 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
     if not SHA.fullmatch(str(pr.get("merge_commit") or "")):
         repair["check_status"] = "checking"
         return f"PR #{pr_id} 正在等待 TFS 生成合并预检提交"
-    policies = tfs_merge_checks.current_build_policies(tfs, pr)
+    evaluations = tfs.pull_request_policies(pr)
+    policies = tfs_merge_checks.current_build_policies(tfs, pr, evaluations=evaluations)
     checks = _rejected_checks(policies)
     if not checks:
         unfinished = [build for build in policies if build["status"] not in {"approved", "notApplicable"}]
@@ -530,12 +590,22 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
                               for build in unfinished)
             repair.update(check_status="checking", message=message)
             return message
-        repair["check_status"] = "failed" if definitions and not ready else "passed"
-        return tfs_merge_checks.waiting_message(gate) if definitions and not ready else ""
+        if not ready:
+            repair["check_status"] = "failed"
+            return tfs_merge_checks.waiting_message(gate)
+        if tfs_merge_checks.unresolved_comments(evaluations):
+            message = f"PR #{pr_id} 仍有未解决的讨论，请在 TFS 核对讨论内容并处理"
+            repair.update(check_status="comments", message=message)
+            return message
+        repair.update(check_status="passed", message="")
+        return ""
     check = next((item for item in checks if "sonar" in item.name.casefold()), checks[0])
     label = f"PR #{pr_id} 的必需检查 {check.name}（构建 #{check.build_id}）失败"
     repair["check_status"] = "failed"
-    same_build = repair.get("build_id") == check.build_id
+    same_build = (repair.get("build_id") == check.build_id and repair.get("source", current) == current
+                  and repair.get("preview", pr["merge_commit"]) == pr["merge_commit"])
+    if same_build and repair.get("phase") == "needs_review":
+        return repair["message"]
     old_classification = repair.get("diagnosis_version") != DIAGNOSIS_VERSION and (
         repair.get("kind") == "unknown"
         or (repair.get("kind") == "source" and not automatic_review and not repair.get("build_attempts"))
@@ -553,7 +623,7 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
     repair.update(build_id=check.build_id, kind=kind, phase="blocked", message=label, diagnosis_version=DIAGNOSIS_VERSION,
                   source=current, preview=pr["merge_commit"])
     if not same_build:
-        repair.update(failure_streak=0, retry_at="")
+        repair.update(failure_streak=0, retry_at="", rejected_plans=0, last_repair_error="")
     worker.store.update_request(request_id, repository_states=states)
     if first_observation:
         worker.store.add_event(
@@ -590,15 +660,31 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
     except TaskCancelled:
         raise
     except Exception as exc:
-        reason = _safe_text(str(exc), 600)
         if kind == "sonar":
-            _set_sonar_retry(worker, detail, state, repair, f"Sonar 第 {repair.get('sonar_attempts') or 1} 次修复未完成。{reason}",
-                             pending=bool(repair.get("pending_commit")))
+            _sonar_failure(worker, detail, state, repair, exc)
         else:
+            reason = _safe_text(str(exc), 600)
             repair.update(phase="blocked", check_status="failed", message=f"{label}，检查恢复暂停：{reason}")
             worker.store.add_event(request_id, "pr.validation_repair_blocked", repair["message"], level="warning")
     worker.store.update_request(request_id, repository_states=states)
     return repair["message"]
+
+
+def _sonar_failure(worker, detail: dict, state: dict, repair: dict, exc: Exception) -> None:
+    reason = progress_text(_safe_text(str(exc), 600), 600)
+    pending = bool(repair.get("pending_commit"))
+    if not pending and (isinstance(exc, InvalidRepairPlan)
+                        or isinstance(exc, CommandFailure) and not TRANSIENT_FAILURE.search(exc.output)):
+        repair["last_repair_error"] = reason
+        repair["rejected_plans"] = int(repair.get("rejected_plans") or 0) + 1
+        if repair["rejected_plans"] >= MAX_REJECTED_SONAR_PLANS:
+            message = (f"PR #{state['pr_id']} 构建 #{repair['build_id']} 已有 {repair['rejected_plans']} 次修复未通过本地校验。"
+                       f"{reason}。已暂停生成补丁，请核对源码和构建配置，重新排队验证后自动接续")
+            repair.update(phase="needs_review", retry_at="", message=message)
+            _sonar_event(worker, detail, state, repair, "needs_review", message)
+            return
+    _set_sonar_retry(worker, detail, state, repair,
+                     f"Sonar 第 {repair.get('sonar_attempts') or 1} 次修复未完成。{reason}", pending=pending)
 
 
 def record_java_merge_checks(worker, detail: dict, state: dict, pr: dict, tfs: TfsClient,
@@ -654,8 +740,14 @@ def _repair_source(worker, detail: dict, states: list[dict], state: dict, pr: di
                 or worker.store.get_status(request_id) != "waiting_merge")
 
     load_model = getattr(worker.store, "model_config", None)
+    refs = {} if repair.get("kind") == "sonar" else None
+    context = _source_context(sources, diagnostics, refs=refs)
+    if not context:
+        raise InvalidRepairPlan("授权范围内没有可展示的完整源码行")
+    if refs is not None and repair.get("last_repair_error"):
+        diagnostics += "\n上一轮本地校验失败，请调整修复方案。\n" + repair["last_repair_error"]
     result = CodexRunner().repair_pr_validation(
-        cwd=root, detail=detail, sources=_source_context(sources, diagnostics), diagnostics=diagnostics,
+        cwd=root, detail=detail, sources=context, diagnostics=diagnostics, line_edits=refs is not None,
         model_config=load_model(request_id) if callable(load_model) else None,
         on_event=lambda kind, text: worker.store.add_event(request_id, kind, text), is_cancelled=is_cancelled,
     )
@@ -663,12 +755,13 @@ def _repair_source(worker, detail: dict, states: list[dict], state: dict, pr: di
     if is_cancelled():
         raise RuntimeError("PR 修复已超时或执行器已停止")
     if not result.get("fixed"):
-        raise RuntimeError(_safe_text(str(result.get("summary") or "DevCore 未解决检查异常"), 350))
+        raise InvalidRepairPlan(_safe_text(str(result.get("summary") or "DevCore 未解决检查异常"), 350))
     if git(root, "rev-parse", "HEAD") != original or git(root, "branch", "--show-current") != state["branch"]:
         raise RuntimeError("修复时工作区 Git 状态发生变化")
-    patch = {name: content for name, content in _planned_patch(root, sources, result).items() if content[0] != content[1]}
+    patch = {name: content for name, content in _planned_patch(root, sources, result, refs=refs).items()
+             if content[0] != content[1]}
     if not patch or protected_changes([f"{state['name']}/{path}" for path in patch], project.get("protected_patterns") or []):
-        raise RuntimeError("修复未产生授权范围内的源码变更")
+        raise InvalidRepairPlan("修复未产生授权范围内的源码变更")
     staged = False
     try:
         _write_patch(root, patch)
@@ -680,7 +773,7 @@ def _repair_source(worker, detail: dict, states: list[dict], state: dict, pr: di
         if set(git(root, "-c", "core.quotepath=false", "diff", "--no-renames", "--cached", "--name-only").splitlines()) != set(patch):
             raise RuntimeError("暂存区存在修复范围之外的改动")
         if CHECK_SUPPRESSION.search(git(root, "diff", "--cached", "--unified=0")):
-            raise RuntimeError("修复改动压制了 Sonar 检查规则")
+            raise InvalidRepairPlan("修复改动压制了 Sonar 检查规则")
         scan_state = {**state, "changed_files": committable_changes(root, state["base_commit"])} if state.get("base_commit") else {}
         if scan_state and (report := java_code_checks.scan(project, scan_state)):
             repair["java_code_check"] = report
@@ -694,7 +787,10 @@ def _repair_source(worker, detail: dict, states: list[dict], state: dict, pr: di
             if worker.stop_event.is_set():
                 raise RuntimeError("执行器已停止")
 
-        workspace = root if use_module_maven or len(states) == 1 else root.parent
+        # Merge polling only retains repositories with a PR. The verification script
+        # still runs in the original workspace, even when a single repo changed.
+        multi_repo = len(project.get("repository_paths") or []) > 1 or len(states) > 1
+        workspace = root.parent if multi_repo and not use_module_maven else root
         worker.store.update_step(request_id, "deliver", "running", f"PR #{pr['id']} 正在执行第 {attempt} 次修复的本地构建")
         run_command(command, workspace, timeout_minutes=REPAIR_TIMEOUT // 60,
                     env_overrides=worker._build_environment(detail, [state]), cancel_check=check_build,

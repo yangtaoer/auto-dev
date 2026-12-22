@@ -27,11 +27,15 @@ def _merge_validation(item: dict) -> tuple[str, str, str] | None:
             return label, "executing", "执行器"
     for check in checks:
         if check.get("check_status") == "failed":
+            if check.get("phase") == "needs_review":
+                return "Sonar 修复待核对", "attention", "研发人员"
             if check.get("kind") == "sonar_ce":
                 return "Sonar 扫描执行异常", "attention", "Sonar 扫描服务"
             if check.get("kind") == "sonar_pending":
                 return "等待 Sonar 违规明细", "attention", "扫描服务"
             return "PR 检查失败待处理", "attention", "执行器"
+    if any(check.get("check_status") == "comments" for check in checks):
+        return "PR 讨论待解决", "attention", "PR 参与者"
     for check in checks:
         if check.get("check_status") == "checking":
             label = "扫描重跑中" if check.get("phase") == "requeued" else "PR 检查中"

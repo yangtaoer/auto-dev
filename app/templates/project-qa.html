@@ -13,6 +13,8 @@
   <link rel="stylesheet" href="/static/project-qa.css?v={{ app_version }}">
   {% if mobile_workspace %}<link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">{% endif %}
   {% include 'motion-head.html' %}
+  <link rel="stylesheet" href="/static/workspace-statistics.css?v={{ app_version }}">
+  <script defer data-poll src="/static/workspace-statistics.js?v={{ app_version }}"></script>
   {% include 'media-head.html' %}
 </head>
 <body class="mint-ui qa-workspace{% if mobile_workspace %} qa-mobile{% endif %}">
@@ -53,6 +55,7 @@
           <button class="qa-control qa-icon-only" type="button" id="qa-toggle-history" aria-expanded="true" aria-controls="qa-history" aria-label="收起历史对话" title="历史对话">{{ icon('panel', true) }}</button>
           <h1>系统问答</h1>
         </div>
+        {% include 'workspace-statistics.html' %}
         <div class="qa-top-controls">
           {% if user.role == 'admin' %}
           <button class="qa-control qa-review-toggle" type="button" id="qa-review-toggle" aria-expanded="false" aria-controls="qa-review">

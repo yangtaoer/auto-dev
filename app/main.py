@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.85",
+    version="1.0-Beta.87",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -1030,8 +1030,79 @@ def compact_task_record(item: dict) -> None:
             item[field] = item[field][:449] + "…"
 
 
+def _dashboard_totals(user: dict, counts: list[dict], online_by_runner: dict, pending_intakes: list[dict]) -> dict:
+    intake_scope = "" if user["role"] == "admin" else "AND i.requester_id=?"
+    params = () if user["role"] == "admin" else (user["id"],)
+    local_now = datetime.now(timezone(timedelta(hours=8)))
+    today_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC).isoformat()
+    stats_scope = "" if user["role"] == "admin" else "WHERE requester_id=?"
+    today_join = "AND" if stats_scope else "WHERE"
+    summary = row(
+        f"""SELECT COUNT(*) total,
+            SUM(CASE WHEN created_at>=? THEN 1 ELSE 0 END) today_total,
+            SUM(CASE WHEN status='delivered' THEN 1 ELSE 0 END) success,
+            SUM(CASE WHEN status IN ('failed','rejected') THEN 1 ELSE 0 END) failed,
+            SUM(CASE WHEN status NOT IN ('delivered','failed','rejected','cancelled','waiting_input') THEN 1 ELSE 0 END) running,
+            SUM(CASE WHEN status='waiting_input' THEN 1 ELSE 0 END) waiting_input,
+            SUM(CASE WHEN status='waiting_merge' THEN 1 ELSE 0 END) waiting_merge
+            FROM visible_delivery_requests {stats_scope} {today_join} created_at IS NOT NULL""",
+        (today_start, *params),
+    ) or {}
+    intake_summary = row(
+        f"""SELECT COUNT(*) total,
+            SUM(CASE WHEN i.created_at>=? THEN 1 ELSE 0 END) today_total,
+            SUM(CASE WHEN i.status='claimed' THEN 1 ELSE 0 END) claimed
+            FROM request_intakes i WHERE i.status IN ('queued','claimed') {intake_scope}""",
+        (today_start, *params),
+    ) or {}
+    pending_total = int(intake_summary.get("total") or 0)
+    pending_today = int(intake_summary.get("today_total") or 0)
+    failed_intake_summary = row(
+        f"""SELECT COUNT(*) total,
+            SUM(CASE WHEN i.created_at>=? THEN 1 ELSE 0 END) today_total
+            FROM request_intakes i WHERE i.status='failed' {intake_scope}""",
+        (today_start, *params),
+    ) or {}
+    intake_failed_total = int(failed_intake_summary.get("total") or 0)
+    intake_failed_today = int(failed_intake_summary.get("today_total") or 0)
+    stats = {key: int(summary.get(key) or 0) for key in ("total", "today_total", "success", "failed", "running", "waiting_input", "waiting_merge")}
+    stats["total"] += pending_total + intake_failed_total
+    stats["today_total"] += pending_today + intake_failed_today
+    stats["failed"] += intake_failed_total
+    stats["running"] += pending_total
+    stats["executing"] = sum(
+        item["count"] for item in counts
+        if item["status"] in task_workbench.EXECUTING and online_by_runner.get(item["runner_id"], False)
+    ) + sum(
+        1 for item in pending_intakes if item["status"] == "claimed" and online_by_runner.get(item["runner_id"])
+    )
+    request_counts: dict[str, int] = {}
+    for item in counts:
+        status = item["status"]
+        request_counts[status] = request_counts.get(status, 0) + item["count"]
+    waiting_runner_total = sum(1 for item in pending_intakes if not online_by_runner.get(item["runner_id"]))
+    offline_queued_total = sum(
+        item["count"] for item in counts if item["status"] == "queued" and not online_by_runner.get(item["runner_id"], False)
+    )
+    request_counts["routing"] = max(0, pending_total - waiting_runner_total)
+    request_counts["queued"] = max(0, int(request_counts.get("queued") or 0) - offline_queued_total)
+    request_counts["waiting_runner"] = waiting_runner_total + offline_queued_total
+    request_counts["failed"] = int(request_counts.get("failed") or 0) + intake_failed_total
+    return {
+        "counts": request_counts,
+        "stats": stats,
+        "capacity": {
+            "limit": None,
+            "active": stats["executing"],
+            "queued": request_counts["queued"] + offline_queued_total + pending_total - int(intake_summary.get("claimed") or 0),
+            "available": None,
+        },
+    }
+
+
 @app.get("/api/dashboard")
-def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = False) -> dict:
+def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = False,
+              statistics_only: bool = False) -> dict:
     from .services import task_trace
 
     runners = rows("SELECT * FROM runners ORDER BY runner_id")
@@ -1042,6 +1113,27 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
     params = () if user["role"] == "admin" else (user["id"],)
     counts = rows(f"""SELECT status,runner_id,COUNT(*) count FROM visible_delivery_requests
         {scope} GROUP BY status,runner_id""", params)
+    intake_scope = "" if user["role"] == "admin" else "AND i.requester_id=?"
+    pending_intakes = rows(
+        f"""SELECT i.*,u.display_name requester_name
+            FROM request_intakes i JOIN users u ON u.id=i.requester_id
+            WHERE i.status IN ('queued','claimed') {intake_scope}
+            ORDER BY i.created_at DESC""",
+        params,
+    )
+    overview = _dashboard_totals(user, counts, online_by_runner, pending_intakes)
+    if statistics_only:
+        # Standalone workspaces have no use for task records or runner configuration.
+        quota = []
+        if user["role"] == "admin":
+            for runner in runners:
+                usage = json_value(runner.get("detail"), {}).get("codex_usage") or {}
+                quota.append({
+                    "runner_id": runner["runner_id"], "online": online_by_runner[runner["runner_id"]],
+                    "devcore_usage": {key: usage.get(key) for key in
+                                      ("available", "primary", "plan_type", "credits", "updated_at")},
+                })
+        return {**overview, "runners": quota}
     active_sql = "r.status NOT IN ('delivered','failed','rejected','cancelled')"
     active_scope = active_sql if not scope else f"r.requester_id=? AND {active_sql}"
     activity_select = "e.message current_activity,e.created_at activity_at,e.event_type activity_kind"
@@ -1061,14 +1153,6 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
         f"""SELECT {request_columns},p.name project_name,p.tfs_collection_url,u.display_name requester_name,{activity_select}
             FROM visible_delivery_requests r JOIN projects p ON p.id=r.project_id JOIN users u ON u.id=r.requester_id
             {activity_join} {recent_scope} ORDER BY r.created_at DESC LIMIT 40""",
-        params,
-    )
-    intake_scope = "" if user["role"] == "admin" else "AND i.requester_id=?"
-    pending_intakes = rows(
-        f"""SELECT i.*,u.display_name requester_name
-            FROM request_intakes i JOIN users u ON u.id=i.requester_id
-            WHERE i.status IN ('queued','claimed') {intake_scope}
-            ORDER BY i.created_at DESC""",
         params,
     )
     failed_intakes = rows(
@@ -1206,73 +1290,7 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
         item["active_count"] = len(item["current_request_ids"])
         item["max_concurrency"] = runner_detail.get("max_concurrency")
         item.pop("detail", None)
-    local_now = datetime.now(timezone(timedelta(hours=8)))
-    today_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC).isoformat()
-    stats_scope = "" if user["role"] == "admin" else "WHERE requester_id=?"
-    stats_params: tuple[Any, ...] = () if user["role"] == "admin" else (user["id"],)
-    today_join = "AND" if stats_scope else "WHERE"
-    summary = row(
-        f"""SELECT COUNT(*) total,
-            SUM(CASE WHEN created_at>=? THEN 1 ELSE 0 END) today_total,
-            SUM(CASE WHEN status='delivered' THEN 1 ELSE 0 END) success,
-            SUM(CASE WHEN status IN ('failed','rejected') THEN 1 ELSE 0 END) failed,
-            SUM(CASE WHEN status NOT IN ('delivered','failed','rejected','cancelled','waiting_input') THEN 1 ELSE 0 END) running,
-            SUM(CASE WHEN status='waiting_input' THEN 1 ELSE 0 END) waiting_input,
-            SUM(CASE WHEN status='waiting_merge' THEN 1 ELSE 0 END) waiting_merge
-            FROM visible_delivery_requests {stats_scope} {today_join} created_at IS NOT NULL""",
-        (today_start, *stats_params),
-    ) or {}
-    intake_summary = row(
-        f"""SELECT COUNT(*) total,
-            SUM(CASE WHEN i.created_at>=? THEN 1 ELSE 0 END) today_total,
-            SUM(CASE WHEN i.status='claimed' THEN 1 ELSE 0 END) claimed
-            FROM request_intakes i WHERE i.status IN ('queued','claimed') {intake_scope}""",
-        (today_start, *params),
-    ) or {}
-    pending_total = int(intake_summary.get("total") or 0)
-    pending_today = int(intake_summary.get("today_total") or 0)
-    failed_intake_summary = row(
-        f"""SELECT COUNT(*) total,
-            SUM(CASE WHEN i.created_at>=? THEN 1 ELSE 0 END) today_total
-            FROM request_intakes i WHERE i.status='failed' {intake_scope}""",
-        (today_start, *params),
-    ) or {}
-    intake_failed_total = int(failed_intake_summary.get("total") or 0)
-    intake_failed_today = int(failed_intake_summary.get("today_total") or 0)
-    stats = {key: int(summary.get(key) or 0) for key in ("total", "today_total", "success", "failed", "running", "waiting_input", "waiting_merge")}
-    stats["total"] += pending_total + intake_failed_total
-    stats["today_total"] += pending_today + intake_failed_today
-    stats["failed"] += intake_failed_total
-    stats["running"] += pending_total
-    stats["executing"] = sum(
-        item["count"] for item in counts
-        if item["status"] in task_workbench.EXECUTING and online_by_runner.get(item["runner_id"], False)
-    ) + sum(item["executing"] for item in intake_items)
-    request_counts: dict[str, int] = {}
-    for item in counts:
-        status = item["status"]
-        request_counts[status] = request_counts.get(status, 0) + item["count"]
-    waiting_runner_total = sum(1 for item in intake_items if item["status"] == "waiting_runner")
-    offline_queued_total = sum(
-        item["count"] for item in counts if item["status"] == "queued" and not online_by_runner.get(item["runner_id"], False)
-    )
-    request_counts["routing"] = max(0, pending_total - waiting_runner_total)
-    request_counts["queued"] = max(0, int(request_counts.get("queued") or 0) - offline_queued_total)
-    request_counts["waiting_runner"] = waiting_runner_total + offline_queued_total
-    request_counts["failed"] = int(request_counts.get("failed") or 0) + intake_failed_total
-    return {
-        "counts": request_counts,
-        "active": active,
-        "recent": recent,
-        "runners": runners,
-        "stats": stats,
-        "capacity": {
-            "limit": None,
-            "active": stats["executing"],
-            "queued": request_counts["queued"] + offline_queued_total + pending_total - int(intake_summary.get("claimed") or 0),
-            "available": None,
-        },
-    }
+    return {**overview, "active": active, "recent": recent, "runners": runners}
 
 
 @app.get("/api/delivery-records")
@@ -3256,7 +3274,7 @@ def mobile_page(request: Request):
             response = render_workspace(request, user, mobile=True)
         else:
             response = templates.TemplateResponse(
-                request, "mobile-release.html", {"app_version": app.version, **motion_options},
+                request, "mobile-release.html", {"app_version": app.version, "user": public_user(user), **motion_options},
                 headers=MOBILE_HEADERS,
             )
         set_session_cookie(response, token, persistent=True)
@@ -3268,7 +3286,7 @@ def mobile_page(request: Request):
     return templates.TemplateResponse(
         request,
         "mobile.html",
-        {"app_version": app.version, "mobile_view": view,
+        {"app_version": app.version, "mobile_view": view, "user": public_user(user) if user else None,
          **motion_options,
          "native_app_version": native_version.group(1) if native_version else ""},
         headers=MOBILE_HEADERS,

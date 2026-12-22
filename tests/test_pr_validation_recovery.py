@@ -138,6 +138,140 @@ class PullRequestValidationRecoveryTests(unittest.TestCase):
         }))
         self.assertEqual(source.read_bytes(), b"a\r\nb\r\nrepeat\r\nrepeat\r\n")
 
+    def test_sonar_edits_use_original_line_references_with_tabs_duplicates_and_crlf(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        file = root / "Feature.java"
+        original = b'\xef\xbb\xbf\tif (x) {\r\n\t\tbreak;\r\n\t}\r\n\t\tbreak;\r\nend'
+        file.write_bytes(original)
+        sources = self.recovery._read_repair_sources(root, {file.name})
+        refs = {}
+        context = self.recovery._source_context(sources, "", refs=refs)
+        keys = list(refs[file.name])
+        self.assertIn(keys[3] + " \t\tbreak;\n", context[file.name])
+
+        def edit(i, j, new):
+            return {"path": file.name, "start": keys[i], "end": keys[j], "new": new}
+
+        edits = [edit(0, 1, "\tif (x) {\n\t\treturn;\n"), edit(3, 3, ""), edit(4, 4, "done\n")]
+        result = self.recovery._replacement_content(sources, edits, refs=refs)
+        self.assertEqual(result[file.name], b"\xef\xbb\xbf\tif (x) {\r\n\t\treturn;\r\n\t}\r\ndone")
+        for invalid in ([edit(1, 2, "a"), edit(2, 3, "b")], [edit(3, 2, "")],
+                        [{**edit(0, 1, ""), "start": "L1-bad"}], [edit(1, 1, "x")] * 2,
+                        [{**edit(1, 2, ""), "path": "outside.java"}]):
+            with self.assertRaises(self.recovery.InvalidRepairPlan):
+                self.recovery._replacement_content(sources, invalid, refs=refs)
+        self.assertEqual(file.read_bytes(), original)
+        file.write_bytes(b"external change")
+        with self.assertRaisesRegex(RuntimeError, "源码已变化"):
+            self.recovery._planned_patch(root, sources, {"replacements": edits}, refs=refs)
+        self.assertEqual(file.read_bytes(), b"external change")
+
+    def test_sonar_edits_cannot_replace_lines_hidden_by_excerpt(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        file = root / "Big.java"
+        file.write_text("long line\n" * 6000, encoding="utf8")
+        sources = self.recovery._read_repair_sources(root, {file.name})
+        refs = {}
+        context = self.recovery._source_context(sources, "Big.java:3000 java:S135", refs=refs)
+        self.assertIn("L3000-", context[file.name])
+        self.assertNotIn("L2000-", context[file.name])
+        keys = list(refs[file.name])
+        with self.assertRaisesRegex(self.recovery.InvalidRepairPlan, "省略区"):
+            self.recovery._replacement_content(sources, [
+                {"path": file.name, "start": keys[0], "end": keys[-1], "new": "replace"},
+            ], refs=refs)
+
+    def test_sonar_one_pr_in_multi_repo_project_uses_original_build_directory(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve() / "repo"
+        (root / "src").mkdir(parents=True)
+        source = root / self.path
+        source.write_bytes(b"\tbreak;\n\tbreak;\n")
+        self.tfs.failed_pull_request_build_log.return_value = ["[ERROR] QUALITY GATE STATUS: FAILED"]
+        self.detail["policy_snapshot"]["repository_paths"] = ["repo", "other"]
+        self.enterContext(patch.object(self.recovery, "_sonar_details", return_value="Feature.java:2 java:S135"))
+        self.enterContext(patch.object(self.recovery, "_checked_worktree", return_value=root))
+        self.enterContext(patch.object(self.recovery, "committable_changes", return_value=[self.path]))
+
+        def git(_root, *args, **kwargs):
+            if args == ("rev-parse", "HEAD"):
+                return self.original
+            if args == ("branch", "--show-current"):
+                return self.branch
+            if args[-2:] == ("--cached", "--name-only"):
+                return self.path
+            return ""
+
+        def propose(**kwargs):
+            self.assertTrue(kwargs["line_edits"])
+            key = kwargs["sources"][self.path].splitlines()[1].split()[0]
+            return {"fixed": True, "replacements": [
+                {"path": self.path, "start": key, "end": key, "new": "\treturn;"}]}
+
+        self.enterContext(patch.object(self.recovery, "git", side_effect=git))
+        self.enterContext(patch.object(self.recovery.CodexRunner, "repair_pr_validation", side_effect=propose))
+        build = self.enterContext(patch.object(self.recovery, "run_command", side_effect=RuntimeError("构建中止")))
+        for paths, command, cwd in ((["repo", "other"], "verify", root.parent),
+                                    (["repo"], "verify", root), (["repo", "other"], "", root)):
+            (root / "pom.xml").touch()
+            self.detail["policy_snapshot"].update(repository_paths=paths, verification_command=command)
+            self.state.pop("pr_validation", None)
+            self.assertIn("构建中止", self.maintain())
+            self.assertEqual(build.call_args.args, (command or "mvn --batch-mode test", cwd))
+            self.assertEqual(source.read_bytes(), b"\tbreak;\n\tbreak;\n")
+
+    def test_invalid_sonar_plan_pauses_generation_but_resumes_on_new_build(self) -> None:
+        self.tfs.failed_pull_request_build_log.return_value = ["[ERROR] QUALITY GATE STATUS: FAILED"]
+        self.enterContext(patch.object(self.recovery, "_sonar_details", return_value="Feature.java:1 java:S3776"))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (root / "src").mkdir()
+        (root / self.path).write_bytes(b"return;\n")
+        self.enterContext(patch.object(self.recovery, "_checked_worktree", return_value=root))
+        propose = self.enterContext(patch.object(self.recovery.CodexRunner, "repair_pr_validation",
+                                                 return_value={"fixed": False, "summary": "未能定位"}))
+        for attempt in range(3):
+            self.state.setdefault("pr_validation", {})["retry_at"] = ""
+            self.maintain()
+        repair = self.state["pr_validation"]
+        self.assertEqual(repair["phase"], "needs_review")
+        self.assertIn("未能定位", propose.call_args.kwargs["diagnostics"])
+        self.assertIn("暂停生成补丁", self.maintain())
+        self.assertEqual(propose.call_count, 3)
+        self.policy["context"]["buildId"] += 1
+        self.assertIn("继续重试", self.maintain())
+        self.assertEqual(propose.call_count, 4)
+        self.assertEqual(repair["rejected_plans"], 1)
+        self.assertNotIn("未能定位", propose.call_args.kwargs["diagnostics"])
+
+    def test_resolved_build_highlights_only_blocking_unresolved_comments(self) -> None:
+        from app.services import task_workbench
+
+        self.detail.update(status="waiting_merge")
+        self.policy["status"] = "approved"
+        comments = {"status": "rejected", "configuration": {"isBlocking": True, "isEnabled": True,
+                    "type": {"id": "c6a1889d-b943-4856-b76f-9e46bb6b0df2"}}}
+        self.tfs.pull_request_policies.return_value = [self.policy, comments]
+        self.assertIn("未解决的讨论", self.maintain())
+        task_workbench.display_state(self.detail, True, None)
+        self.assertEqual(self.detail["status_label"], "PR 讨论待解决")
+        self.tfs.failed_pull_request_build_log.assert_not_called()
+        comments["configuration"]["isBlocking"] = False
+        self.assertEqual(self.maintain(), "")
+        self.assertEqual(self.state["pr_validation"]["check_status"], "passed")
+
+    def test_transient_build_and_pending_push_do_not_consume_sonar_plan_budget(self) -> None:
+        from app.services.command_logs import CommandFailure
+
+        repair = {"build_id": 21, "kind": "sonar", "sonar_attempts": 6, "rejected_plans": 2}
+        fail = self.recovery._sonar_failure
+        fail(self.worker, self.detail, self.state, repair, CommandFailure("构建服务不可用", "Read timed out"))
+        self.assertEqual((repair["phase"], repair["rejected_plans"]), ("retry", 2))
+        repair["pending_commit"] = self.fixed
+        fail(self.worker, self.detail, self.state, repair, RuntimeError("等待远端确认"))
+        self.assertEqual((repair["phase"], repair["rejected_plans"]), ("pending_push", 2))
+        repair.pop("pending_commit")
+        fail(self.worker, self.detail, self.state, repair, CommandFailure("构建失败", "cannot find symbol"))
+        self.assertEqual((repair["phase"], repair["rejected_plans"]), ("needs_review", 3))
+
     def test_transient_failure_is_requeued_once_for_this_source(self) -> None:
         self.tfs.failed_pull_request_build_log.return_value = ["[ERROR] Read timed out"]
         self.assertIn("已重新排队", self.maintain())

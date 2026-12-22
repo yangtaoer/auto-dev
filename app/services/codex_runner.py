@@ -305,17 +305,24 @@ class CodexRunResult:
 class CodexRunner:
     def repair_pr_validation(self, *, cwd: Path, detail: dict, sources: dict[str, str], diagnostics: str,
                              model_config: dict | None, on_event: Callable, is_cancelled: Callable,
-                             before_submission: bool = False) -> dict:
+                             before_submission: bool = False, line_edits: bool = False) -> dict:
         from openai_codex import ApprovalMode, Codex, CodexConfig, Sandbox, TextInput
 
         execution = model_config or default_codex_execution(settings)
         runtime = resolve_codex_runtime(model=execution["model"])
         scope = {key: detail.get(key) for key in ("work_item_id", "title", "requirement_summary")}
         task = "修复当前任务在提交 PR 前的 Java 编译错误。" if before_submission else "修复当前任务 PR 的必需构建或 Sonar 验证错误。"
+        edit_rules = (
+            "每行开头的 L行号-校验值 和随后的一个空格是平台标识。每条替换原样复制首末两行的标识到 start 和 end，"
+            "包含首尾整行，单行时两个标识相同。只使用同一片段中已展示的行，不得跨越省略区或重叠。"
+            "new 仅填写替换后的整行源码，保留缩进，不带行标识，删除整段时用空字符串。"
+            if line_edits else
+            "每条替换的 old 必须是原始文件中唯一出现的精确连续原文，new 是完整替换文本。多处替换不得重叠。"
+        )
         prompt = (
             task + "保留需求行为，只修复证据对应的问题。"
-            "只提出最小源码修改，平台会核对原文后应用替换并独立编译。每条 replacement 的 old 必须是该文件中"
-            "唯一出现的精确连续原文，new 是完整替换文本。保留缩进和换行，不要包含代码围栏或片段说明。"
+            "只提出最小源码修改，平台会核对原文后应用替换并独立编译。" + edit_rules +
+            "保留缩进和换行，不要包含代码围栏或片段说明。"
             "若 Sonar java:S120 需要迁移 Java 包，先在 replacements 中替换声明与相关 import，"
             "再在 renames 中给出旧路径和新路径。只移动本 PR 已改动的 Java 类，保留文件名和同一 Java 源根，"
             "使用完全小写的包，避免仅改变现有目录的大小写。无需移动时返回空 renames。"
@@ -329,11 +336,12 @@ class CodexRunner:
         overrides = ("mcp_servers={}", "sandbox_workspace_write.network_access=false")
         if os.name == "nt":
             overrides += ('windows.sandbox="unelevated"',)
+        fields = ("start", "end", "new") if line_edits else ("old", "new")
         replacement = {
             "type": "object",
             "properties": {"path": {"type": "string", "enum": list(sources)},
-                           "old": {"type": "string"}, "new": {"type": "string"}},
-            "required": ["path", "old", "new"], "additionalProperties": False,
+                           **{key: {"type": "string"} for key in fields}},
+            "required": ["path", *fields], "additionalProperties": False,
         }
         rename = {
             "type": "object",

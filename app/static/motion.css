@@ -35,30 +35,6 @@ body:not([data-view="dashboard"], [data-view="system-releases"]) .motion-horizon
 html[data-theme-mode="dark"] .motion-horizon { opacity: .6; }
 .motion-horizon.is-covered { visibility: hidden; }
 .mint-workspace #view-dashboard .control-strip .metric b, .board-hero .metric strong { display: inline-block; }
-/* Reserve space for the controls first. The canvas cannot influence flex sizing. */
-.mint-workspace .topbar { display: flex; column-gap: 0; }
-.mint-workspace .workspace-name {
-  display: block;
-  container-type: inline-size;
-  flex: 1 1 0%;
-  max-width: none;
-  align-self: stretch;
-  position: relative;
-}
-.release-signature {
-  mask-image: linear-gradient(90deg, transparent, black 15% 84%, transparent);
-}
-.workspace-name [data-ribbon] {
-  position: absolute;
-  inset: 0;
-  width: calc(100% - 14px);
-  height: 100%;
-  mask-image: linear-gradient(90deg, transparent, black 4% 96%, transparent);
-}
-@container (width < 64px) {
-  .workspace-name [data-ribbon] { display: none; }
-}
-.release-signature { width: min(36vw, 215px); height: 38px; }
 :is(.board-hero,.login-hero) [data-ribbon="banner"] {
   --motion-sea: #76f6ca;
   --motion-sky: #50cde3;
