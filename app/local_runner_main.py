@@ -156,6 +156,8 @@ def main() -> None:
     try:
         monitor.start()
         report_initial_heartbeat(store, get_codex_usage())
+        from .services import intake_runner
+        intake_runner.start(store, heartbeat_stop)
         try:
             sync_project_catalog()
         except Exception as exc:

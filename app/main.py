@@ -94,7 +94,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.82",
+    version="1.0-Beta.83",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -901,6 +901,8 @@ def login_brand_media() -> dict[str, str]:
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
     if get_session_user(request.cookies.get("autodev_session")):
+        if request.query_params.get("story") == "1":
+            return RedirectResponse("/requirements", status_code=303)
         if request.query_params.get("project_qa") == "1":
             from .project_qa_api import return_query
             query = return_query(request)
@@ -1689,6 +1691,8 @@ def update_user(user_id: int, payload: UserUpdateInput, actor: Annotated[dict, D
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=409, detail="用户名已存在") from exc
         replace_user_emails(conn, user_id, emails)
+        if not payload.active or payload.password or existing["username"]!=payload.username:
+            conn.execute("DELETE FROM story_credentials WHERE owner_id=?",(user_id,))
         if not payload.active or payload.password:
             conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
         conn.execute(
@@ -3374,6 +3378,8 @@ app.include_router(workshop_router)
 app.include_router(business_logic_router)
 from .project_qa_api import router as project_qa_router
 app.include_router(project_qa_router)
+from .intake_api import router as intake_router
+app.include_router(intake_router)
 from .system_release_api import router as system_release_router
 app.include_router(system_release_router)
 

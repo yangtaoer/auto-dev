@@ -29,7 +29,7 @@
     <svg class="qa-icon" aria-hidden="true"><use href="{{ '#qa-' ~ name ~ '-icon' if local else '/static/editorial-icons.svg#' ~ name }}"></use></svg>
   {%- endmacro %}
   {% set workspace_home = '/mobile/' if mobile_workspace else '/' %}
-  <div id="qa-shell" class="qa-shell" data-max-files="{{ max_files }}" data-max-bytes="{{ max_bytes }}" data-base-url="{{ '/mobile/?view=qa' if mobile_workspace else '/project-qa' }}">
+  <div id="qa-shell" class="qa-shell" data-history="closed" data-max-files="{{ max_files }}" data-max-bytes="{{ max_bytes }}" data-base-url="{{ '/mobile/?view=qa' if mobile_workspace else '/project-qa' }}">
     <div class="qa-scrim" id="qa-scrim" hidden></div>
     <aside class="qa-history" id="qa-history" aria-label="对话历史">
       <a class="qa-brand" href="{{ workspace_home }}" title="返回 AutoDev 工作台">

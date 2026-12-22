@@ -1,0 +1,687 @@
+"""Story workflow tests. External write paths are replaced with local doubles."""
+
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+import httpx
+
+from app import db, main
+from app.services import (
+    intake,
+    intake_brain as brain,
+    intake_knowledge as kb,
+    intake_tfs,
+)
+from app.services.process_env import sanitized_process_env
+
+
+DOC = dict(
+    title="【旧项目】汇总任务",
+    background="按班组分列的任务可能重复",
+    scope="月报，跨页",
+    checks=["编号 A、A、B 汇总为两项", "导出与筛选后的总数保持一致"],
+)
+
+
+class StoryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        cfg = main.settings
+        for key, value in dict(
+            data_dir=tmp,
+            worker_enabled=False,
+            seed_demo=True,
+            environment="development",
+            runner_token="story-test",
+            redis_url="",
+            project_preset_dir=tmp / "project-presets",
+        ).items():
+            self.addCleanup(object.__setattr__, cfg, key, getattr(cfg, key))
+            object.__setattr__(cfg, key, value)
+        self.client = self.enterContext(TestClient(main.app))
+        self.pm = db.row("SELECT * FROM users WHERE role='pm'")
+        self.admin = db.row("SELECT * FROM users WHERE role='admin'")
+        self.project = db.row("SELECT * FROM projects LIMIT 1")
+        self.login(self.pm)
+        self.remote = "/api/runner/stories"
+        self.headers = {
+            "Authorization": "Bearer story-test",
+            "X-AutoDev-Runner-Id": self.project["runner_id"],
+            "X-AutoDev-Execution-Session": "test-session",
+        }
+        r = self.client.post(
+            "/api/stories", json={"project_key": self.project["project_key"]}
+        )
+        self.assertEqual(r.status_code, 201, r.text)
+        self.path = "/api/stories/" + r.json()["id"]
+
+    def login(self, actor):
+        self.client.cookies.set("autodev_session", db.create_session(actor["id"])[0])
+
+    def draft(self):
+        return self.client.get(self.path).json()
+
+    def submit(self, kind="ask", **kw):
+        body = {
+            "kind": kind,
+            "id": str(uuid4()),
+            "revision": self.draft()["revision"],
+            "text": "月报新增合计",
+            **kw,
+        }
+        return self.client.post(self.path + "/jobs", json=body)
+
+    def claim(self, lane="normal"):
+        return self.client.post(
+            self.remote + "/claim?lane=" + lane, headers=self.headers
+        ).json()["job"]
+
+    def update(self, job, result, status="completed", **extra):
+        return self.client.patch(
+            self.remote + "/" + job["id"],
+            headers=self.headers,
+            json={"token": job["token"], "status": status, "result": result, **extra},
+        )
+
+    def populate(self):
+        self.assertEqual(self.submit().status_code, 202)
+        self.assertEqual(
+            self.update(self.claim(), {"document": DOC, "reply": "完成"}).status_code,
+            200,
+        )
+        return self.draft()
+
+    def test_isolation_and_authentication(self):
+        self.assertEqual(self.client.get("/requirements").status_code, 200)
+        self.assertEqual(self.client.post(self.remote + "/claim").status_code, 401)
+        self.login(self.admin)
+        self.assertEqual(self.client.get(self.path).status_code, 404)
+        self.assertFalse(self.client.get("/api/stories").json()["drafts"])
+        self.client.cookies.clear()
+        self.assertEqual(
+            self.client.get("/requirements", follow_redirects=False).status_code, 303
+        )
+        self.assertEqual(self.client.get("/api/stories").status_code, 401)
+
+    def test_websocket_bound_to_heartbeat(self):
+        with db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO runners(runner_id,last_seen_at,detail) VALUES(?,?,?)",
+                (
+                    self.project["runner_id"],
+                    db.utc_now(),
+                    json.dumps({"execution_session_id": "test-session"}),
+                ),
+            )
+        with self.client.websocket_connect(
+            self.remote + "/live", headers=self.headers
+        ) as socket:
+            socket.send_json({"configured": True, "model": "glm-5.4", "index": {}})
+            self.assertEqual(socket.receive_text(), "check")
+            self.assertTrue(
+                self.client.get("/api/stories").json()["projects"][0]["online"]
+            )
+            self.submit()
+            self.assertEqual(socket.receive_text(), "ping")
+
+    def test_revision_idempotency_import_pending_and_events(self):
+        key = str(uuid4())
+        self.assertEqual(self.submit(id=key).status_code, 202)
+        self.assertEqual(self.submit(id=key).status_code, 202)
+        self.assertEqual(self.submit().status_code, 409)
+        job = self.claim()
+        self.assertIsNone(self.claim())
+        self.assertEqual(self.update({**job, "token": "stale"}, {}).status_code, 403)
+        result = {"document": DOC, "pending": ["是否去重？"], "reply": "确认范围"}
+        self.assertEqual(self.update(job, result).status_code, 200)
+        self.assertEqual(self.update(job, result).json()["status"], "completed")
+        self.assertIn("completed", self.client.get(self.path + "/events").text)
+        d = self.draft()
+        self.assertEqual(len(d["messages"]), 2)
+        self.assertEqual(
+            d["document"]["title"], "【" + self.project["name"] + "】汇总任务"
+        )
+        self.assertEqual(self.submit("review").status_code, 422)
+        self.assertEqual(self.submit(revision=1).status_code, 409)
+        self.assertEqual(
+            self.client.patch(
+                self.path, json={"revision": 2, "document": DOC, "resolved": True}
+            ).status_code,
+            422,
+        )
+        body = dict(
+            revision=2, document={**DOC, "scope": "月报按编号去重"}, resolved=True
+        )
+        self.assertEqual(self.client.patch(self.path, json=body).json()["blockers"], [])
+        self.assertEqual(self.submit("import", item=1).status_code, 422)
+
+    def test_private_attachment_and_interruption(self):
+        url = self.path + "/assets?revision=1"
+        self.assertEqual(
+            self.client.post(url, files={"file": ("bad.jpg", b"bad")}).status_code, 422
+        )
+        data = self.client.post(
+            url, files={"file": ("sample.md", "月报任务号 AAB".encode())}
+        ).json()
+        self.assertEqual(data["files"][0]["name"], "sample.md")
+        self.assertNotIn("preview", data["files"][0])
+        self.assertEqual(self.submit("research", text="").status_code, 202)
+        self.assertIsNone(self.claim())
+        job = self.claim("research")
+        self.assertIn("AAB", job["assets"][0]["preview"])
+        self.assertEqual(self.client.post(self.path + "/stop").status_code, 200)
+        self.assertEqual(self.update(job, {}).json()["status"], "failed")
+        self.assertEqual(len(self.draft()["files"]), 1)
+        self.assertFalse(self.draft()["messages"])
+
+    def test_create_requires_preview_and_explicit_confirmation_and_write_lock(self):
+        self.populate()
+        self.assertEqual(self.submit("create", confirmed=True).status_code, 422)
+        self.assertEqual(self.submit("review").status_code, 422)
+        self.submit("review", feature_id=42)
+        self.update(
+            self.claim(),
+            {
+                "feature": {"id": 42},
+                "fields": {"区域": "四川"},
+                "choices": {"区域": ["四川"]},
+                "duplicates": [{"id": 10}],
+            },
+        )
+        data = dict(
+            confirmed=True,
+            feature_id=42,
+            review_id=self.draft()["review"]["id"],
+            fields={"区域": "四川"},
+        )
+        self.assertEqual(self.submit("create", **data).status_code, 422)
+        data["allow_duplicate"] = True
+        self.assertEqual(
+            self.submit("create", **{**data, "feature_id": 43}).status_code, 422
+        )
+        self.assertEqual(
+            self.submit("create", **{**data, "fields": {"区域": "别处"}}).status_code,
+            422,
+        )
+        self.assertEqual(self.submit("create", **data).status_code, 202)
+        job = self.claim()
+        self.assertTrue(self.draft()["locked"])
+        self.assertEqual(self.client.post(self.path + "/stop").status_code, 409)
+        self.assertEqual(
+            self.update(job, {"uncertain": True}, status="failed").status_code, 200
+        )
+        self.assertEqual(self.submit("create", **data).status_code, 409)
+
+    def test_rejected_create_is_editable_and_success_is_final(self):
+        self.populate()
+        self.submit("review", feature_id=42)
+        self.update(
+            self.claim(),
+            {
+                "feature": {"id": 42},
+                "fields": {"名称": "产品"},
+                "choices": {},
+                "duplicates": [],
+            },
+        )
+        data = dict(
+            confirmed=True,
+            feature_id=42,
+            review_id=self.draft()["review"]["id"],
+            fields={"名称": "产品"},
+        )
+        self.submit("create", **data)
+        self.update(self.claim(), {"uncertain": False}, "failed")
+        self.assertFalse(self.draft()["locked"])
+        self.submit("create", **data)
+        self.update(self.claim(), {"id": 88, "url": "https://example.org/88"})
+        self.assertEqual(self.draft()["created_item"], 88)
+        self.assertEqual(self.submit("create", **data).status_code, 409)
+
+    def test_only_authorized_history_used(self):
+        for actor, n in ((self.pm, 111), (self.admin, 222)):
+            i = db.create_delivery_request(
+                self.project, actor["id"], n, self.project["delivery_mode"], []
+            )
+            db.update_request(
+                i,
+                status="delivered",
+                title="合计填报",
+                requirement_summary="查询汇总",
+                completed_at=db.utc_now(),
+            )
+        self.submit()
+        job = self.claim()
+        self.assertEqual([x["work_item_id"] for x in job["history"]], [111])
+        self.assertEqual(
+            kb.scoped_context(job, self.project)["history"][0]["ref"], "TFS #111"
+        )
+
+    def test_mcp_and_model_loop(self):
+        with kb.Knowledge({"history": []}, self.project) as service:
+            self.assertEqual(len(service.tools), 3)
+            self.assertEqual(
+                service.search(
+                    "lookup_rules", {"project": "elsewhere", "query": "测试"}
+                ),
+                [],
+            )
+            self.assertEqual(service.search("read_file", {"query": "测试"}), [])
+        self.submit()
+        job = self.claim()
+        call = {
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "id": "tool1",
+                    "function": {
+                        "name": "lookup_rules",
+                        "arguments": '{"query":"月报"}',
+                    },
+                }
+            ],
+        }
+        outcome = {
+            "content": json.dumps(
+                {
+                    **DOC,
+                    "reply": "完成",
+                    "question": "选择岗位？",
+                    "dimension": "role",
+                    "options": ["管理员"],
+                }
+            )
+        }
+        with patch.object(brain, "stream", side_effect=[call, outcome]) as llm:
+            response = brain.analyze(
+                job, self.project, [], lambda *args: None, lambda: False
+            )
+        self.assertEqual(llm.call_count, 2)
+        self.assertIsNone(llm.call_args.args[1])
+        self.assertEqual(response["question"]["options"], [])
+        self.assertTrue(response["pending"])
+
+    def test_pat_bound_to_owner_and_runner_without_echo_or_model_access(self):
+        from app.services import intake_identity as identity
+        from app.intake_api import online
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+        import base64
+
+        cfg = main.settings
+        rid = self.project["runner_id"]
+        root = cfg.data_dir
+        private, public = identity.keypair(root)
+        online(rid, {"public_key": public})
+        base = "https://example.org/tfs"
+        with db.transaction() as c:
+            c.execute(
+                "UPDATE projects SET simulation_mode=0,tfs_collection_url=?", (base,)
+            )
+        addr = "/api/me/story-pat"
+        secret = uuid4().hex
+        packet = {
+            "user": self.pm["id"],
+            "runner": rid,
+            "collections": [base],
+            "pat": secret,
+        }
+        buf = private.public_key().encrypt(
+            json.dumps(packet).encode(),
+            padding.OAEP(
+                mgf=padding.MGF1(hashes.SHA256()),
+                algorithm=hashes.SHA256(),
+                label=identity.LABEL,
+            ),
+        )
+        data = {
+            "runner": rid,
+            "key_id": public["key_id"],
+            "envelope": base64.b64encode(buf).decode(),
+        }
+        headers = {"X-Story-Intent": "personal"}
+        self.assertEqual(self.client.put(addr, json=data).status_code, 403)
+        bad = self.client.put(addr, json={**data, "pat": secret}, headers=headers)
+        self.assertEqual(bad.status_code, 422)
+        self.assertNotIn(secret, bad.text)
+        written = self.client.put(addr, json=data, headers=headers)
+        self.assertEqual(written.status_code, 200, written.text)
+        self.assertNotIn(data["envelope"], written.text)
+        self.assertNotIn(secret, written.text)
+        self.submit()
+        job = self.claim()
+        self.assertFalse(job["credential"])
+        self.update(job, {"document": DOC, "reply": "完成"})
+        self.submit("review", feature_id=77)
+        job = self.claim()
+        p = dict(self.project, tfs_collection_url=base)
+        self.assertEqual(identity.personal_client(job, p).pat, secret)
+        with self.assertRaises(brain.IntakeError):
+            identity.personal_client({**job, "actor": self.admin}, p)
+        with self.assertRaises(brain.IntakeError):
+            identity.personal_client(
+                job, dict(p, tfs_collection_url="https://another.example.org")
+            )
+        self.update(
+            job, {"feature": {"id": 77}, "fields": {}, "choices": {}, "duplicates": []}
+        )
+        self.login(self.admin)
+        self.assertFalse(self.client.get(addr).json()["workers"][0]["configured"])
+        self.login(self.pm)
+        self.assertTrue(self.client.get(addr).json()["workers"][0]["configured"])
+        self.client.request("DELETE", addr, json={"runner": rid}, headers=headers)
+        self.assertEqual(
+            self.submit(
+                "create", feature_id=77, confirmed=True, review_id=job["id"]
+            ).status_code,
+            422,
+        )
+        self.assertFalse(self.client.get(addr).json()["workers"][0]["configured"])
+        self.assertNotIn(secret, str(db.rows("SELECT detail FROM audit_logs")))
+
+
+class StoryUnitTests(unittest.TestCase):
+    def test_parent_must_be_tfs_feature_same_team(self):
+        client = Mock()
+        t = intake_tfs.StoryTfs(
+            {"tfs_collection_url": "https://example.org", "tfs_project": "Sample"},
+            client,
+        )
+        fields = {
+            "System.Title": "汇总",
+            "System.WorkItemType": "特性",
+            "System.TeamProject": "Sample",
+            "System.State": "新建",
+        }
+        client._request.return_value = {"id": 22, "fields": fields}
+        self.assertEqual(t.feature(22)["title"], "汇总")
+        for v in [0, -1, None, True]:
+            with self.assertRaises(brain.IntakeError):
+                t.feature(v)
+        fields["System.TeamProject"] = "Other"
+        with self.assertRaises(brain.IntakeError):
+            t.feature(22)
+        fields.update(
+            {"System.TeamProject": "Sample", "System.WorkItemType": "用户情景"}
+        )
+        with self.assertRaises(brain.IntakeError):
+            t.feature(22)
+
+    def test_project_index_and_archived_facts_are_isolated(self):
+        conn = kb.connect(":memory:")
+        self.addCleanup(conn.close)
+        with conn:
+            for p in ("A", "B"):
+                conn.execute(
+                    "INSERT INTO terms VALUES(?,?,?,?,?)",
+                    (p, p, p, "审核 提醒", json.dumps(["file", ["审核", "提醒"]])),
+                )
+        context = {"key": "A", "history": [], "facts": []}
+        self.assertEqual(
+            [
+                x["ref"]
+                for x in kb.lookup(conn, context, "lookup_code", {"query": "审核提醒"})
+            ],
+            ["本地代码 A"],
+        )
+        for inputs in ({"query": "abc", "path": "other"}, {"query": "x" * 160}):
+            with self.assertRaises(ValueError):
+                kb.lookup(conn, context, "lookup_rules", inputs)
+
+    def test_escaping_validation_and_redaction(self):
+        doc = intake.document(
+            {**DOC, "checks": ["1. 隐藏 <script> 脚本", "2. 1.5 秒内显示结果"]}, "月报"
+        )
+        rich = intake.render_description(doc, rich=True)
+        self.assertNotIn("<script>", rich)
+        self.assertEqual(len(intake.description_criteria(rich)), 2)
+        self.assertTrue(intake.blockers({**DOC, "checks": ["测试无误"]}, []))
+        self.assertNotIn("123456", intake.public_text("密码：123456"))
+        with patch.dict(os.environ, {"AUTODEV_INTAKE_API_KEY": "demo"}):
+            self.assertNotIn("AUTODEV_INTAKE_API_KEY", sanitized_process_env())
+
+    def test_prompt_options_and_question_limit(self):
+        raw = {
+            **DOC,
+            "question": "哪些岗位可以使用？",
+            "options": ["模型猜测"],
+            "dimension": "role",
+        }
+        d = {"messages": [], "project": "巡检", "pending": []}
+        self.assertEqual(
+            brain.normalize(raw, d, {"role": ["真实角色"]}, [], [])["question"][
+                "options"
+            ],
+            ["真实角色"],
+        )
+        d["messages"] = [{"question": {"text": "哪些岗位可以使用?"}}]
+        self.assertIsNone(brain.normalize(raw, d, {}, [], [])["question"])
+        d["messages"] = [{"question": {"text": "前序问题"}}] * 4
+        result = brain.normalize(raw, d, {}, [], [])
+        self.assertIsNone(result["question"])
+        self.assertTrue(result["pending"])
+        raw.update(
+            question="相同任务出现在两个班组，是否去重？",
+            pending=["按编号去重还是直接相加？"],
+        )
+        self.assertEqual(len(brain.normalize(raw, d, {}, [], [])["pending"]), 1)
+
+    def test_provider_stream_and_no_private_reasoning_in_progress(self):
+        response = [
+            {"choices": [{"delta": {"reasoning_content": "private"}}]},
+            {
+                "choices": [
+                    {
+                        "delta": {"content": '{"reply":"已核实范围"}'},
+                        "finish_reason": "stop",
+                    }
+                ]
+            },
+        ]
+        content = "\n".join(
+            "data: " + json.dumps(x, ensure_ascii=False) for x in response
+        )
+
+        def fake(request):
+            self.assertEqual(request.url.host, "open.bigmodel.cn")
+            return httpx.Response(200, text=content)
+
+        with (
+            httpx.Client(transport=httpx.MockTransport(fake)) as client,
+            patch.object(brain, "client", return_value=client),
+            patch.dict(
+                os.environ,
+                {"AUTODEV_INTAKE_API_KEY": "fake", "AUTODEV_INTAKE_PROVIDER": "glm"},
+            ),
+        ):
+            progress = Mock()
+            reply = brain.stream([], None, progress)
+            self.assertEqual(json.loads(reply["content"])["reply"], "已核实范围")
+            self.assertNotIn("private", str(progress.call_args))
+            self.assertNotIn("private", str(reply))
+
+    def test_confirmed_tfs_creates_only_new_and_checks_duplicate_tag(self):
+        client = Mock()
+        client._request.return_value = {"id": 456}
+        p = dict(
+            project_key="proj",
+            name="巡检",
+            tfs_project="Demo",
+            tfs_collection_url="https://example.org",
+        )
+        t = intake_tfs.StoryTfs(p, client)
+        t.mapping = Mock(return_value={"开始日期": "Start", "目标日期": "End"})
+        t.feature = Mock(return_value={"id": 33, "title": "月度统计"})
+        t.identity = Mock(return_value={"id": "self", "personal": True})
+        t.duplicates = Mock(return_value=[])
+        t.query = Mock(return_value=[])
+        fields = {"开始日期": "2026-12-20", "目标日期": "2026-12-22"}
+        job = {
+            "draft": {
+                "id": "id",
+                "document": intake.document(DOC, "巡检"),
+                "pending": [],
+                "review": {
+                    "choices": {},
+                    "fields": fields,
+                    "feature": t.feature.return_value,
+                    "identity": t.identity.return_value,
+                },
+            },
+            "payload": {"fields": fields, "approved": [], "feature_id": 33},
+        }
+        self.assertEqual(t.create_confirmed(job)["id"], 456)
+        patchdata = {
+            x["path"]: x["value"] for x in client._request.call_args.kwargs["json"]
+        }
+        self.assertNotIn("/fields/System.State", patchdata)
+        self.assertEqual(
+            patchdata["/relations/-"],
+            {
+                "rel": "System.LinkTypes.Hierarchy-Reverse",
+                "url": "https://example.org/_apis/wit/workItems/33",
+            },
+        )
+        self.assertIn("两项", patchdata["/fields/System.Description"])
+        self.assertIn(
+            "两项", patchdata["/fields/Microsoft.VSTS.Common.AcceptanceCriteria"]
+        )
+        t.query.return_value = [{"id": 456}]
+        self.assertEqual(t.create_confirmed(job)["id"], 456)
+        self.assertEqual(client._request.call_count, 1)
+        t.query.return_value = []
+        client._request.side_effect = TimeoutError()
+        with self.assertRaises(intake_tfs.UnconfirmedWrite):
+            t.create_confirmed(job)
+
+    def test_scoped_import_rejects_namesake_and_never_mutates(self):
+        p = {
+            "project_key": "sample",
+            "name": "演示项目",
+            "tfs_project": "Team",
+            "tfs_collection_url": "https://example.org",
+        }
+        client = Mock()
+        client._request.return_value = {
+            "rev": 9,
+            "fields": {
+                "System.CreatedBy": "同名 <test\\first>",
+                "System.Title": "【演示项目】测试",
+                "System.TeamProject": "Team",
+                "System.WorkItemType": "用户情景",
+                "System.Description": "<p>保持现有导出</p>",
+                "Microsoft.VSTS.Common.AcceptanceCriteria": "无重复编号",
+            },
+        }
+        t = intake_tfs.StoryTfs(p, client)
+        t.personal = False
+        job = {
+            "payload": {"item": 22},
+            "actor": {"username": "another", "role": "pm", "display_name": "同名"},
+        }
+        with patch("app.project_catalog.load_project_presets", return_value=[p]):
+            with self.assertRaises(brain.IntakeError):
+                t.import_story(job)
+            job["actor"]["username"] = "first"
+            r = t.import_story(job)
+            self.assertIn("无重复编号", r["import_text"])
+            self.assertTrue(r["pending"])
+            self.assertTrue(
+                all(a.args[0] == "GET" for a in client._request.call_args_list)
+            )
+
+    def test_project_sources_include_no_raw_paths_or_credentials(self):
+        p = dict(name="演示项目", project_key="sample")
+        j = {
+            "history": [
+                dict(
+                    title="操作票",
+                    requirement_summary="账号:abc",
+                    verified_scope="合计",
+                    feedback_note="域外信息，人员权限有误",
+                    work_item_id=2,
+                    updated_at="2026-10-12",
+                )
+            ]
+        }
+        ctx = kb.scoped_context(j, p)
+        self.assertNotIn("abc", intake.dump(ctx))
+        self.assertIn("权限", ctx["history"][0]["focus"])
+        self.assertIn("合计", ctx["history"][0]["terms"])
+
+    def test_provider_tool_stream_reassembles_without_executing(self):
+        def fake(request):
+            chunks = [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": "c",
+                                "function": {
+                                    "name": "lookup_rules",
+                                    "arguments": '{"query":',
+                                },
+                            }
+                        ]
+                    }
+                },
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {"index": 0, "function": {"arguments": '"新任务"}'}}
+                        ]
+                    },
+                    "finish_reason": "tool_calls",
+                },
+            ]
+            return httpx.Response(
+                200,
+                text="\n".join("data: " + json.dumps({"choices": [v]}) for v in chunks),
+            )
+
+        with (
+            httpx.Client(transport=httpx.MockTransport(fake)) as client,
+            patch.object(brain, "client", return_value=client),
+            patch.dict(
+                os.environ,
+                {"AUTODEV_INTAKE_API_KEY": "fake", "AUTODEV_INTAKE_PROVIDER": "glm"},
+            ),
+        ):
+            reply = brain.stream([], kb.TOOLS, Mock())
+            self.assertEqual(
+                json.loads(reply["tool_calls"][0]["function"]["arguments"]),
+                {"query": "新任务"},
+            )
+
+    def test_research_uses_only_authorized_evidence_with_isolated_tools(self):
+        from app.services import intake_research
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(intake_research, "extract", return_value=["操作票审核"]),
+            patch(
+                "app.services.project_qa_runner.answer",
+                return_value="当前提示可能与审核流程有关",
+            ) as answer,
+        ):
+            b = main.settings.data_dir
+            try:
+                object.__setattr__(main.settings, "data_dir", Path(root))
+                value = intake_research.research(
+                    {"model_config": {}},
+                    {"name": "测试"},
+                    [("test", "123456789", "file")],
+                    "审核",
+                    lambda: False,
+                )
+            finally:
+                object.__setattr__(main.settings, "data_dir", b)
+            self.assertIn("123456789", value["ref"])
+            self.assertFalse(answer.call_args.args[0]["local_knowledge"])

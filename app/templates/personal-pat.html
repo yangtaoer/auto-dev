@@ -1,0 +1,22 @@
+<section class="personal-pat" id="personal-pat" data-view-name="{{ 'users' if user.role=='admin' else 'personal' }}">
+  <div class="pat-heading">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><use href="/static/editorial-icons.svg#lock"/></svg>
+    <div><h2>我的 TFS 个人访问令牌</h2>
+      <p>{{ user.display_name }} · 仅用于 AI 需求助手的 TFS 导入、核对与创建。</p>
+    </div>
+  </div>
+  <label id="pat-selection" hidden>执行器<select id="pat-runner"></select></label>
+  <p id="pat-status" role="status">正在读取设置…</p>
+  <p>使用本人 PAT 后，TFS 以该令牌所属账号记录创建人。建议只授予工作项读写权限并设置有效期。未设置时使用服务账号。</p>
+  <form id="pat-form" autocomplete="off">
+    <label for="pat-input">个人 PAT</label>
+    <div class="pat-line">
+      <input id="pat-input" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" minlength="16" maxlength="160" required placeholder="只在新增或更换时输入">
+      <button type="submit" id="save-pat" class="btn btn-primary" disabled>加密保存</button>
+      <button type="button" id="remove-pat" class="btn btn-secondary" hidden>移除</button>
+    </div>
+    <label id="pat-consent" hidden><input type="checkbox" id="pat-intranet"><span>当前 TFS 使用内网 HTTP，执行器与 TFS 之间的传输未加密。我确认允许在该内网连接使用个人 PAT。</span></label>
+    <small id="pat-note">浏览器加密后保存。无法回显原值，提交前可核对 TFS 识别的账号。</small>
+    <p id="pat-message" role="alert"></p>
+  </form>
+</section>

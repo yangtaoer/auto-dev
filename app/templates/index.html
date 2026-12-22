@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="/static/task-workflow.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/deployment-links.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/system-release.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/personal-pat.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/themes.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/theme-components.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/workshop-ui.css?v={{ app_version }}">
@@ -44,6 +45,7 @@
         <button class="nav-item active" data-view="dashboard"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#home"/></svg><span class="nav-index">01</span><span>任务总览</span></button>
         <button class="nav-item" data-view="requests"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#clipboard"/></svg><span class="nav-index">02</span><span>交付记录</span></button>
         {% if user.role in ('pm', 'admin') %}<button class="nav-item" data-view="system-releases"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg><span class="nav-index" aria-hidden="true">03</span><span>系统发版</span></button>{% endif %}
+        {% if user.role in ('pm','admin') %}<a class="nav-item qa-nav-link" href="/requirements"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#book"/></svg><span>AI 需求助手</span></a>{% endif %}
         <a class="nav-item qa-nav-link" href="/project-qa"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#message"/></svg><span class="nav-index" aria-hidden="true">04</span><span>系统问答</span></a>
         {% if user.role == 'admin' %}</div></details><details class="sidebar-nav-group"><summary>项目运营</summary><div>
         <button class="nav-item" data-view="projects"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg><span class="nav-index">05</span><span>自主项目</span></button>
@@ -54,6 +56,7 @@
         <button class="nav-item" data-view="models"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg><span class="nav-index">09</span><span>研发设置</span></button>{% endif %}
         <button class="nav-item" data-view="workshop"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg><span class="nav-index">{{ '10' if user.role=='admin' else '05' }}</span><span>创意工坊</span></button>
         {% if user.role == 'admin' %}</div></details>{% endif %}
+        {% if user.role == 'pm' %}<button class="nav-item" data-view="personal"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#user"/></svg><span>用户管理</span></button>{% endif %}
       </nav>
       <div class="sidebar-character-stage" data-scene="editorial">
         <div id="sidebar-orb-character" class="autodev-orb orange-host" role="button" tabindex="0" aria-label="AutoDev 动态角色">
@@ -207,10 +210,12 @@
         <div class="policy-note"><b>自主决策边界</b><span>普通技术问题由 DevCore 自主处理；重要逻辑冲突与重大安全隐患才进入人工确认。同项目待发版需求自动合并发版。</span></div>
       </section>
       <section class="view" id="view-users">
+        {% include 'personal-pat.html' %}
         <div class="account-registry"><div class="section-heading"><h2>账号列表</h2><button class="btn btn-primary" id="new-user">＋ 新建账号</button></div>
         <div class="table-card"><table><thead><tr><th>登录账号</th><th>姓名</th><th>通知邮箱</th><th>角色</th><th>状态</th><th>操作</th></tr></thead><tbody id="users-table"></tbody></table></div></div>
       </section>
       {% endif %}
+      {% if user.role == 'pm' %}<section class="view" id="view-personal">{% include 'personal-pat.html' %}</section>{% endif %}
       <section class="view" id="view-workshop"><div id="workshop-mount"></div></section>
     </main>
   </div>
@@ -376,6 +381,7 @@
   <script src="/static/theme-icons.js?v={{ app_version }}"></script>
   <script src="/static/deployment-links.js?v={{ app_version }}"></script>
   <script src="/static/app.js?v={{ app_version }}"></script>
+  <script defer src="/static/personal-pat.js?v={{ app_version }}"></script>
   {% if user.role in ('pm', 'admin') %}<script src="/static/system-release.js?v={{ app_version }}"></script>{% endif %}
   <script src="/static/workshop-core.js?v={{ app_version }}"></script>
   <script src="/static/workshop-ui.js?v={{ app_version }}"></script>

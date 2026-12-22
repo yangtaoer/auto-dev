@@ -886,7 +886,7 @@
     }
   });
   overlay.addEventListener('change', event => {
-    setHistory(!event.matches);
+    if (event.matches) setHistory(false);
     updatePreviewInert();
   });
   $('qa-form').addEventListener('submit', send);
@@ -977,7 +977,7 @@
   }
 
   window.addEventListener('popstate', () => openFromUrl());
-  setHistory(!overlay.matches);
+  setHistory(false);
   updateAccent();
   if (reviewPanel) window.initProjectQaReview({request, makeTurn, closePreview, element, button});
   const initial = new URLSearchParams(location.search);

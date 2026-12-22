@@ -1,0 +1,14 @@
+.personal-pat{background:var(--skin-surface);color:var(--skin-ink);border:1px solid var(--skin-line);box-shadow:var(--skin-shadow);border-radius:var(--skin-radius);padding:clamp(16px,2vw,28px);margin:0 0 18px;max-width:100%;overflow-wrap:anywhere}
+.personal-pat .pat-heading,.personal-pat .pat-line,.personal-pat #pat-consent{display:flex;align-items:center;gap:12px}
+.personal-pat .pat-heading svg{width:26px;height:26px;stroke:var(--skin-success);stroke-width:1.6;fill:none;flex-shrink:0}
+.personal-pat h2{font-size:18px;margin:0}
+.personal-pat p,.personal-pat small{color:color-mix(in srgb,var(--skin-ink) 80%,var(--skin-bg));font-size:14px;line-height:1.65;margin:6px 0}
+.personal-pat #pat-status,.personal-pat #pat-message{font-weight:600;color:var(--skin-success)}
+.personal-pat .pat-line{margin:8px 0;flex-wrap:wrap}
+.personal-pat #pat-input{flex:1 1 265px;min-width:0;max-width:540px;background:var(--skin-surface-alt);color:var(--skin-ink)}
+.personal-pat #pat-consent{font-size:14px;line-height:1.55;align-items:start;padding:10px 12px;background:var(--skin-warning-soft);color:var(--skin-warning);border-radius:var(--skin-radius);margin:12px 0}
+.personal-pat #pat-intranet{width:17px;height:17px;flex:none;margin-top:2px}
+.personal-pat [hidden],.personal-pat #pat-consent[hidden]{display:none!important}
+.personal-pat form{margin-top:16px}
+.personal-pat #pat-message:empty{display:none}
+#view-users.active,#view-personal.active{overflow-y:auto;min-height:0}
