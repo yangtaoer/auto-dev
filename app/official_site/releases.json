@@ -1,19 +1,19 @@
 {
-  "version": "1.0-Beta.84",
+  "version": "1.0-Beta.85",
   "packages": {
-    "AutoDev-1.0-Beta.84-Android-debug.apk": {
+    "AutoDev-1.0-Beta.85-Android-debug.apk": {
       "bytes": 98791,
-      "sha256": "c9493aa2da839779918369e89de7bed8e62cd2148b770724ee559ca15fed9876",
+      "sha256": "3da5c6b36b03768cc87978f4bb26d7978a5a53f6e2d13200a1afae338ce22ed7",
       "media_type": "application/vnd.android.package-archive"
     },
-    "AutoDev-1.0-Beta.84-HarmonyOS-unsigned.hap": {
+    "AutoDev-1.0-Beta.85-HarmonyOS-unsigned.hap": {
       "bytes": 116134,
-      "sha256": "9558a614cb2df4b84e5a6171bf705557948260eacf172962e01c7bb516e2e8cb",
+      "sha256": "07178cb108641932cdfdd1e1c39c1b4f4b0fd814182ca0c41339da13761b29c8",
       "media_type": "application/octet-stream"
     },
-    "AutoDev-1.0-Beta.84-iOS-Source.zip": {
-      "bytes": 175530,
-      "sha256": "0fb081282a6d22dff7d1881dd04d72f8184806e67ca552294fd3a3656441e18a",
+    "AutoDev-1.0-Beta.85-iOS-Source.zip": {
+      "bytes": 175531,
+      "sha256": "8b0176a2e334b0e47b6ea1950da12ae1531150d7552a352182de1af5559a42b0",
       "media_type": "application/zip"
     }
   },
@@ -436,6 +436,21 @@
     "AutoDev-1.0-Beta.83-iOS-Source.zip": {
       "bytes": 175530,
       "sha256": "d089be87a50b1c18c8a475f395fc69f87d4b863d51460a4ad4cec0eeb8c66e4a",
+      "media_type": "application/zip"
+    },
+    "AutoDev-1.0-Beta.84-Android-debug.apk": {
+      "bytes": 98791,
+      "sha256": "c9493aa2da839779918369e89de7bed8e62cd2148b770724ee559ca15fed9876",
+      "media_type": "application/vnd.android.package-archive"
+    },
+    "AutoDev-1.0-Beta.84-HarmonyOS-unsigned.hap": {
+      "bytes": 116134,
+      "sha256": "9558a614cb2df4b84e5a6171bf705557948260eacf172962e01c7bb516e2e8cb",
+      "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.84-iOS-Source.zip": {
+      "bytes": 175530,
+      "sha256": "0fb081282a6d22dff7d1881dd04d72f8184806e67ca552294fd3a3656441e18a",
       "media_type": "application/zip"
     }
   }
