@@ -6,7 +6,7 @@ from io import BytesIO
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from PIL import Image
@@ -274,6 +274,36 @@ class ProjectQaTests(unittest.TestCase):
             conn.execute("UPDATE project_qa_turns SET updated_at=? WHERE id=?", (past, turn["id"]))
         self.assertEqual(self.detail()["turns"][-1]["status"], "failed")
         self.assertEqual(self.update(claimed, status="completed", answer="已断开").json()["status"], "failed")
+
+    def test_retry_wakes_worker_reuses_own_sources_and_rechecks_permission(self):
+        from app import intake_api
+
+        with self.db.transaction() as conn:
+            conn.execute("UPDATE users SET qa_local_access=1 WHERE id=?", (self.actor["id"],))
+        event = Mock()
+        with patch.dict(intake_api.wakeups, {self.project["runner_id"]: {event}}):
+            turn = self.send("根据附件和历史讨论排查原因", assets=[self.upload("例子.txt", b"fixture")["id"]])
+            job = self.claim()
+            self.assertTrue(job["local_knowledge"])
+            source = {"number": len(job["sources"]) + 1, "kind": "file", "title": "例子.java",
+                      "locator": "第 3 行", "body": "只限原用户"}
+            self.assertEqual(self.update(job, local_sources=[source]).status_code, 200)
+            self.update(job, status="failed", error="timeout")
+            path = self.path + f"/turns/{turn['id']}/actions"
+            self.assertEqual(self.client.post(path, json={"action": "retry", "attempt": 1}).status_code, 200)
+            retry = self.claim()
+            self.assertEqual(event.set.call_count, 2)
+            self.assertEqual(retry["sources"][-1], source)
+            self.assertEqual(retry["attempt"], 2)
+            self.assertEqual(self.update(job, status="completed", answer="旧请求").status_code, 403)
+            self.update(retry, status="failed", error="timeout")
+            self.client.post(path, json={"action": "retry", "attempt": 2})
+            with self.db.transaction() as conn:
+                conn.execute("UPDATE users SET qa_local_access=0 WHERE id=?", (self.actor["id"],))
+            revoked = self.claim()
+            self.assertFalse(revoked["local_knowledge"])
+            self.assertNotIn(source, revoked["sources"])
+            self.assertNotIn("只限原用户", str(revoked))
 
     def test_worker_dispatches_multimodal_job_without_delivery_changes(self):
         from app.orchestrator import Worker

@@ -157,7 +157,7 @@ def process(store, job, stop):
         LOG.error("需求回执未同步 job=%s type=%s", job["id"], type(e).__name__)
 
 
-def start(store, stop):
+def start(store, stop, *, qa_wakeup=None):
     counts = {}
     try:
         normal = max(1, min(6, int(os.getenv("AUTODEV_INTAKE_PARALLEL", "3"))))
@@ -214,6 +214,8 @@ def start(store, stop):
                         if ws.recv(timeout=25) == "check":
                             for event in signals.values():
                                 event.set()
+                            if qa_wakeup is not None:
+                                qa_wakeup.set()
                         if ws.recv(timeout=30) != "ping":
                             break
             except Exception as e:

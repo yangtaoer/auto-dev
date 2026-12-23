@@ -44,6 +44,12 @@ PRIVATE = {
 wakeups: dict[str, set[asyncio.Event]] = {}
 
 
+def wake_runner(runner_id: str):
+    """Signal the live connection only after the queued job has committed."""
+    for event in wakeups.get(runner_id, ()):
+        event.set()
+
+
 def user(response: Response, actor: Annotated[dict, Depends(current_user)]):
     response.headers.update(PRIVATE)
     return actor
@@ -275,8 +281,7 @@ async def submit(identifier: UUID, actor: Actor, payload: Command):
         str(identifier),
         payload.model_dump(mode="json"),
     )
-    for event in wakeups.get(data["runner_id"], ()):
-        event.set()
+    wake_runner(data["runner_id"])
     return data
 
 

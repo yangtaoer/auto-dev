@@ -51,10 +51,20 @@
 | AUTODEV_INTAKE_MODEL | GLM 默认为 glm-5.4，OpenAI 默认为 gpt-6.3-astra。切换供应商时同步核实模型、密钥和工具支持 |
 | AUTODEV_INTAKE_API_KEY_FILE | 本机 local-runner/secrets/intake-key.txt。其他供应商默认为 intake-openai.txt 和 intake-deepseek.txt |
 | AUTODEV_INTAKE_EFFORT | GLM 与 OpenAI 日常为 low，深入核实时为 high |
-| AUTODEV_INTAKE_OPENAI_PROXY | 可选的本机回环代理。仅影响 OpenAI 需求问答，默认直连 |
+| AUTODEV_INTAKE_OPENAI_PROXY | 可选的本机回环代理。影响需求助手和系统问答复用的 OpenAI 连接，默认直连 |
 | AUTODEV_INTAKE_PARALLEL | 默认 3，范围 1 到 6 |
 
 只在本机密钥目录保存凭据，限制为执行器账户可读。凭据不随任务、MCP、发布包或浏览器传递。模型 API 会收到用户发送的需求、对话上下文、提交的图片或文档预览、当前项目字典和筛选后的业务摘要。程序遮蔽常见口令、密钥、地址与联系方式，不能保证识别所有敏感内容，特别是图片。请遵守项目的数据使用范围。上传的截图与提取的文字在完成对应轮次后从附件表清空，保留文件名。失败和未发送的附件可由所有者移除。
+
+### 系统问答复用 OpenAI 连接
+
+配置 OpenAI 且本机能读取密钥时，系统文字问答默认复用上表的模型、日常推理强度和代理。请求使用流式 Responses 和 `store=false`，按 API 用量计费。设置 `AUTODEV_QA_USE_API=false` 可关闭复用。其他供应商、无密钥或 API 调用失败时，文字问答使用平台配置的 Codex。生成图片继续使用原生 ImageGen。
+
+API 会收到用户问题、已授权的历史回答、附件和平台资料。只有具备本机资料权限的账号可以请求只读检索。所选代码、文档、历史会话或查询结果的摘录也会提供给模型。每轮最多调用 8 次工具、保存 24 条本机资料。原消息重试时按当前权限重新核对，最多沿用 8 条摘录，实时数据需要重新确认。
+
+`AUTODEV_QA_TIMEOUT_SECONDS` 默认 900 秒，允许 180 至 1800 秒。检索阶段最多 180 秒，至少为回答预留 90 秒。进度显示阶段、已用时间和查询次数。若整轮仍超时，已收到的部分回答会保留在原消息中。问答与需求助手共用唤醒连接，任务领取、权限和执行互相独立。
+
+### 项目资料
 
 项目专属规则位于 `local-runner/intake-knowledge/<project_key>.json`，可参考成都配置。facts 支持 name、text 和 active 字段。dictionary 支持 client、role、unit、state、module。仅填可在该项目共享的候选词，不填私人账号、密钥、测试地址或原始业务记录。没有字典的维度允许手填。项目数据需核对版本，候选词不能代替实际授权判断。
 

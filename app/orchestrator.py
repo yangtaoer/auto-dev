@@ -75,6 +75,7 @@ class Worker:
         self._active_request_ids: set[str] = set()
         self.workshop_active_count = 0
         self.project_qa_active = False
+        self.qa_wakeup = threading.Event()
         self.system_release_active = False
         public_base_url = settings.cloud_url or settings.public_base_url if self.store.remote else settings.public_base_url
         self.artifacts = ArtifactService(
@@ -94,6 +95,7 @@ class Worker:
 
     def stop(self) -> None:
         self.stop_event.set()
+        self.qa_wakeup.set()
         self.join(timeout=5)
 
     def join(self, timeout: float | None = None) -> None:
@@ -194,7 +196,18 @@ class Worker:
                 # 单个任务的异常会在 run_request/poll_merge 中落库；这里避免工作线程退出。
                 logger.exception("任务轮询循环发生异常")
             if not processed:
-                self.stop_event.wait(settings.poll_seconds)
+                # Q&A shares the live notification but keeps its own claim
+                # and single-flight lock. Do not poll all build queues on a ping.
+                until = time.monotonic() + settings.poll_seconds
+                while not self.stop_event.is_set() and time.monotonic() < until:
+                    if not self.qa_wakeup.wait(max(0, until - time.monotonic())):
+                        break
+                    self.qa_wakeup.clear()
+                    if not self.stop_event.is_set():
+                        try:
+                            self._process_project_qa(background=True)
+                        except Exception:
+                            logger.exception("问答领取失败，将在下次轮询时重试")
 
     def process_once(self, *, background: bool = False) -> bool:
         controlled = self._process_control(background=background)
@@ -266,6 +279,7 @@ class Worker:
         finally:
             with self._active_lock:
                 self.project_qa_active = False
+            self.qa_wakeup.set()
 
     def _process_workshop(self, *, background: bool = False) -> bool:
         with self._active_lock:

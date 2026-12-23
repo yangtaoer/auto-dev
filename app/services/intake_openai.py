@@ -1,4 +1,4 @@
-"""OpenAI Responses bridge for the runner's single, read-only tool turn."""
+"""Stateless OpenAI Responses transport for intake and project Q&A."""
 
 from __future__ import annotations
 
@@ -82,15 +82,23 @@ def request_body(model, messages, tools, deep):
     return body
 
 
-def respond(url, model, key, messages, tools, progress, deep=False):
+def respond(url, model, key, messages, tools, progress, deep=False, *,
+            on_text=None, check=None, timeout=None):
     body = request_body(model, messages, tools, deep)
+    if on_text is not None:
+        # Q&A returns Markdown. Keep tool continuations in memory only.
+        body["max_output_tokens"] = 6000
+        if tools:
+            body["include"] = ["reasoning.encrypted_content"]
     text = ""
     last_sent = 0.0
     output = None
+    commentary = set()
     try:
         session = client(os.getenv("AUTODEV_INTAKE_OPENAI_PROXY", "").strip())
+        options = {"timeout": httpx.Timeout(timeout, connect=min(12, timeout))} if timeout else {}
         with session.stream(
-            "POST", url, json=body, headers={"Authorization": "Bearer " + key}
+            "POST", url, json=body, headers={"Authorization": "Bearer " + key}, **options
         ) as res:
             if res.status_code != 200:
                 raise IntakeError(
@@ -105,6 +113,8 @@ def respond(url, model, key, messages, tools, progress, deep=False):
                     )
                 )
             for line in res.iter_lines():
+                if check:
+                    check()
                 if not line.startswith("data:"):
                     continue
                 raw = line[5:].strip()
@@ -112,11 +122,17 @@ def respond(url, model, key, messages, tools, progress, deep=False):
                     break
                 packet = json.loads(raw)
                 kind = packet.get("type")
-                if kind == "response.output_text.delta":
+                if kind == "response.output_item.added" and packet["item"].get("phase") == "commentary":
+                    commentary.add(packet["item"]["id"])
+                elif kind == "response.output_text.delta" and packet.get("item_id") not in commentary:
                     text += packet.get("delta", "")
                     if len(text) > 60000:
                         raise IntakeError("需求篇幅过长，请按业务模块拆分")
                     if time.monotonic() - last_sent > 0.45:
+                        if on_text is not None:
+                            on_text(text)
+                            last_sent = time.monotonic()
+                            continue
                         match = re.search(r'"reply"\s*:\s*"([^"\\]{2,220})', text)
                         if match:
                             progress("正在整理需求与验收", public_text(match[1], 220))
@@ -162,7 +178,7 @@ def respond(url, model, key, messages, tools, progress, deep=False):
     answer = "".join(
         p["text"]
         for item in output
-        if item["type"] == "message"
+        if item["type"] == "message" and item.get("phase") != "commentary"
         for p in item.get("content", [])
         if p.get("type") == "output_text"
     )

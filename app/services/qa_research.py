@@ -16,18 +16,31 @@ from app.config import settings
 from .codex_runner import CodexRunner
 from .dm7_plugin import discover_dm7_plugin
 from .project_qa_evidence import LOCAL_KINDS
-from .qa_files import read_file, search_files, search_terms, skill_roots, workspace_roots
+from .qa_files import project_roots, read_file, search_files, search_terms, skill_roots, workspace_roots
 from .qa_history import CodexHistory
 from .process_env import sanitized_process_env
 
 
 SOURCE_LIMIT = 24
+CALL_LIMIT = 8
 PRIVATE_KEY = re.compile(r"(?i)(?:password|passwd|pwd|private.?key|credential|jdbc.?url|access.?token|api.?key|secret)")
 
 
-def options(directory: Path, source_count: int) -> tuple[str, ...]:
+def prepare(directory: Path, job: dict) -> Path:
+    sources = job["sources"]
+    previous = [s for s in sources if s["kind"] in LOCAL_KINDS]
     context = directory / "research.json"
-    context.write_text(json.dumps({"number": source_count}, ensure_ascii=False), encoding="utf-8")
+    context.write_text(json.dumps({"number": len(sources), "used": len(previous),
+                                   "deadline": job.get("research_deadline"), "projects": job["projects"]}),
+                       encoding="utf-8")
+    if previous:
+        with (directory / "research-sources.jsonl").open("w", encoding="utf-8") as stream:
+            for source in previous:
+                stream.write(json.dumps(source, ensure_ascii=False) + "\n")
+    return context
+
+
+def options(context: Path) -> tuple[str, ...]:
     code = f"import sys; sys.path.insert(0, {str(Path(__file__).resolve().parents[2])!r}); from app.services.qa_research import main; main()"
     return (
         "mcp_servers.autodev_research.command=" + json.dumps(sys.executable, ensure_ascii=False),
@@ -196,12 +209,18 @@ TOOLS = [
 class Research:
     def __init__(self, context: Path, *, home: Path | None = None, index: Path | None = None) -> None:
         self.directory = context.parent
-        self.number = json.loads(context.read_text(encoding="utf-8"))["number"]
-        self.used = 0
+        state = json.loads(context.read_text(encoding="utf-8"))
+        self.number = state["number"]
+        self.used = state.get("used", 0)
+        self.deadline = state.get("deadline")
+        self.closed = threading.Event()
+        self.calls = 0
+        self.seen = set()
         self.home = home or Path(os.getenv("CODEX_HOME") or Path.home() / ".codex")
         self.history = CodexHistory(self.home, index or settings.data_dir / "qa-local" / "codex-history.sqlite")
         self.database = Dm7Read()
         self.files = None
+        self.projects = state.get("projects", [])
         self.skills = skill_roots(self.home)
 
     def _files(self):
@@ -210,6 +229,8 @@ class Research:
         return self.files
 
     def _record(self, candidates: list[dict]) -> list[dict]:
+        if self.expired:
+            return []
         result = []
         for source in candidates[:SOURCE_LIMIT - self.used]:
             self.number += 1
@@ -226,9 +247,24 @@ class Research:
                     stream.write(json.dumps({**source, "body": source["body"][:3200]}, ensure_ascii=False) + "\n")
         return result
 
+    @property
+    def expired(self):
+        return self.closed.is_set() or (self.deadline is not None and time.monotonic() >= self.deadline)
+
+    @property
+    def exhausted(self):
+        return self.used >= SOURCE_LIMIT or self.calls >= CALL_LIMIT or self.expired
+
     def call(self, name: str, args: dict):
-        if self.used >= SOURCE_LIMIT:
-            return {"info": "本轮已取得足够多的资料，请用已有证据回答。"}
+        if self.exhausted:
+            return {"info": "检索已结束，请立即用已有资料回答。"}
+        self.calls += 1
+        if not isinstance(args, dict):
+            raise ValueError("工具参数需要是对象。")
+        signature = (name, json.dumps(args, sort_keys=True, ensure_ascii=False))
+        if signature in self.seen:
+            return {"duplicate": True, "info": "本轮已执行相同查询，请复用先前的结果。"}
+        self.seen.add(signature)
         if name == "search_local":
             terms = search_terms(str(args.get("query", ""))[:400])
             kind = args.get("kind", "all")
@@ -236,12 +272,16 @@ class Research:
                 raise ValueError("请输入具体关键词，并选择有效的资料类型。")
             sources, indexing = [], False
             if kind in {"all", "codex"}:
-                sources.extend(self.history.search(terms, limit=4 if kind == "all" else 8))
+                sources.extend(self.history.search(terms, limit=2 if kind == "all" else 4, seconds=6))
                 indexing = self.history.remaining
-            if kind in {"all", "files"}:
-                sources.extend(search_files(terms, self._files(), limit=4 if kind == "all" else 8))
-            if kind in {"all", "skills"}:
-                sources.extend(search_files(terms, self.skills, limit=2 if kind == "all" else 6, skill=True))
+            if kind in {"all", "files"} and not self.expired:
+                limit = 2 if kind == "all" else 4
+                matches = search_files(terms, project_roots(self.projects), limit=limit)
+                if not matches and not self.expired:
+                    matches = search_files(terms, self._files(), limit=limit)
+                sources.extend(matches)
+            if kind in {"all", "skills"} and not self.expired:
+                sources.extend(search_files(terms, self.skills, limit=1 if kind == "all" else 4, skill=True))
             return {
                 "sources": self._record(sources),
                 "info": "仍有历史记录在增量索引，可缩小关键词继续搜索。" if indexing else "",

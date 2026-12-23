@@ -450,7 +450,7 @@ def action(conversation_id: str, actor: dict, turn_id: str, operation: str, atte
                             "('queued','running','stopping')", (conversation_id,)).fetchone():
                 raise RuntimeError("请等待当前回复完成，或先停止当前回复。")
             conn.execute(
-                """UPDATE project_qa_turns SET status='queued',progress='等待执行器接收',answer='',sources='[]',local_context=0,
+                """UPDATE project_qa_turns SET status='queued',progress='等待执行器接收',answer='',
                    error_message='',claim_token='',attempt=attempt+1,updated_at=? WHERE id=?""", (now, turn_id),
             )
         return _public_turn(conn, _one(conn, "SELECT * FROM project_qa_turns WHERE id=?", (turn_id,)), actor)
@@ -498,12 +498,20 @@ def claim(runner_id: str) -> dict | None:
                 return None
         sources = evidence.collect(conn, actor, keys, turn["question"], assets)
         local_access = evidence.may_use_local(actor)
+        # Only reuse this turn's own excerpts. Recheck both the local grant and
+        # visibility of the previous records *after* the retry has been queued.
+        if (turn["attempt"] > 1 and turn["mode"] == "answer" and local_access
+                and turn["local_context"] and _citations(conn, turn, actor)[1]):
+            prior = [s for s in json_value(turn["sources"], []) if s["kind"] in evidence.LOCAL_KINDS]
+            for source in prior[-8:]:
+                sources.append({**source, "number": len(sources) + 1})
         token = uuid.uuid4().hex
         conn.execute("""UPDATE project_qa_turns SET status='running',progress='正在识别问题范围',claim_token=?,
                         project_keys=?,sources=?,local_context=?,updated_at=? WHERE id=?""",
                      (token, _json(keys), _json(sources), int(local_access), utc_now(), turn["id"]))
         return {
             "id": turn["id"], "claim_token": token, "mode": turn["mode"], "question": turn["question"],
+            "attempt": turn["attempt"],
             "sources": sources, "projects": [project["name"] for project in projects],
             "history": _history(conn, turn, actor), "local_knowledge": local_access,
             "model_config": json_value(turn["model_config"], {}),

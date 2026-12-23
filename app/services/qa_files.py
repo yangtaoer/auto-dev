@@ -77,6 +77,16 @@ def workspace_roots(codex_home: Path, workspaces: list[Path]) -> list[Path]:
     return _roots(candidates)
 
 
+def project_roots(names: list[str]) -> list[Path]:
+    """Try a narrow, trusted project match before scanning all workspaces."""
+    if not 1 <= len(names) <= 3:
+        return []
+    return _roots(
+        path for project in load_project_presets() if project.get("name") in names
+        for path in (project.get("repository_path"), *(project.get("repository_paths") or [])) if path
+    )
+
+
 def skill_roots(codex_home: Path) -> list[Path]:
     installed = (codex_home / "plugins" / "cache").glob("*/*/*/skills")
     return _roots([codex_home / "skills", Path.home() / ".agents" / "skills", ROOT / ".agents" / "skills", *installed])

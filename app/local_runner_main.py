@@ -150,6 +150,7 @@ def main() -> None:
 
     def stop_runner(*_: object) -> None:
         worker.stop_event.set()
+        worker.qa_wakeup.set()
 
     signal.signal(signal.SIGTERM, stop_runner)
     signal.signal(signal.SIGINT, stop_runner)
@@ -157,7 +158,7 @@ def main() -> None:
         monitor.start()
         report_initial_heartbeat(store, get_codex_usage())
         from .services import intake_runner
-        intake_runner.start(store, heartbeat_stop)
+        intake_runner.start(store, heartbeat_stop, qa_wakeup=worker.qa_wakeup)
         try:
             sync_project_catalog()
         except Exception as exc:

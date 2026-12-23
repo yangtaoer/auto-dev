@@ -164,18 +164,27 @@ def detail(identifier: UUID, actor: Actor, response: Response):
 
 
 @router.post("/api/project-qa/conversations/{identifier}/turns", status_code=201)
-def send(identifier: UUID, payload: SendTurn, actor: Actor):
-    return {"turn": learning_call(
-        project_qa.queue, str(identifier), actor, identifier=str(payload.id), question=payload.question,
+async def send(identifier: UUID, payload: SendTurn, actor: Actor):
+    turn = await run_in_threadpool(
+        learning_call, project_qa.queue, str(identifier), actor, identifier=str(payload.id), question=payload.question,
         project_key=payload.project_key, asset_ids=[str(asset) for asset in payload.assets], imagegen=payload.imagegen,
-    )}
+    )
+    return queued_response(turn)
+
+
+def queued_response(turn):
+    if turn["status"] == "queued":
+        from .intake_api import wake_runner
+        wake_runner(settings.runner_id)
+    return {"turn": turn}
 
 
 @router.post("/api/project-qa/conversations/{identifier}/turns/{turn_id}/actions")
-def action(identifier: UUID, turn_id: UUID, payload: TurnAction, actor: Actor):
-    return {"turn": learning_call(
-        project_qa.action, str(identifier), actor, str(turn_id), payload.action, payload.attempt,
-    )}
+async def action(identifier: UUID, turn_id: UUID, payload: TurnAction, actor: Actor):
+    turn = await run_in_threadpool(
+        learning_call, project_qa.action, str(identifier), actor, str(turn_id), payload.action, payload.attempt,
+    )
+    return queued_response(turn)
 
 
 @router.put("/api/project-qa/conversations/{identifier}/assets/{asset_id}", status_code=201)
