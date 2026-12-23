@@ -184,6 +184,65 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(draft["messages"][-2]["answer_to"], pending[1])
         self.assertIn("仍有未确认的业务问题", draft["blockers"])
 
+    def test_cards_keep_independent_choice_modes_and_answers_between_turns(self):
+        self.submit()
+        first = self.claim()
+        q = "哪些端需要显示？"
+        other = "统计合计采用什么口径？"
+        last = "还有哪些通知需要发送？"
+        raw = dict(
+            DOC, question=q, dimension="client", multiple=True, options=["模型猜测"],
+            pending=[
+                {"text": other, "multiple": False, "options": ["按编号去重", "逐条累计", "自定义输入"]},
+                {"text": last, "multiple": True, "options": ["短信", "站内信", "站内信", "其他（请说明）"]},
+                "截止到几点？",
+            ],
+        )
+        result = brain.normalize(raw, first["draft"], {"client": ["发令端", "受令端"]}, [], [])
+        self.assertEqual(result["question"]["options"], ["发令端", "受令端"])
+        self.assertTrue(result["question"]["multiple"])
+        self.assertEqual(result["pending"], [q, other, last, "截止到几点？"])
+        self.assertEqual(result["cards"][1]["options"], ["按编号去重", "逐条累计"])
+        self.assertEqual(result["cards"][2]["options"], ["短信", "站内信"])
+        self.assertEqual([c["multiple"] for c in result["cards"]], [True, False, True])
+        self.update(first, result)
+        self.assertEqual(self.draft()["messages"][-1]["cards"], result["cards"])
+        combined = "短信、站内信、邮件"
+        self.assertEqual(self.submit(text=combined, pending_index=2).status_code, 202)
+        job = self.claim()
+        with patch.object(brain, "stream", return_value={"content": json.dumps(DOC)}) as llm:
+            outcome = brain.analyze(job, self.project, [], lambda *a: None, lambda: False)
+        payload = json.loads(llm.call_args.args[0][1]["content"])
+        self.assertEqual(payload["本轮回答的问题"], last)
+        self.assertEqual(payload["本轮输入"], combined)
+        self.assertNotIn("cards", payload["历史对话"][-1])
+        self.update(job, outcome)
+        draft = self.draft()
+        self.assertEqual(draft["pending"], [q, other, "截止到几点？"])
+        self.assertEqual(draft["messages"][-1]["cards"], result["cards"][:2])
+        self.assertEqual(draft["messages"][-2]["text"], combined)
+        self.assertIn("仍有未确认的业务问题", draft["blockers"])
+
+    def test_card_metadata_survives_auto_question_limit_and_filters_invalid_values(self):
+        d = {"messages": [{"question": {"text": str(i)}} for i in range(4)],
+             "project": "示例", "pending": []}
+        raw = dict(
+            DOC, question="如何提醒？", multiple=True, options=["弹窗", "声音"],
+            pending=[
+                {"text": "是否启用？", "multiple": "false", "options": ["是", "否", "自定义", "跳过"]},
+                {"text": "哪些岗位可以使用？", "dimension": "role", "multiple": True, "options": ["假岗位"]},
+                {"text": "是否启用？"}, {}, None,
+            ],
+        )
+        result = brain.normalize(raw, d, {"role": ["审核人", "填报人"]}, [], [])
+        self.assertIsNone(result["question"])
+        first, second, third = result["cards"]
+        self.assertTrue(first["multiple"])
+        self.assertFalse(second["multiple"])
+        self.assertEqual(second["options"], ["是", "否"])
+        self.assertEqual(third["options"], ["审核人", "填报人"])
+        self.assertEqual([c["text"] for c in result["cards"]], result["pending"])
+
     def test_pending_preservation_when_model_repeats_a_question_or_reaches_the_limit(
         self,
     ):

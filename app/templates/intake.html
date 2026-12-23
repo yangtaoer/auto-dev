@@ -42,6 +42,7 @@
         {% include 'workspace-statistics.html' %}
         <div class="qa-top-controls">
           <span id="saved" role="status"></span>
+          <button type="button" id="expandPaper" class="flat" aria-controls="paper" aria-expanded="false" hidden><svg class="qa-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M15 3v18m-5-12-3 3 3 3"/></svg>展开草稿</button>
           <button id="quickNew" class="flat" aria-label="新建需求" title="新建需求">{{icon('plus')}}<span>新需求</span></button>
           {% if mobile_workspace %}<button type="button" id="mobilePat" class="flat" aria-label="设置个人 PAT" title="设置个人 PAT" data-pat-open>{{icon('lock')}}</button>{% endif %}
           <button type="button" class="qa-control appearance-trigger" id="open-appearance" aria-label="选择个人主题"><svg class="qa-icon" viewBox="0 0 24 24"><path d="M4 19C2 7 8 4 21 2C21 15 17 22 5 19M2 22L14 10"/></svg><span id="appearance-current-name">{{appearance_theme.name}}</span></button>
@@ -81,16 +82,35 @@
           <div id="composer">
             <div id="notice" role="alert" hidden></div>
             <form id="sendForm">
-              <textarea id="query" rows="2" maxlength="12000" aria-label="输入需求" disabled placeholder="描述客户的想法，或直接粘贴截图…"></textarea>
+              <div id="cardHead" hidden>
+                <button type="button" class="flat showPending" title="查看全部待确认事项" aria-controls="pendingList">{{icon('layers')}}<span id="remaining"></span></button>
+                <div id="cardProgress" role="progressbar" aria-label="确认进度" aria-valuemin="0"></div>
+                <span id="confirmedCount"></span>
+                <div id="cardNav" role="group" aria-label="切换待确认卡片">
+                  <button type="button" class="flat" id="prevCard" aria-label="上一张" title="上一张">{{icon('chevron-right')}}</button>
+                  <span id="cardPosition"></span>
+                  <button type="button" class="flat" id="nextCard" aria-label="下一张" title="下一张">{{icon('chevron-right')}}</button>
+                </div>
+              </div>
+              <div id="cardBody">
+                <div id="cardPrompt" aria-live="polite" aria-atomic="true" hidden></div>
+                <div id="answers">
+                  <div id="presets" hidden></div>
+                  <div id="freeAnswer">
+                    <label id="customMark" hidden><input id="customAnswer" type="radio" name="answer" aria-controls="query"><span>自定义</span></label>
+                    <textarea id="query" rows="2" maxlength="12000" aria-label="输入需求" disabled placeholder="描述客户的想法，或直接粘贴截图…"></textarea>
+                  </div>
+                </div>
+              </div>
               <div id="files"></div>
               <div class="bar">
                 <input type="file" id="attachments" hidden multiple accept=".png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.pdf,.txt,.md,.csv,.log,.tsv,.json">
-                <button type="button" id="attach" class="flat"><svg class="qa-icon" viewBox="0 0 24 24"><path d="M20 11 11 20a6 6 0 1 1-8-9l9-9a4 4 0 1 1 6 6L9 17a2 2 0 1 1-3-3l9-9"/></svg>{{ '附件' if mobile_workspace else '添加附件' }}</button>
+                <button type="button" id="attach" class="flat" aria-label="添加附件" title="添加附件"><svg class="qa-icon" viewBox="0 0 24 24"><path d="M20 11 11 20a6 6 0 1 1-8-9l9-9a4 4 0 1 1 6 6L9 17a2 2 0 1 1-3-3l9-9"/></svg><span>{{ '附件' if mobile_workspace else '添加附件' }}</span></button>
                 <button id="import" class="flat" type="button">{{icon('network')}}{{ '导入 TFS' if mobile_workspace else '导入已有 TFS' }}</button>
-                <label id="deep" title="开启后，本轮会进一步核对项目资料，耗时可能稍长">
-                  <input type="checkbox" role="switch" id="research">
-                  <span class="switchTrack" aria-hidden="true"></span><span>深入核实</span>
-                </label>
+                <button id="research" class="flat" type="button" aria-pressed="false" title="开启后，本轮会进一步核对项目资料，耗时可能稍长">
+                  <svg class="qa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18c0-4-4-4.5-4-9a7 7 0 0 1 14 0c0 4.5-4 5-4 9zm1 3h4M9 10l3 3 3-3m-3 3v5"/></svg>深入核实
+                </button>
+                <button id="deferCard" type="button" class="flat" hidden>暂时跳过</button>
                 <button id="send" class="primary" type="submit" disabled><span>开始梳理</span>{{icon('arrow-right')}}</button>
                 <button id="stop" type="button" hidden><span aria-hidden="true"></span>停止</button>
               </div>
@@ -99,7 +119,11 @@
         </section>
         <div id="reviewBar"><button id="back" class="flat">← 返回对话</button><b>提交前核对</b><span id="reviewState"></span></div>
         <section id="paper">
-          <div class="paperTop">{{icon('clipboard')}}<h2 id="docHeading">TFS 需求草稿</h2><button type="button" id="badge" disabled></button><button type="button" class="flat" id="edit">{{icon('gear')}}编辑</button></div>
+          <div class="paperTop">
+            {{icon('clipboard')}}<h2 id="docHeading">TFS 需求草稿</h2><button type="button" id="badge" disabled></button>
+            <button type="button" class="flat" id="edit">{{icon('gear')}}编辑</button>
+            <button type="button" id="collapsePaper" class="flat" aria-label="收起草稿" title="收起草稿，展开对话区" aria-controls="paper" aria-expanded="true"><svg class="qa-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M15 3v18M7 9l3 3-3 3"/></svg></button>
+          </div>
           <article id="doc"></article>
           <div id="actions"><button data-copy>{{icon('clipboard')}}复制草稿</button><button id="preview" class="primary">{{icon('check')}}提交到 TFS</button><button id="develop" class="primary" hidden>发起研发 {{icon('arrow-right')}}</button></div>
         </section>

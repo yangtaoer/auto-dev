@@ -533,12 +533,27 @@ def update(identifier, runner_id, event):
             user_turn = {"role": "user", "text": user_message, "files": names}
             if payload.get("answer_to"):
                 user_turn["answer_to"] = payload["answer_to"]
+            # Keep the public pending list and revision-checked indexes stable.
+            # Only the latest assistant turn needs a snapshot of the open cards.
+            pending = result.get("pending", [])
+            cards = {}
+            if d["messages"]:
+                last = d["messages"][-1]
+                for card in [last.get("question"), *last.pop("cards", [])]:
+                    if card and card["text"] in pending:
+                        cards[card["text"]] = card
+            for card in result.get("cards", []):
+                if card["text"] in pending and (
+                    card.get("options") or card["text"] not in cards
+                ):
+                    cards[card["text"]] = card
             messages = d["messages"] + [
                 user_turn,
                 {
                     "role": "assistant",
                     "text": result["reply"],
                     "question": result.get("question"),
+                    "cards": [cards[p] for p in pending if p in cards],
                     "skills": result.get("skills", []),
                 },
             ]
@@ -549,7 +564,7 @@ def update(identifier, runner_id, event):
                     doc["title"] or user_message[:75] or "新需求",
                     dump(doc),
                     dump(messages),
-                    dump(result.get("pending", [])),
+                    dump(pending),
                     dump(result.get("sources", [])),
                     payload["item"] if kind == "import" else None,
                     now,

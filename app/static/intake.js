@@ -4,6 +4,7 @@
   const api = '/api/stories';
   const mobile = document.body.classList.contains('qa-mobile');
   const phone = matchMedia('(max-width:750px)');
+  const split = matchMedia('(min-width:981px)');
   const q = $('query');
   // Older embedded browsers support getRandomValues but not randomUUID.
   function jobId(){
@@ -35,7 +36,7 @@
   };
   let projects=[], drafts=[], draft=null, generation=0, channel, retry, toastTimer, sending=false, loading=true;
   let currentText='', lastDoc=null, changed=false, routing=null, stagedFiles=[];
-  let waitClock, startedAt, customAnswer='';
+  let waitClock, startedAt;
   let focused='', deferred=new Set(), answerDrafts=new Map();
   const writer=new window.StoryWriter({follow:nearLatest,scroll:scrollToLatest});
   const paperWriter=new window.StoryWriter({draft:true});
@@ -47,6 +48,7 @@
   $('doc').addEventListener('pointerdown',()=>paperWriter.finish());
   $('doc').addEventListener('wheel',()=>paperWriter.finish(),{passive:true});
   const memory='story-'+window.__USER__.id+'-';
+  let folded=localStorage.getItem(memory+'folded')==='1';
   const busy=()=>sending||['queued','running'].includes(draft?.job?.status);
   const frozen=()=>Boolean(draft?.locked||draft?.created_item);
   function toast(t) {
@@ -83,8 +85,11 @@
   $('scrim').onclick=()=>rail(false);
   phone.addEventListener('change',()=>rail(false));
   window.addEventListener('resize',()=>{
-    if(draft&&$('work').dataset.page==='chat'&&$('dialogue').querySelector('.choose')){
-      requestAnimationFrame(scrollToLatest);
+    if(draft&&$('work').dataset.page==='chat'&&$('currentQuestion')){
+      requestAnimationFrame(()=>{
+        scrollToLatest();
+        if(document.activeElement===q)q.scrollIntoView({block:'nearest'});
+      });
     }
   });
   rail(false);
@@ -126,6 +131,23 @@
   }
   $('chatTab').onclick=()=>panel('chat');
   $('draftTab').onclick=()=>panel('draft');
+  function paperLayout(){
+    const closed=split.matches&&folded&&$('work').dataset.page==='chat'&&!draft?.created_item;
+    $('work').dataset.folded=String(closed);
+    $('expandPaper').hidden=!closed;
+    $('collapsePaper').hidden=!split.matches||!!draft?.created_item||$('work').dataset.page!=='chat';
+  }
+  function foldPaper(value){
+    const follow=nearLatest();
+    folded=value;
+    localStorage.setItem(memory+'folded',value?'1':'0');
+    paperLayout();resize();
+    if(follow)scrollToLatest();
+    $(value?'expandPaper':'collapsePaper').focus({preventScroll:true});
+  }
+  $('collapsePaper').onclick=()=>foldPaper(true);
+  $('expandPaper').onclick=()=>foldPaper(false);
+  split.addEventListener('change',()=>{paperLayout();resize();});
   function historyList() {
     const target=$('history'), term=$('qa-search').value.trim().toLowerCase();
     target.replaceChildren();
@@ -163,8 +185,15 @@
     $('work').classList.toggle('answering',answering);
     $('send').hidden=busy();
     $('send').disabled=$('attach').disabled=$('research').disabled=$('import').disabled=disabled||!projects.length;
-    if(answering&&!q.value.trim()&&!draft.files.length&&!stagedFiles.length)$('send').disabled=true;
-    document.querySelectorAll('.choose button,.choice input,#projectQuestion button,#files button').forEach(b=>b.disabled=disabled);
+    const answer=answering?answerText():'';
+    if(answering){
+      const empty=!answer&&!draft.files.length&&!stagedFiles.length;
+      if(empty||($('customAnswer').checked&&!q.value.trim()))$('send').disabled=true;
+    }
+    q.setCustomValidity(answer.length>12000?'回答超过 12000 字，请精简后发送。':'');
+    document.querySelectorAll('.choice input,#customAnswer,#deferCard,.showPending,#projectQuestion button,#files button').forEach(b=>b.disabled=disabled);
+    $('prevCard').disabled=disabled||!answering||draft.pending.indexOf(focused)<=0;
+    $('nextCard').disabled=disabled||!answering||draft.pending.indexOf(focused)>=draft.pending.length-1;
     $('badge').disabled=disabled||!draft?.pending.length;
     document.querySelectorAll('.pendingItem,.resumePending button').forEach(b=>b.disabled=disabled);
     $('stop').hidden=!busy()||sending||draft?.job?.kind==='create';
@@ -177,9 +206,9 @@
     $('new').disabled=sending;
     $('saved').textContent=draft&&!busy()?(draft.created_item?'已创建 TFS':'✓ 已自动保存'):'';
     q.placeholder=busy()?'等待回复…':routing?'直接回复项目名称，如“成都网络发令”':answering?
-      ($('customAnswer')&&!$('customAnswer').checked?'选择上方答案，或直接输入你的回答…':'输入你的回答…'):
+      ($('customMark').hidden?'自定义输入，填写你的回答…':$('customAnswer').type==='checkbox'?'输入其他选项，可与上方选项一起发送…':'输入你的回答…'):
       draft?'补充业务细节，也可以粘贴截图…':'描述客户的想法，或直接粘贴截图…';
-    q.setAttribute('aria-label',answering?'自定义回答':routing?'回复项目名称':'输入需求');
+    q.setAttribute('aria-label',answering?'自定义输入':routing?'回复项目名称':'输入需求');
     if(answering)q.setAttribute('aria-describedby','currentQuestion');else q.removeAttribute('aria-describedby');
     $('send').querySelector('span').textContent=routing?'确认项目':answering?'发送回答':draft?'发送':'开始梳理';
     q.disabled=disabled;
@@ -190,11 +219,12 @@
   }
   function reset() {
     finishTyping();
+    $('toast').hidden=true;
     focused='';deferred.clear();answerDrafts.clear();
     closeStream();generation++;lastDoc=null;changed=false;currentText='';routing=null;stagedFiles=[];
-    clearInterval(waitClock);customAnswer='';startedAt=null;
+    clearInterval(waitClock);startedAt=null;
     $('projectQuestion').hidden=true;
-    $('notice').hidden=true;$('research').checked=false;
+    $('notice').hidden=true;$('research').setAttribute('aria-pressed','false');
     rail(false);
     panel('chat');
   }
@@ -245,13 +275,15 @@
   window.addEventListener('popstate',()=>openDraft(new URL(location.href).searchParams.get('draft'),true));
   $('new').onclick=()=>{sessionStorage.removeItem(memory+'new');openDraft(null).then(()=>q.focus());};
   q.oninput=()=>{
-    if($('customAnswer')){
-      customAnswer=q.value;
-      $('customAnswer').checked=true;
-    }
-    if(!routing)remember();
-    if($('currentQuestion'))controls();
+    if($('currentQuestion')){
+      $('customAnswer').checked=!!q.value;
+      saveAnswer(q.value);controls();
+    }else if(!routing)remember();
     resize();
+  };
+  $('research').onclick=()=>{
+    const b=$('research');
+    b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'));
   };
   q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!mobile&&!phone.matches){e.preventDefault();$('sendForm').requestSubmit();}};
 
@@ -260,6 +292,7 @@
     routing=original;
     $('work').dataset.page='identify';
     $('projectQuestion').hidden=false;
+    paperLayout();
     $('originalRequest').textContent=original.kind==='import'?'导入 TFS #'+original.extra.item:original.text||'已添加附件';
     $('clarifyProject').textContent=answer.question;
     const list=$('candidateProjects');
@@ -290,10 +323,13 @@
     focused=canAsk(preferred)?preferred:pending.find(canAsk)||'';
   }
   function currentAsk(){
-    // The model only asks up to four times. Unresolved decisions remain selectable.
+    // New responses describe every card. Existing drafts may only have a
+    // question attached to an older message, or just the pending text.
     for(let i=draft.messages.length-1;i>=0;i--){
-      const ask=draft.messages[i].question;
-      if(ask?.text===focused&&ask.options?.length)return ask;
+      const message=draft.messages[i];
+      const card=message.cards?.find(c=>c.text===focused);
+      if(card)return card;
+      if(message.question?.text===focused&&message.question.options?.length)return message.question;
     }
     const binary=(focused.match(/是否/g)||[]).length===1&&!/还是|或者|分别|哪些|如何|什么|哪个|[？?].+/.test(focused);
     return {text:focused,options:binary?['是','否']:[]};
@@ -308,30 +344,34 @@
   function selectPending(text,skip=false){
     if(busy()||frozen())return;
     finishTyping();
-    if(focused){
-      if(q.value)answerDrafts.set(focused,q.value);else answerDrafts.delete(focused);
-    }
+    const previous=draft.pending.indexOf(focused);
     if(skip){
       deferred.add(focused);
-      const at=draft.pending.indexOf(focused);
-      text=draft.pending.slice(at+1).concat(draft.pending.slice(0,at)).find(t=>!deferred.has(t));
+      text=draft.pending.slice(previous+1).concat(draft.pending.slice(0,previous)).find(t=>!deferred.has(t));
     }
     focused=text||'';
     deferred.delete(focused);
-    q.value=answerDrafts.get(focused)||'';customAnswer='';
-    remember();panel('chat');markPending();conversation();controls();resize();scrollToLatest();
+    q.value='';
+    panel('chat');markPending();
+    if(previous<0||!focused)conversation();
+    else questionView(draft.pending.indexOf(focused)<previous?-1:1);
+    remember();controls();resize();scrollToLatest();
     const target=$('currentQuestion')||$('resumeQuestion');
     target?.focus({preventScroll:true});
   }
+  $('prevCard').onclick=()=>selectPending(draft.pending[draft.pending.indexOf(focused)-1]);
+  $('nextCard').onclick=()=>selectPending(draft.pending[draft.pending.indexOf(focused)+1]);
+  $('deferCard').onclick=()=>selectPending('',true);
   function showPending(){
     if(!$('pendingList'))return;
+    if(split.matches&&folded)foldPaper(false);
     finishTyping();panel('draft');
     const row=$('pendingList').querySelector('[aria-current="true"]')||$('pendingList').querySelector('button');
     $('pendingList').scrollIntoView({block:'start'});
     row?.focus({preventScroll:true});
     row?.scrollIntoView({block:'nearest'});
   }
-  $('badge').onclick=showPending;
+  $('badge').onclick=document.querySelector('.showPending').onclick=showPending;
   function pendingList(target){
     const box=node('section',null,'pendingList');
     box.id='pendingList';
@@ -382,51 +422,94 @@
       paperWriter.start(updates.map(el=>({el,text:el.textContent})));
     }
   }
-  function questionView(el,ask) {
-    const options=[...new Set((ask.options||[]).filter(s=>s&&!/^(其他|其它|自定义(回答|输入)?|暂时跳过)$/.test(s)))];
-    const group=node('div',null,'choose'),head=node('div',null,'questionHead');
-    const title=node('div',ask.text,'question');
-    title.id='currentQuestion';title.tabIndex=-1;
-    const count=draft.pending.length;
-    head.append(node('span',options.length?'单选':'简答','singleTag'));
-    if(count>1)head.append(button('待确认 '+(draft.pending.indexOf(focused)+1)+' / '+count,showPending,'flat showPending'));
-    head.append(button('暂时跳过',()=>selectPending('',true),'flat deferQuestion'));
-    group.append(head,title);el.append(group);
-    if(!options.length){
-      group.append(button('输入回答 ↓',()=>q.focus(),'flat writeAnswer'));
+  const selected=()=>Array.from($('presets').querySelectorAll('input:checked'),el=>el.value);
+  function answerText(){
+    if(!$('currentQuestion'))return q.value.trim();
+    const values=selected();
+    if(q.value.trim()&&($('customAnswer').checked||$('customMark').hidden))values.push(q.value.trim());
+    return values.join('、');
+  }
+  function saveAnswer(text=answerDrafts.get(focused)?.text||''){
+    answerDrafts.set(focused,{selected:selected(),custom:$('customAnswer').checked,text});
+    remember();
+  }
+  function changeChoice(){
+    const custom=$('customAnswer').checked;
+    q.value=custom?answerDrafts.get(focused)?.text||'':'';
+    saveAnswer();controls();resize();
+    if(custom&&this===$('customAnswer'))q.focus();
+  }
+  $('customAnswer').onchange=changeChoice;
+  function questionView(direction=0){
+    const active=!!focused&&!!draft&&!busy()&&!frozen();
+    const form=$('sendForm'),body=$('cardBody'),custom=$('customAnswer');
+    $('work').classList.toggle('answering',active);
+    $('cardHead').hidden=$('cardPrompt').hidden=$('deferCard').hidden=!active;
+    $('presets').replaceChildren();$('cardPrompt').replaceChildren();
+    $('customMark').hidden=$('presets').hidden=true;
+    custom.checked=false;
+    q.rows=active?1:2;
+    delete $('composer').dataset.depth;
+    if(!active){
+      $('answers').removeAttribute('role');$('answers').removeAttribute('aria-labelledby');
       return;
     }
-    const choices=node('div',null,'answerOptions'),presets=node('div',null,'presets');
-    choices.setAttribute('role','radiogroup');
-    choices.setAttribute('aria-labelledby',title.id);
-    choices.append(presets);
-    const preset=options.includes(q.value);
-    if(!preset)customAnswer=q.value;
-    for(const value of [...options,null]){
-      const custom=value===null;
-      const label=node('label',null,custom?'choice custom':'choice'),input=node('input');
-      input.type='radio';input.name='answer';input.value=value||'';
-      if(custom){
-        input.id='customAnswer';
-        input.onclick=()=>q.focus();
-      }
-      input.checked=custom?!!q.value&&!preset:value===q.value;
-      input.onchange=()=>{
-        q.value=custom?customAnswer:value;
-        remember();controls();resize();
-        if(group.offsetHeight<=$('dialogue').clientHeight)group.scrollIntoView({block:'nearest'});
-      };
+    const ask=currentAsk(),count=draft.pending.length,index=draft.pending.indexOf(focused);
+    const options=[...new Set((ask.options||[]).filter(s=>s&&!/^(其他|其它|自定义(回答|输入)?|暂时跳过)$/.test(s)))];
+    const multi=ask.multiple===true;
+    const title=node('h3',ask.text,'question');
+    title.id='currentQuestion';title.tabIndex=-1;
+    $('cardPrompt').append(node('span',options.length?(multi?'多选':'单选'):'填写','singleTag'),title);
+    $('composer').dataset.depth=Math.min(3,count);
+    $('remaining').textContent='剩余 '+count+' 张待确认';
+    $('cardNav').hidden=count===1;
+    $('cardPosition').textContent=(index+1)+' / '+count;
+    $('cardPosition').setAttribute('aria-label','当前是剩余卡片中的第 '+(index+1)+' 张');
+    const done=new Set(draft.messages.filter(m=>m.answer_to&&m.text!=='暂时跳过'&&!draft.pending.includes(m.answer_to)).map(m=>m.answer_to)).size;
+    const meter=$('cardProgress'),total=done+count;
+    $('confirmedCount').textContent='已确认 '+done+' / '+total;
+    meter.title=$('confirmedCount').textContent+'，剩余 '+count+' 张';
+    meter.setAttribute('aria-valuemax',total);
+    meter.setAttribute('aria-valuenow',done);
+    meter.setAttribute('aria-valuetext',meter.title);
+    meter.replaceChildren(...Array.from({length:total},(_,i)=>node('i',null,i<done?'complete':i===done+index?'current':'')));
+    $('answers').setAttribute('role',multi||!options.length?'group':'radiogroup');
+    $('answers').setAttribute('aria-labelledby',title.id);
+    $('customMark').hidden=$('presets').hidden=!options.length;
+    let note=answerDrafts.get(focused)??q.value;
+    if(typeof note==='string'){
+      // Restore text saved by versions that used the composer for preset answers.
+      const preset=options.includes(note);
+      note={selected:preset?[note]:[],custom:!!note&&!preset,text:preset?'':note};
+    }
+    const picked=note.selected||[];
+    if(picked.some(s=>!options.includes(s))||(!multi&&picked.length>1)){
+      note={selected:[],custom:true,text:[...picked,note.custom&&note.text].filter(Boolean).join('、')};
+    }
+    custom.type=multi?'checkbox':'radio';
+    for(const value of options){
+      const label=node('label',null,'choice'),input=node('input');
+      input.type=custom.type;input.name='answer';input.value=value;
+      input.checked=note.selected.includes(value);
+      input.onchange=changeChoice;
       input.onkeydown=e=>{
         if(e.key==='Enter'&&!e.isComposing){
           e.preventDefault();
           if(!input.checked)input.click();
-          if(q.value.trim())$('sendForm').requestSubmit();else q.focus();
+          if(!$('send').disabled)form.requestSubmit();
         }
       };
-      label.append(input,node('span',custom?'自定义回答':value));
-      (custom?choices:presets).append(label);
+      label.append(input,node('span',value));$('presets').append(label);
     }
-    group.append(choices);
+    answerDrafts.set(focused,note);
+    custom.checked=note.custom;
+    q.value=note.custom?note.text:'';
+    body.scrollTop=0;
+    if(direction&&body.animate&&document.documentElement.dataset.motion==='full'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const timing={duration:280,easing:'cubic-bezier(.2,.75,.22,1)'};
+      body.animate([{opacity:.1,transform:'translateX('+direction*30+'px)'},{opacity:1,transform:'none'}],timing);
+      $('composer').animate([{transform:'translateY(-7px) scale(.985)'},{transform:'none'}],timing);
+    }
   }
   function nearLatest(){
     const el=$('dialogue');
@@ -489,8 +572,7 @@
         el.append(details);
       }
       if(active&&!busy()&&!frozen()&&draft.pending.length){
-        if(focused)questionView(el,currentAsk());
-        else{
+        if(!focused){
           const resume=node('div',null,'resumePending');
           const first=button('继续确认',()=>selectPending(draft.pending[0]),'primary');
           first.id='resumeQuestion';
@@ -507,12 +589,11 @@
       }
       list.append(wrapper);
     });
+    questionView(animate?1:0);
     if(busy())waitingTurn(list,stage);
     else if(animate&&answer){
       const turn=answer.parentElement;
       const parts=[{el:answer,text:answer.textContent}];
-      const title=$('currentQuestion');
-      if(title)parts.push({el:title,text:title.textContent});
       turn.classList.add('typingTurn');
       writer.start(parts,seed,()=>turn.classList.remove('typingTurn'));
     }
@@ -520,6 +601,7 @@
   }
   function render(follow=true,animate=false) {
     $('work').dataset.page=draft?'chat':'start';
+    paperLayout();
     showFiles();
     $('notice').hidden=true;
     if(draft){
@@ -527,7 +609,7 @@
       conversation(follow,'',animate);docView(animate);
       if(draft.job?.status==='failed'&&!busy())error(Error(draft.job.progress));
     }else{
-      clearInterval(waitClock);$('dialogue').replaceChildren();
+      clearInterval(waitClock);$('dialogue').replaceChildren();questionView();
     }
     historyList();controls();resize();
     if(follow)scrollToLatest();
@@ -569,8 +651,8 @@
         changed=!!lastDoc&&fresh.revision!==draft.revision;
         draft=fresh;
         if(fresh.job?.status==='completed'){
-          answerDrafts.delete(focused);focused='';customAnswer='';
-          syncPending();q.value=answerDrafts.get(focused)||'';remember();
+          answerDrafts.delete(focused);focused='';
+          syncPending();q.value='';remember();
         }else if(fresh.job?.status==='failed'&&currentText){
           q.value=currentText;remember();
         }
@@ -595,8 +677,9 @@
   async function submit(kind,text='',extra={},confirmedKey='') {
     if(busy()||frozen()||loading)return;
     finishTyping();
+    $('toast').hidden=true;
     $('notice').hidden=true;
-    if(kind==='ask'&&$('research').checked)kind='research';
+    if(kind==='ask'&&$('research').getAttribute('aria-pressed')==='true')kind='research';
     const isAnswer=kind==='ask'||kind==='research';
     const unsent=q.value;
     sending=true;startedAt=performance.now();
@@ -635,7 +718,7 @@
       draft=await request(api+'/'+draft.id+'/jobs','POST',payload);
       if($('importDialog').open)$('importDialog').close();
       if($('epicDialog').open)$('epicDialog').close();
-      currentText=draft.job.text||'';changed=false;$('research').checked=false;q.value='';remember();
+      currentText=draft.job.text||'';changed=false;$('research').setAttribute('aria-pressed','false');q.value='';remember();
       sending=false;panel('chat');render();watch();
     }catch(e){
       sending=false;
@@ -664,8 +747,9 @@
   };
   $('sendForm').onsubmit=e=>{
     e.preventDefault();
-    if(!q.value.trim()&&(routing||(!draft?.files.length&&!stagedFiles.length))){q.focus();return;}
-    submit('ask',q.value.trim());
+    const value=answerText();
+    if($('send').disabled||!value&&(routing||(!draft?.files.length&&!stagedFiles.length))){q.focus();return;}
+    submit('ask',value);
   };
   function addFiles(input) {
     if(busy()||frozen()||loading||!input?.length)return;
@@ -705,7 +789,7 @@
     try{
       lastDoc=draft.document;
       draft=await request(api+'/'+draft.id,'PATCH',{revision:draft.revision,document:doc,resolved:$('resolved').checked});
-      if($('resolved').checked){q.value='';customAnswer='';remember();}
+      if($('resolved').checked){q.value='';remember();}
       changed=true;$('editor').close();render();index().catch(error);toast('修改已保存');
     }catch(ex){error(ex);}
   };
@@ -732,7 +816,7 @@
       $('epicDialog').showModal();
       return;
     }
-    $('work').dataset.page='review';$('docHeading').textContent='用户情景';$('badge').hidden=true;
+    $('work').dataset.page='review';paperLayout();$('docHeading').textContent='用户情景';$('badge').hidden=true;
     $('reviewState').textContent='✓ 已完成需求确认';$('reviewError').textContent='';
     const el=$('inputs'),checks=$('reviewChecks'),more=node('details');
     more.append(node('summary','日期、负责人及产品信息'));el.replaceChildren();

@@ -47,7 +47,7 @@ DOC = {
 resume_reply = threading.Event()
 PENDING = [
     "发送单位签收后、归档前，通过哪个菜单继续查看和填报统计任务？",
-    "四个菜单的可见范围及填报权限按什么业务规则控制？",
+    "哪些操作需要按当前岗位的权限控制？",
     "交接班后是否随当前岗位变化？",
     "发送单位是否只能查阅本单位的填报内容？",
     "多次填报时，是否允许修改或删除此前保存的填报记录？",
@@ -64,12 +64,16 @@ def chat(messages, tools, progress, deep):
         reply = "已整理在线统计的填报流程和导出规则，还有几处业务细节需要确认。"
         if first:
             progress("正在整理需求与验收", reply)
+        elif body["本轮回答的问题"] == PENDING[3]:
+            assert deep and body["本轮输入"] == "是"
         else:
-            assert (
-                deep
-                and body["本轮回答的问题"] == PENDING[3]
-                and body["本轮输入"] == "是"
-            )
+            assert not deep and body["本轮回答的问题"] == PENDING[1]
+            assert body["本轮输入"] == "发布任务、填写数据、撤销归档"
+        cards = [
+            {"text": PENDING[0], "options": ["待填报任务", "在线统计列表"], "multiple": False},
+            {"text": PENDING[1], "options": ["发布任务", "填写数据", "导出报表"], "multiple": True},
+            *PENDING[2:],
+        ]
         result = dict(
             title="完善在线统计填报和导出",
             background="在线统计需要支持多次填报、查询历史记录和按条件导出。",
@@ -80,8 +84,10 @@ def chat(messages, tools, progress, deep):
                 "导出统计数据时，仅导出符合筛选条件的记录。",
                 "到达截止时间后自动归档，归档后禁止继续填报。",
             ],
-            reply=reply if first else "已确认仅限本单位查阅。",
-            pending=PENDING if first else [],
+            reply=reply if first else (
+                "已确认仅限本单位查阅。" if body["本轮回答的问题"] == PENDING[3] else "已更新岗位权限。"
+            ),
+            pending=cards if first else [],
         )
     elif "查询时段" in body["本轮输入"]:
         result = dict(
@@ -228,7 +234,7 @@ def check_app(browser, url, folder, session, secret):
         page.locator(".choice input").first.wait_for()
         assert "view=intake" in page.url and "draft=" in page.url
         assert "notes.txt" in page.locator("#dialogue").inner_text()
-        page.get_by_text("自定义回答", exact=True).click()
+        page.locator("#customMark").click()
         page.fill("#query", "仅发令端可见，受令端不显示。")
         page.set_viewport_size({"width": 390, "height": 456})
         page.locator("body.qa-keyboard").wait_for(state="attached")
@@ -236,9 +242,7 @@ def check_app(browser, url, folder, session, secret):
         page.set_viewport_size({"width": 390, "height": 844})
         page.locator("#send").click()
         page.get_by_text("保留上次设置", exact=True).click()
-        assert page.locator(".choose").evaluate(
-            "el=>el.getBoundingClientRect().bottom<=document.querySelector('#composer').getBoundingClientRect().top+1"
-        )
+        assert page.locator("#freeAnswer textarea").is_visible()
         shot("choice")
         page.locator("#send").click()
         page.locator("#reviewStory:visible").wait_for()
@@ -362,21 +366,21 @@ def check(url, folder):
                 "增加 AVC 投退申请语音开关"
                 in page.locator("#dialogue .userText").first.inner_text()
             )
-            choices = page.locator('.choice input[type="radio"]')
+            choices = page.locator('#answers input[type="radio"]')
             assert choices.count() == 3
             assert page.locator(".choice input:checked").count() == 0
             assert page.locator("#send").is_disabled()
             page.get_by_text("发令端", exact=True).click()
             page.get_by_text("受令端", exact=True).click()
             assert page.locator(".choice input:checked").count() == 1
-            assert page.input_value("#query") == "受令端"
-            page.get_by_text("自定义回答", exact=True).click()
+            assert page.locator(".choice input:checked").input_value() == "受令端"
+            page.locator("#customMark").click()
             assert page.input_value("#query") == ""
             assert page.locator("#query").evaluate("el=>el===document.activeElement")
             answer = "只给四川省调的发令端用户，受令端不显示。"
             page.fill("#query", answer)
             page.get_by_text("受令端", exact=True).click()
-            page.get_by_text("自定义回答", exact=True).click()
+            page.locator("#customMark").click()
             assert page.input_value("#query") == answer
             page.locator("#query").press("Shift+Enter")
             assert page.input_value("#query").endswith("\n")
@@ -401,11 +405,11 @@ def check(url, folder):
             page.get_by_text("保留上次设置", exact=True).click()
             assert page.locator("#live").count() == 0
             assert page.locator("#dialogue .userText").last.inner_text() == answer
-            assert page.input_value("#query") == "保留上次设置"
+            assert page.locator(".choice input:checked").input_value() == "保留上次设置"
             page.fill("#query", "自定义临时内容")
             assert page.locator("#customAnswer").is_checked()
             page.get_by_text("保留上次设置", exact=True).click()
-            assert page.input_value("#query") == "保留上次设置"
+            assert page.locator(".choice input:checked").input_value() == "保留上次设置"
             assert page.locator("#preview").is_disabled()
             shot("02-chat")
             assert not page.locator(".qa-history").is_visible()
@@ -449,7 +453,7 @@ def check(url, folder):
             assert page.locator(".choice input").first.is_checked()
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_function(
-                """document.querySelector('.choose').getBoundingClientRect().bottom<=document.querySelector('#composer').getBoundingClientRect().top"""
+                """document.querySelector('#sendForm').getBoundingClientRect().bottom<=innerHeight+1"""
             )
             shot("02-mobile")
             page.locator("#draftTab").click()
@@ -463,7 +467,7 @@ def check(url, folder):
             )
             page.get_by_role("button", name="发送回答").click()
             page.locator("#notice:visible").wait_for()
-            assert page.input_value("#query") == "保留上次设置"
+            assert page.locator(".choice input:checked").input_value() == "保留上次设置"
             assert page.locator(".choice input").first.is_checked()
             assert page.locator("#live").count() == 0
             page.get_by_role("button", name="发送回答").click()
@@ -558,7 +562,7 @@ def check(url, folder):
             page.locator("#stop").click()
             page.locator("#query:enabled").wait_for()
             assert page.locator("#live").count() == 0
-            assert page.input_value("#query") == "发令端"
+            assert page.locator(".choice input:checked").input_value() == "发令端"
             assert page.locator(".choice input").first.is_checked()
             resume_reply.set()
             page.locator("#quickNew").click()
@@ -578,7 +582,7 @@ def check(url, folder):
             page.locator("#query:enabled").wait_for()
             assert page.locator("#preview").is_disabled()
             assert page.locator("#resumeQuestion").is_visible()
-            assert not page.locator(".choose").count()
+            assert not page.locator("#cardHead").is_visible()
             page.locator("#resumeQuestion").click()
             assert page.locator("#currentQuestion").is_visible()
             page.locator("#draftTab").click()
@@ -602,39 +606,94 @@ def check(url, folder):
             page.get_by_text(PENDING[0], exact=True).wait_for()
             assert page.locator("#badge").inner_text() == "7 项待确认"
             assert page.locator(".pendingItem").count() == 7
+            assert page.locator("#composer").get_attribute("data-depth") == "3"
+            assert page.locator("#remaining").inner_text() == "剩余 7 张待确认"
+            assert page.locator("#prevCard").is_disabled()
+            assert page.locator(".singleTag").inner_text() == "单选"
+            assert page.locator("#customAnswer").get_attribute("type") == "radio"
             page.fill("#query", "已签收任务菜单")
             count = db.row("SELECT count(*) n FROM story_jobs")["n"]
             page.get_by_text("暂时跳过", exact=True).click()
             assert page.locator("#currentQuestion").inner_text() == PENDING[1]
             assert page.input_value("#query") == ""
+            assert page.locator(".singleTag").inner_text() == "多选"
+            assert page.locator('#answers input[type="checkbox"]').count() == 4
+            page.locator("#presets label").nth(0).click()
+            page.locator("#presets label").nth(1).click()
+            page.locator("#query").fill("撤销归档")
+            assert page.locator("#answers input:checked").count() == 3
+            page.locator("#research").click()
+            assert page.locator("#research").get_attribute("aria-pressed") == "true"
+            page.wait_for_timeout(300)
+            shot("07-multiple")
+            width = page.locator("#chat").bounding_box()["width"]
+            page.locator("#collapsePaper").click()
+            assert not page.locator("#paper").is_visible()
+            assert page.locator("#chat").bounding_box()["width"] > width + 200
+            shot("07-wide")
+            assert page.evaluate("""() => {
+                document.getElementById('nextCard').click();
+                return document.getElementById('cardBody').getAnimations().length>0;
+            }""")
+            assert page.locator("#currentQuestion").inner_text() == PENDING[2]
+            page.wait_for_timeout(320)
+            page.emulate_media(reduced_motion="reduce")
+            page.locator("#prevCard").click()
+            assert page.locator("#cardBody").evaluate("el=>el.getAnimations().length===0")
+            page.emulate_media(reduced_motion="no-preference")
+            assert page.locator("#query").input_value() == "撤销归档"
+            assert page.locator("#answers input:checked").count() == 3
             assert db.row("SELECT count(*) n FROM story_jobs")["n"] == count
             page.reload()
             page.locator(".showPending").wait_for()
             assert page.locator("#currentQuestion").inner_text() == PENDING[1]
+            assert page.locator("#answers input:checked").count() == 3
+            assert page.locator("#expandPaper").is_visible()
+            page.locator("#expandPaper").click()
+            assert page.locator("#paper").is_visible()
+            page.locator("#collapsePaper").click()
+            page.locator(".showPending").click()
+            assert page.locator("#paper").is_visible()
             page.locator("#badge").click()
             page.locator(".pendingItem").first.click()
             assert page.input_value("#query") == "已签收任务菜单"
             page.locator(".pendingItem").nth(3).click()
             assert page.locator("#currentQuestion").inner_text() == PENDING[3]
-            page.get_by_role("switch", name="深入核实").press("Space")
-            assert page.locator("#research").is_checked()
+            page.get_by_role("button", name="深入核实").press("Space")
+            assert page.locator("#research").get_attribute("aria-pressed") == "true"
             page.locator(".choice input").first.click()
             shot("07-pending")
             page.locator("#send").click()
             page.get_by_text("已确认仅限本单位查阅。", exact=True).wait_for()
             assert page.locator("#badge").inner_text() == "6 项待确认"
             assert page.locator("#preview").is_disabled()
-            assert not page.locator("#research").is_checked()
+            assert page.locator("#research").get_attribute("aria-pressed") == "false"
+            assert page.locator("#cardProgress").get_attribute("aria-valuenow") == "1"
+            assert page.locator("#cardProgress").get_attribute("aria-valuemax") == "7"
             assert page.input_value("#query") == "已签收任务菜单"
             page.set_viewport_size({"width": 390, "height": 844})
+            page.locator("#nextCard").click()
+            assert page.locator("#answers input:checked").count() == 3
+            page.wait_for_timeout(300)
+            shot("07-mobile-multiple")
+            page.set_viewport_size({"width": 320, "height": 580})
+            assert page.locator("#cardProgress").bounding_box()["width"] > 50
+            page.locator("#freeAnswer").scroll_into_view_if_needed()
+            shot("07-small-multiple")
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.locator("#send").click()
+            page.get_by_text("已更新岗位权限。", exact=True).wait_for()
+            assert page.locator("#remaining").inner_text() == "剩余 5 张待确认"
+            assert page.locator("#dialogue .userText").last.inner_text() == "发布任务、填写数据、撤销归档"
             page.locator(".showPending").click()
             shot("07-mobile-list")
             page.locator(".pendingItem").last.click()
             assert page.locator("#currentQuestion").inner_text() == PENDING[-1]
+            assert page.locator("#nextCard").is_disabled()
             shot("07-mobile-answer")
             assert not errors, errors
             print(
-                "single choice, free text, waiting, stop, reload, font sizes, desktop and mobile, SSE, runner, mock creation OK"
+                "cards, single/multiple choices, free text, collapse, animation, waiting, stop, reload, font sizes, desktop and mobile, SSE, runner, mock creation OK"
             )
         except BaseException:
             shot("failed")
