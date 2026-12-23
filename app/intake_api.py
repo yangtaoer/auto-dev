@@ -126,12 +126,18 @@ class Edit(BaseModel, extra="forbid"):
     resolved: bool = False
 
 
+class PendingAnswer(BaseModel, extra="forbid"):
+    index: int = Field(strict=True, ge=0)
+    answer: str = Field(min_length=1, max_length=12000)
+
+
 class Command(BaseModel, extra="forbid"):
     id: UUID
     kind: Literal["ask", "research", "review", "import", "create"]
     revision: int
     text: str = Field(default="", max_length=12000)
     pending_index: int | None = Field(default=None, strict=True, ge=0)
+    pending_answers: list[PendingAnswer] | None = Field(default=None, min_length=1)
     item: int | None = Field(default=None, ge=1, le=2147483647)
     feature_id: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
     epic_fields: dict[str, str] = Field(default_factory=dict)

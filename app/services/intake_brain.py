@@ -392,6 +392,7 @@ def analyze(job, project, images, progress, cancelled):
     d = job["draft"]
     text = job["payload"]["text"]
     answer_to = job["payload"].get("answer_to", "")
+    answers = job["payload"].get("answers", [])
     previous = d["messages"]
     initial = next((v["text"] for v in previous if v["role"] == "user"), text)
     attachment = " ".join(a["preview"][:80] for a in job["assets"])
@@ -400,6 +401,7 @@ def analyze(job, project, images, progress, cancelled):
             [
                 text[:68],
                 answer_to[:100],
+                *(a["question"][:60] + " " + a["answer"][:60] for a in answers),
                 d["document"].get("title", ""),
                 initial[:75],
                 attachment,
@@ -430,13 +432,23 @@ def analyze(job, project, images, progress, cancelled):
         if deep:
             sources.insert(0, investigate(query))
         policy = SYSTEM + "\n" + "\n".join(f"{name}：{rule}" for name, rule in skills)
-        if answer_to:
+        if answers:
+            progress(f"正在汇总 {len(answers)} 项确认结果")
+            policy += (
+                "\n本轮是整批确认后的收尾合并。以「本轮确认的问答」为准，每个 answer 只对应同一条 question。"
+                "逐项将决定写到当前草稿的背景、范围或可核查的验收条件中。保留无关的原文和用户手改。"
+                "在返回前逐条检查有无遗漏，包括多选和补充文字。reply 简短概括合并结果。"
+                "默认完成草稿，question 返回空字符串、pending 返回空数组。不要继续扩展需求或主动发掘新问题。"
+                "不要把已确认事项换个说法再问。只有回答本身无法理解、明确表示待定或相互冲突，"
+                "且无法写出核心验收条件时才指出具体缺口，只追问受影响的一项。"
+            )
+        elif answer_to:
             policy += (
                 "\n用户在待确认列表中选择了「本轮回答的问题」。按该问题理解本轮输入，"
                 "即使它与上轮追问不同。答清后写入草稿并移除该问题。未答清或表示不确定时"
                 "保留该问题原文。其他未决项保持原文和顺序。按每项的业务含义分别设置单选或多选。"
             )
-        skip = text == "暂时跳过"
+        skip = not answers and text == "暂时跳过"
         if skip:
             policy += "\n本次暂停追问，保留未确认事项。"
         if sum(bool(m.get("question")) for m in previous) >= 4:
@@ -444,7 +456,8 @@ def analyze(job, project, images, progress, cancelled):
         info = {
             "项目": d["project"],
             "当前文档": d["document"],
-            "尚待确认": d["pending"],
+            "尚待确认": [] if answers else d["pending"],
+            "本轮确认的问答": answers,
             "本轮回答的问题": answer_to,
             "历史对话": [
                 {k: v for k, v in turn.items() if k != "cards"} for turn in previous[-12:]
@@ -480,8 +493,10 @@ def analyze(job, project, images, progress, cancelled):
             {"role": "user", "content": content},
         ]
         progress("正在分析需求，梳理待确认的细节")
-        tools = list(kb.tools)
-        if not deep and kb.locations and len(skills) >= 2:
+        # Synthesize the complete batch in one turn using the existing draft,
+        # preloaded context and explicit decisions.
+        tools = [] if answers else list(kb.tools)
+        if not answers and not deep and kb.locations and len(skills) >= 2:
             tools.append(RESEARCH_TOOL)
         reply = stream(messages, tools, progress, deep)
         if reply.get("tool_calls"):

@@ -37,7 +37,7 @@
   let projects=[], drafts=[], draft=null, generation=0, channel, retry, toastTimer, sending=false, loading=true;
   let currentText='', lastDoc=null, changed=false, routing=null, stagedFiles=[];
   let waitClock, startedAt;
-  let focused='', deferred=new Set(), answerDrafts=new Map();
+  let focused='', batchId='', answerDrafts=new Map();
   const writer=new window.StoryWriter({follow:nearLatest,scroll:scrollToLatest});
   const paperWriter=new window.StoryWriter({draft:true});
   function finishTyping(){
@@ -170,11 +170,11 @@
     if(!projects.length)error(Error('当前没有可用项目，请联系管理员同步项目目录。'));
   }
   function remember() {
-    sessionStorage.setItem(memory+(draft?.id||'new'),q.value);
+    sessionStorage.setItem(memory+(draft?.id||'new'),draft?.pending.length?'':q.value);
     if(!draft)return;
     const key=memory+draft.id+'-pending';
     if(!draft.pending.length){sessionStorage.removeItem(key);return;}
-    sessionStorage.setItem(key,JSON.stringify({focused,deferred:[...deferred],notes:[...answerDrafts]}));
+    sessionStorage.setItem(key,JSON.stringify({revision:draft.revision,focused,batchId,notes:[...answerDrafts]}));
   }
   function resize() {
     q.style.height='auto'; q.style.height=Math.min(q.scrollHeight,innerHeight*.18)+'px';
@@ -184,18 +184,16 @@
     const answering=!!$('currentQuestion')&&!busy();
     $('work').classList.toggle('answering',answering);
     $('send').hidden=busy();
-    $('send').disabled=$('attach').disabled=$('research').disabled=$('import').disabled=disabled||!projects.length;
+    $('send').disabled=disabled||!projects.length;
+    $('attachments').disabled=$('attach').disabled=$('research').disabled=$('import').disabled=answering||$('send').disabled;
     const answer=answering?answerText():'';
-    if(answering){
-      const empty=!answer&&!draft.files.length&&!stagedFiles.length;
-      if(empty||($('customAnswer').checked&&!q.value.trim()))$('send').disabled=true;
-    }
+    if(answering&&(!answer||($('customAnswer').checked&&!q.value.trim())))$('send').disabled=true;
     q.setCustomValidity(answer.length>12000?'回答超过 12000 字，请精简后发送。':'');
-    document.querySelectorAll('.choice input,#customAnswer,#deferCard,.showPending,#projectQuestion button,#files button').forEach(b=>b.disabled=disabled);
+    document.querySelectorAll('.choice input,#customAnswer,.showPending,#projectQuestion button,#files button').forEach(b=>b.disabled=disabled);
     $('prevCard').disabled=disabled||!answering||draft.pending.indexOf(focused)<=0;
     $('nextCard').disabled=disabled||!answering||draft.pending.indexOf(focused)>=draft.pending.length-1;
     $('badge').disabled=disabled||!draft?.pending.length;
-    document.querySelectorAll('.pendingItem,.resumePending button').forEach(b=>b.disabled=disabled);
+    document.querySelectorAll('.pendingItem').forEach(b=>b.disabled=disabled);
     $('stop').hidden=!busy()||sending||draft?.job?.kind==='create';
     $('edit').disabled=disabled;
     $('preview').disabled=disabled||!!draft?.blockers?.length||!!draft?.files?.length||!!stagedFiles.length;
@@ -204,13 +202,13 @@
     $('preview').title=draft?.blockers?.join('，')||'核对 TFS 录入信息';
     $('create').disabled=disabled;
     $('new').disabled=sending;
-    $('saved').textContent=draft&&!busy()?(draft.created_item?'已创建 TFS':'✓ 已自动保存'):'';
+    $('saved').textContent=draft&&!busy()?(draft.created_item?'已创建 TFS':answering?'回答暂存于本页':'✓ 已自动保存'):'';
     q.placeholder=busy()?'等待回复…':routing?'直接回复项目名称，如“成都网络发令”':answering?
       ($('customMark').hidden?'自定义输入，填写你的回答…':$('customAnswer').type==='checkbox'?'输入其他选项，可与上方选项一起发送…':'输入你的回答…'):
       draft?'补充业务细节，也可以粘贴截图…':'描述客户的想法，或直接粘贴截图…';
     q.setAttribute('aria-label',answering?'自定义输入':routing?'回复项目名称':'输入需求');
     if(answering)q.setAttribute('aria-describedby','currentQuestion');else q.removeAttribute('aria-describedby');
-    $('send').querySelector('span').textContent=routing?'确认项目':answering?'发送回答':draft?'发送':'开始梳理';
+    $('send').querySelector('span').textContent=routing?'确认项目':answering?'确认':draft?'发送':'开始梳理';
     q.disabled=disabled;
     $('composer').hidden=frozen()&&!busy()&&!!draft?.created_item;
   }
@@ -220,7 +218,7 @@
   function reset() {
     finishTyping();
     $('toast').hidden=true;
-    focused='';deferred.clear();answerDrafts.clear();
+    focused='';batchId='';answerDrafts.clear();
     closeStream();generation++;lastDoc=null;changed=false;currentText='';routing=null;stagedFiles=[];
     clearInterval(waitClock);startedAt=null;
     $('projectQuestion').hidden=true;
@@ -234,17 +232,15 @@
       const raw=sessionStorage.getItem(memory+draft.id+'-pending');
       if(raw){
         const state=JSON.parse(raw);
-        focused=state.focused;
-        deferred=new Set(state.deferred);
-        answerDrafts=new Map(state.notes);
-      }else{
-        // A pre-upgrade conversation may end with the model pausing after a skip.
-        draft.messages.forEach((m,i)=>{
-          if(m.role==='user'&&m.text==='暂时跳过'){
-            const skipped=m.answer_to||draft.messages[i-1]?.question?.text;
-            if(skipped)deferred.add(skipped);
-          }
-        });
+        if(state.revision==null||state.revision===draft.revision){
+          focused=state.focused;
+          answerDrafts=new Map(state.notes);
+          batchId=state.batchId||'';
+          if(batchId&&!busy()&&draft.pending.every(confirmed))retryCard(draft.job?.id===batchId);
+        }else{
+          sessionStorage.removeItem(memory+draft.id+'-pending');
+          q.value='';
+        }
       }
       if(draft.job?.answer_to)focused=draft.job.answer_to;
       if(focused&&!draft.pending.includes(focused))q.value='';
@@ -315,12 +311,10 @@
   };
   function syncPending(){
     const {pending,messages}=draft;
-    deferred=new Set([...deferred].filter(text=>pending.includes(text)));
     for(const text of answerDrafts.keys())if(!pending.includes(text))answerDrafts.delete(text);
-    const canAsk=text=>pending.includes(text)&&!deferred.has(text);
-    if(canAsk(focused))return;
+    if(pending.includes(focused))return;
     const preferred=messages[messages.length-1]?.question?.text;
-    focused=canAsk(preferred)?preferred:pending.find(canAsk)||'';
+    focused=pending.includes(preferred)?preferred:pending[0]||'';
   }
   function currentAsk(){
     // New responses describe every card. Existing drafts may only have a
@@ -334,34 +328,41 @@
     const binary=(focused.match(/是否/g)||[]).length===1&&!/还是|或者|分别|哪些|如何|什么|哪个|[？?].+/.test(focused);
     return {text:focused,options:binary?['是','否']:[]};
   }
+  const confirmed=text=>answerDrafts.get(text)?.confirmed||'';
   function markPending(){
+    const total=draft.pending.length;
+    if(!total)return;
+    const done=draft.pending.filter(confirmed).length, count=total-done;
+    $('remaining').textContent=count?'剩余 '+count+' 张待确认':'全部已确认';
+    $('confirmedCount').textContent='已确认 '+done+' / '+total;
+    const meter=$('cardProgress');
+    meter.title=$('confirmedCount').textContent+'，剩余 '+count+' 张';
+    meter.setAttribute('aria-valuemax',total);
+    meter.setAttribute('aria-valuenow',done);
+    meter.setAttribute('aria-valuetext',meter.title);
+    meter.replaceChildren(...draft.pending.map(text=>node('i',null,confirmed(text)?'complete':text===focused?'current':'')));
+    if($('currentQuestion'))$('composer').dataset.depth=Math.max(1,Math.min(3,count));
+    $('badge').textContent=count?count+' 项待确认':'正在汇总';
+    $('draftTab').textContent='需求草稿'+(count?' ('+count+')':'');
     document.querySelectorAll('.pendingItem').forEach((row,i)=>{
       const text=draft.pending[i];
       row.setAttribute('aria-current',String(text===focused));
-      row.querySelector('.itemState').textContent=text===focused?'回答中':deferred.has(text)?'已暂缓':'回答';
+      row.querySelector('.itemState').textContent=confirmed(text)?'已确认':text===focused?'回答中':'待确认';
     });
   }
-  function selectPending(text,skip=false){
-    if(busy()||frozen())return;
+  function selectPending(text){
+    if(busy()||frozen()||!draft.pending.includes(text))return;
     finishTyping();
     const previous=draft.pending.indexOf(focused);
-    if(skip){
-      deferred.add(focused);
-      text=draft.pending.slice(previous+1).concat(draft.pending.slice(0,previous)).find(t=>!deferred.has(t));
-    }
-    focused=text||'';
-    deferred.delete(focused);
+    focused=text;
     q.value='';
-    panel('chat');markPending();
-    if(previous<0||!focused)conversation();
-    else questionView(draft.pending.indexOf(focused)<previous?-1:1);
+    panel('chat');
+    questionView(draft.pending.indexOf(focused)<previous?-1:1);
     remember();controls();resize();scrollToLatest();
-    const target=$('currentQuestion')||$('resumeQuestion');
-    target?.focus({preventScroll:true});
+    $('currentQuestion').focus({preventScroll:true});
   }
   $('prevCard').onclick=()=>selectPending(draft.pending[draft.pending.indexOf(focused)-1]);
   $('nextCard').onclick=()=>selectPending(draft.pending[draft.pending.indexOf(focused)+1]);
-  $('deferCard').onclick=()=>selectPending('',true);
   function showPending(){
     if(!$('pendingList'))return;
     if(split.matches&&folded)foldPaper(false);
@@ -414,7 +415,7 @@
     if(list.children.length)target.append(node('h3','需求与验收'),list);
     if(pending.length)pendingList(target);
     if(d.title&&draft.blockers.length&&!pending.length)target.append(node('div',draft.blockers.join('，'),'pendingText'));
-    $('draftTab').textContent='需求草稿'+(pending.length?' ('+pending.length+')':'');
+    if(!pending.length)$('draftTab').textContent='需求草稿';
     $('actions').querySelector('[data-copy]').disabled=!d.title;
     if(animate&&target.clientHeight){
       const updates=Array.from(target.querySelectorAll(lastDoc?.title?'.changed':':scope > h3,.changed'));
@@ -430,8 +431,33 @@
     return values.join('、');
   }
   function saveAnswer(text=answerDrafts.get(focused)?.text||''){
+    const wasConfirmed=confirmed(focused);
+    batchId='';
     answerDrafts.set(focused,{selected:selected(),custom:$('customAnswer').checked,text});
+    if(wasConfirmed)markPending();
     remember();
+  }
+  function confirmCard(value){
+    if(!value||busy()||frozen()||!draft.pending.includes(focused))return;
+    const {pending}=draft;
+    answerDrafts.get(focused).confirmed=value;
+    const start=pending.indexOf(focused)+1;
+    const next=pending.slice(start).concat(pending.slice(0,start)).find(text=>!confirmed(text));
+    if(next){
+      selectPending(next);
+      return;
+    }
+    // A lost POST response can be retried with the same id. Editing a card
+    // invalidates that id, as does a terminal failure reported by the server.
+    if(!batchId)batchId=jobId();
+    remember();
+    const pending_answers=pending.map((text,index)=>({index,answer:confirmed(text)}));
+    submit('ask','',{id:batchId,pending_answers});
+  }
+  function retryCard(terminal){
+    if(terminal)batchId='';
+    const note=answerDrafts.get(focused);
+    if(note)delete note.confirmed;
   }
   function changeChoice(){
     const custom=$('customAnswer').checked;
@@ -444,7 +470,7 @@
     const active=!!focused&&!!draft&&!busy()&&!frozen();
     const form=$('sendForm'),body=$('cardBody'),custom=$('customAnswer');
     $('work').classList.toggle('answering',active);
-    $('cardHead').hidden=$('cardPrompt').hidden=$('deferCard').hidden=!active;
+    $('cardHead').hidden=$('cardPrompt').hidden=!active;
     $('presets').replaceChildren();$('cardPrompt').replaceChildren();
     $('customMark').hidden=$('presets').hidden=true;
     custom.checked=false;
@@ -460,19 +486,9 @@
     const title=node('h3',ask.text,'question');
     title.id='currentQuestion';title.tabIndex=-1;
     $('cardPrompt').append(node('span',options.length?(multi?'多选':'单选'):'填写','singleTag'),title);
-    $('composer').dataset.depth=Math.min(3,count);
-    $('remaining').textContent='剩余 '+count+' 张待确认';
     $('cardNav').hidden=count===1;
     $('cardPosition').textContent=(index+1)+' / '+count;
-    $('cardPosition').setAttribute('aria-label','当前是剩余卡片中的第 '+(index+1)+' 张');
-    const done=new Set(draft.messages.filter(m=>m.answer_to&&m.text!=='暂时跳过'&&!draft.pending.includes(m.answer_to)).map(m=>m.answer_to)).size;
-    const meter=$('cardProgress'),total=done+count;
-    $('confirmedCount').textContent='已确认 '+done+' / '+total;
-    meter.title=$('confirmedCount').textContent+'，剩余 '+count+' 张';
-    meter.setAttribute('aria-valuemax',total);
-    meter.setAttribute('aria-valuenow',done);
-    meter.setAttribute('aria-valuetext',meter.title);
-    meter.replaceChildren(...Array.from({length:total},(_,i)=>node('i',null,i<done?'complete':i===done+index?'current':'')));
+    $('cardPosition').setAttribute('aria-label','当前是第 '+(index+1)+' 张，共 '+count+' 张');
     $('answers').setAttribute('role',multi||!options.length?'group':'radiogroup');
     $('answers').setAttribute('aria-labelledby',title.id);
     $('customMark').hidden=$('presets').hidden=!options.length;
@@ -504,6 +520,7 @@
     answerDrafts.set(focused,note);
     custom.checked=note.custom;
     q.value=note.custom?note.text:'';
+    markPending();
     body.scrollTop=0;
     if(direction&&body.animate&&document.documentElement.dataset.motion==='full'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
       const timing={duration:280,easing:'cubic-bezier(.2,.75,.22,1)'};
@@ -554,6 +571,14 @@
     draft?.messages.forEach((m,i)=>{
       if(m.role==='user'){
         const b=node('div',m.text,'userText');
+        if(m.answers?.length){
+          const detail=node('details',null,'batchAnswers');
+          detail.append(node('summary','查看确认明细'));
+          m.answers.forEach(({question,answer},index)=>{
+            detail.append(node('b',(index+1)+'. '+question),node('p',answer));
+          });
+          b.append(detail);
+        }
         if(m.files?.length)b.append(node('div','附件　'+m.files.join('、')));
         list.append(b);return;
       }
@@ -571,16 +596,8 @@
         for(const s of draft.sources)details.append(node('p',s.ref+'　'+s.fact));
         el.append(details);
       }
-      if(active&&!busy()&&!frozen()&&draft.pending.length){
-        if(!focused){
-          const resume=node('div',null,'resumePending');
-          const first=button('继续确认',()=>selectPending(draft.pending[0]),'primary');
-          first.id='resumeQuestion';
-          resume.append(node('span',draft.pending.length+' 项已暂缓'),first,button('查看全部',showPending));
-          el.append(resume);
-        }
-      }else{
-        const answered=active?focused:draft.messages[i+1]?.answer_to;
+      if(!(active&&draft.pending.length)&&!draft.messages[i+1]?.answers){
+        const answered=draft.messages[i+1]?.answer_to;
         if(answered||m.question)el.append(node('p',answered||m.question.text));
       }
       if(mobile&&active&&!busy()&&!frozen()&&!draft.blockers.length){
@@ -651,8 +668,10 @@
         changed=!!lastDoc&&fresh.revision!==draft.revision;
         draft=fresh;
         if(fresh.job?.status==='completed'){
-          answerDrafts.delete(focused);focused='';
+          answerDrafts.clear();batchId='';focused='';
           syncPending();q.value='';remember();
+        }else if(fresh.job?.status==='failed'&&batchId){
+          retryCard(true);q.value='';remember();
         }else if(fresh.job?.status==='failed'&&currentText){
           q.value=currentText;remember();
         }
@@ -679,16 +698,17 @@
     finishTyping();
     $('toast').hidden=true;
     $('notice').hidden=true;
-    if(kind==='ask'&&$('research').getAttribute('aria-pressed')==='true')kind='research';
+    const batch=extra.pending_answers;
+    if(!batch&&kind==='ask'&&$('research').getAttribute('aria-pressed')==='true')kind='research';
     const isAnswer=kind==='ask'||kind==='research';
     const unsent=q.value;
     sending=true;startedAt=performance.now();
     if(isAnswer){
-      currentText=(routing?.text||text)||'已发送附件';
+      currentText=batch?(batch.length===1?batch[0].answer:'已确认 '+batch.length+' 项需求'):(routing?.text||text)||'已发送附件';
       q.value='';resize();
       $('projectQuestion').hidden=true;
       if(!draft)$('work').dataset.page='starting';
-      conversation(true,draft?'正在发送消息':'正在识别项目');
+      conversation(true,batch?'正在汇总确认结果':draft?'正在发送消息':'正在识别项目');
     }
     controls();
     try{
@@ -711,19 +731,24 @@
         progress('正在准备需求草稿');
         await ensure(key);
       }
-      if(stagedFiles.length){progress('正在上传附件');await uploadPending();}
-      const payload={kind,id:jobId(),revision:draft.revision,text,...extra};
-      if(isAnswer&&focused)payload.pending_index=draft.pending.indexOf(focused);
+      if(!batch&&stagedFiles.length){progress('正在上传附件');await uploadPending();}
+      const payload={kind,id:extra.id||jobId(),revision:draft.revision,text,...extra};
       lastDoc=draft.document;
       draft=await request(api+'/'+draft.id+'/jobs','POST',payload);
       if($('importDialog').open)$('importDialog').close();
       if($('epicDialog').open)$('epicDialog').close();
+      if(batch&&draft.job.status==='completed'){
+        answerDrafts.clear();batchId='';focused='';
+      }
+      if(batch&&draft.job.status==='failed')retryCard(true);
       currentText=draft.job.text||'';changed=false;$('research').setAttribute('aria-pressed','false');q.value='';remember();
-      sending=false;panel('chat');render();watch();
+      sending=false;panel('chat');render();
+      if(busy())watch();
     }catch(e){
       sending=false;
       if(isAnswer){
-        q.value=routing||text==='暂时跳过'?unsent:text;
+        if(batch)retryCard(false);
+        q.value=routing||batch?unsent:text;
         if(!routing)remember();
       }
       if(routing){
@@ -749,10 +774,11 @@
     e.preventDefault();
     const value=answerText();
     if($('send').disabled||!value&&(routing||(!draft?.files.length&&!stagedFiles.length))){q.focus();return;}
+    if($('currentQuestion')){confirmCard(value);return;}
     submit('ask',value);
   };
   function addFiles(input) {
-    if(busy()||frozen()||loading||!input?.length)return;
+    if(busy()||frozen()||loading||$('currentQuestion')||!input?.length)return;
     $('attachments').value='';
     if(input.length+stagedFiles.length+(draft?.files.length||0)>6){error(Error('每轮最多 6 份附件'));return;}
     if(input.some(f=>!f.size||f.size>12*1024*1024)){error(Error('请选择非空且不超过 12 MB 的文件'));return;}
@@ -768,30 +794,90 @@
   $('attach').onclick=()=>$('attachments').click();
   $('attachments').onchange=e=>addFiles([...e.target.files]);
   q.onpaste=e=>{if(e.clipboardData.files.length){e.preventDefault();addFiles([...e.clipboardData.files]);}};
-  $('sendForm').ondragover=e=>{e.preventDefault();$('sendForm').classList.add('dragging');};
+  $('sendForm').ondragover=e=>{e.preventDefault();if(!$('currentQuestion'))$('sendForm').classList.add('dragging');};
   $('sendForm').ondragleave=()=>$('sendForm').classList.remove('dragging');
   $('sendForm').ondrop=e=>{e.preventDefault();$('sendForm').classList.remove('dragging');addFiles([...e.dataTransfer.files]);};
   document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
   $('import').onclick=()=>{$('item').value='';$('importDialog').showModal();};
   $('importForm').onsubmit=e=>{e.preventDefault();submit('import','',{item:Number($('item').value)});};
+  const editor=$('editor'),checks=$('checks');
+  function sizeEditor(){
+    if(!editor.open)return;
+    const field=$('title');
+    field.style.height='auto';
+    field.style.height=(field.scrollHeight+2)+'px';
+    $('checkLines').style.width=checks.clientWidth+'px';
+  }
+  function editCounts(){
+    for(const id of ['title','background','scope']){
+      $(id+'Count').textContent=$(id).value.length+' / '+$(id).maxLength;
+    }
+    sizeEditor();
+  }
+  // Mirror line wrapping in an inert gutter. A wrapped criterion gets one
+  // number, and the original textarea retains native multiline editing.
+  function numberChecks(){
+    let count=0;
+    const lines=checks.value.split('\n').map(text=>{
+      const line=node('div',text);
+      if(text.trim())line.dataset.line=++count;
+      return line;
+    });
+    $('checkLines').replaceChildren(...lines);
+    $('checksCount').textContent=count+' / 40 项';
+    checks.setCustomValidity(count>40?'验收清单最多 40 项，请按功能拆分。':'');
+    $('checkLines').style.width=checks.clientWidth+'px';
+    syncNumbers();
+  }
+  function syncNumbers(){
+    $('checkLines').style.transform='translateY('+(-checks.scrollTop)+'px)';
+  }
+  checks.addEventListener('scroll',syncNumbers,{passive:true});
+  checks.oninput=numberChecks;
+  for(const id of ['title','background','scope'])$(id).oninput=editCounts;
+  new ResizeObserver(sizeEditor).observe($('editBody'));
+  new ResizeObserver(()=>{$('checkLines').style.width=checks.clientWidth+'px';}).observe(checks);
+  $('expandEditor').onclick=()=>{
+    const expanded=editor.classList.toggle('expanded');
+    $('expandEditor').setAttribute('aria-pressed',String(expanded));
+    $('expandEditor').querySelector('span').textContent=expanded?'还原':'全屏';
+    sizeEditor();
+  };
   $('edit').onclick=()=>{
+    finishTyping();
     const d=draft.document;
     for(const name of ['title','background','scope'])$(name).value=d[name]||'';
-    $('checks').value=(d.checks||[]).join('\n');
+    checks.value=(d.checks||[]).join('\n');
+    $('editorProject').textContent=draft.project;
+    const ref=$('editReference');
+    ref.hidden=!draft.pending.length;ref.open=false;
+    ref.querySelector('summary').textContent='对照待确认事项（'+draft.pending.length+'）';
+    ref.querySelector('ol').replaceChildren(...draft.pending.map(text=>{
+      const li=node('li',text);
+      if(confirmed(text))li.append(node('p','已确认 · '+confirmed(text)));
+      return li;
+    }));
     $('resolved').checked=false;$('resolveBox').hidden=!draft.pending.length;
-    $('editor').querySelector('.problem').textContent='';
-    $('editor').showModal();
+    editor.querySelector('.problem').textContent='';
+    editor.showModal();
+    $('editHeading').focus({preventScroll:true});
+    for(const el of editor.querySelectorAll('textarea,#editBody'))el.scrollTop=0;
+    editCounts();numberChecks();
   };
   $('editForm').onsubmit=async e=>{
     e.preventDefault();if(busy())return;
-    const doc={checks:$('checks').value.split('\n')};
+    const save=e.currentTarget.querySelector('[type=submit]');
+    if(save.disabled)return;
+    const doc={checks:checks.value.split('\n').filter(line=>line.trim())};
     for(const key of ['title','background','scope'])doc[key]=$(key).value;
+    save.disabled=true;
     try{
       lastDoc=draft.document;
       draft=await request(api+'/'+draft.id,'PATCH',{revision:draft.revision,document:doc,resolved:$('resolved').checked});
-      if($('resolved').checked){q.value='';remember();}
-      changed=true;$('editor').close();render();index().catch(error);toast('修改已保存');
-    }catch(ex){error(ex);}
+      if($('resolved').checked){q.value='';answerDrafts.clear();focused='';}
+      batchId='';remember();
+      changed=true;editor.close();render();index().catch(error);toast('修改已保存');
+    }catch(ex){error(ex);}finally{save.disabled=false;}
   };
   $('preview').onclick=()=>submit('review');
   $('epicForm').onsubmit=e=>{

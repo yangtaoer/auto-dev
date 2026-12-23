@@ -243,6 +243,91 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(third["options"], ["审核人", "填报人"])
         self.assertEqual([c["text"] for c in result["cards"]], result["pending"])
 
+    def test_whole_deck_is_bound_to_one_revision_and_one_model_turn(self):
+        questions = ["统计合计按什么口径？", "通知通过哪些渠道？", "是否保留历史记录？"]
+        self.submit()
+        self.update(self.claim(), {"document": DOC, "pending": questions, "reply": "请确认"})
+        draft = self.draft()
+        batch = [
+            {"index": 1, "answer": "短信、邮件、站内信"},
+            {"index": 2, "answer": "是"},
+            {"index": 0, "answer": "按编号去重"},
+        ]
+        key = str(uuid4())
+        for _ in range(2):
+            response = self.submit(id=key, text="", pending_answers=batch)
+            self.assertEqual(response.status_code, 202, response.text)
+            self.assertEqual(response.json()["job"]["answer_count"], 3)
+            self.assertEqual(response.json()["pending"], questions)
+        job = self.claim()
+        self.assertIsNone(self.claim())
+        answers = [{"question": question, "answer": value} for question, value in zip(
+            questions, ["按编号去重", "短信、邮件、站内信", "是"]
+        )]
+        self.assertEqual(job["payload"]["answers"], answers)
+        self.assertNotIn("answer_to", job["payload"])
+        self.assertFalse(job["assets"])
+        self.assertFalse(job["credential"])
+        doc = dict(DOC, checks=DOC["checks"] + ["通过短信、邮件、站内信通知，并保留历史记录"])
+        with patch.object(brain, "stream", return_value={"content": json.dumps(doc)}) as llm:
+            result = brain.analyze(job, self.project, [], lambda *a: None, lambda: False)
+        llm.assert_called_once()
+        self.assertFalse(llm.call_args.args[1])
+        ctx = json.loads(llm.call_args.args[0][1]["content"])
+        self.assertEqual(ctx["本轮确认的问答"], answers)
+        self.assertEqual(ctx["尚待确认"], [])
+        self.assertFalse(result["pending"])
+        self.update(job, result)
+        self.update(job, result)
+        merged = self.draft()
+        self.assertEqual(merged["revision"], draft["revision"] + 1)
+        self.assertEqual(len(merged["messages"]), len(draft["messages"]) + 2)
+        self.assertEqual(merged["messages"][-2]["answers"], answers)
+        self.assertEqual(merged["document"]["checks"], doc["checks"])
+        self.assertFalse(merged["blockers"])
+        self.assertFalse(merged["created_item"])
+
+    def test_rejects_invalid_or_stale_batches_without_mutating_pending(self):
+        questions = ["填报入口？", "导出范围？"]
+        self.submit()
+        self.update(self.claim(), {"document": DOC, "pending": questions, "reply": "请确认"})
+        rev = self.draft()["revision"]
+        a, b = {"index": 0, "answer": "清单"}, {"index": 1, "answer": "本页"}
+        for invalid in [[], [a], [a, a], [a, b, b], [a, {**b, "index": 2}],
+                        [a, {**b, "index": True}], [a, {**b, "question": "伪造的问题"}],
+                        [a, {**b, "answer": "  "}], [a, {**b, "answer": "x"*12001}]]:
+            self.assertEqual(self.submit(text="", pending_answers=invalid).status_code, 422)
+        for extra in [{"pending_index": 1}, {"item": 3}, {"kind": "review"}, {"kind": "research"}]:
+            self.assertEqual(self.submit(text="", pending_answers=[a, b], **extra).status_code, 422)
+        self.assertEqual(self.submit(text="另外一件事", pending_answers=[a, b]).status_code, 422)
+        self.assertEqual(self.submit(text="", revision=rev-1, pending_answers=[a, b]).status_code, 409)
+        self.assertIsNone(self.claim())
+        self.assertEqual(self.draft()["pending"], questions)
+        self.assertEqual(self.draft()["revision"], rev)
+        self.assertEqual(self.submit("review").status_code, 422)
+
+    def test_batch_stop_retry_preserves_pending_and_only_new_questions_continue(self):
+        questions = ["导出范围？", "是否允许修改？"]
+        self.submit()
+        self.update(self.claim(), {"document": DOC, "pending": questions, "reply": "请确认"})
+        batch = [{"index": 0, "answer": "全部，密码：模拟机密"}, {"index": 1, "answer": "否"}]
+        self.submit(text="", pending_answers=batch)
+        first = self.claim()
+        self.assertNotIn("模拟机密", str(first["payload"]))
+        self.client.post(self.path + "/stop")
+        self.assertEqual(self.update(first, {}).json()["status"], "failed")
+        self.assertEqual(self.draft()["pending"], questions)
+        self.assertEqual(len(self.draft()["messages"]), 2)
+        self.submit(text="", pending_answers=batch)
+        job = self.claim()
+        remaining = "导出是否包含已归档的数据？"
+        raw = dict(DOC, question=remaining, options=["包含", "不包含"])
+        with patch.object(brain, "stream", return_value={"content": json.dumps(raw)}):
+            result = brain.analyze(job, self.project, [], lambda *a: None, lambda: False)
+        self.update(job, result)
+        self.assertEqual(self.draft()["pending"], [remaining])
+        self.assertIn("仍有未确认的业务问题", self.draft()["blockers"])
+
     def test_pending_preservation_when_model_repeats_a_question_or_reaches_the_limit(
         self,
     ):

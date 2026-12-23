@@ -88,8 +88,10 @@ html[data-theme-mode=dark] .story #research[aria-pressed=true] svg{color:#ffb575
 .story .response p{margin:.35em 0 0;white-space:pre-line}
 .story .response small{color:var(--qa-muted);font-size:.8em;margin-left:.7em}
 .story .showPending::after,.story #badge:enabled::after{content:'';width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg)}
-.story .resumePending{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-block:1em;font-size:.92em}
-.story .resumePending span{color:var(--qa-muted)}
+.story .batchAnswers{font-size:.9em;max-width:62ch}
+.story .batchAnswers summary{color:var(--story-green);margin-top:3px}
+.story .batchAnswers b{display:block;margin-top:.7em}
+.story .batchAnswers p{margin-block:.15em}
 /* The answer controls stay in one form as the deck replaces the free composer. */
 .story .answering #composer{isolation:isolate;flex:0 1 auto;display:flex;flex-direction:column;min-height:0;max-height:78%}
 .story .answering #sendForm{
@@ -137,11 +139,9 @@ html[data-theme-mode=dark] .story #research[aria-pressed=true] svg{color:#ffb575
 .story #customMark{display:flex;align-items:center;gap:11px;flex:none;padding-right:11px;border-right:1px solid var(--qa-line);color:var(--qa-muted);cursor:pointer}
 .story #customMark:has(input:checked){color:var(--story-green)}
 .story .answering #query{font-size:inherit;min-width:0;min-height:1.6em;padding:0;flex:1;max-height:12vh}
-.story .answering .bar{margin-top:14px;padding-top:11px;border-top:1px solid var(--qa-line);flex:none}
-.story .answering .bar #send{margin-left:0}
-.story #deferCard{margin-left:auto;font-size:.86em;color:var(--qa-muted)}
-.story .answering #files{max-height:10vh;overflow:auto}
-.story .answering #files:not(:empty){margin-top:8px}
+.story .answering .bar{margin-top:13px;flex:none;justify-content:flex-end}
+.story .answering :is(#attach,#research,#files,#send svg){display:none}
+.story .answering .bar #send{min-width:96px}
 .story .answering #notice{flex:none;max-height:10vh;overflow:auto}
 .story #expandPaper,.story #collapsePaper{color:var(--story-green);font-size:.86em;white-space:nowrap}
 .story #expandPaper{border:1px solid var(--qa-line);padding-inline:12px}
@@ -194,17 +194,15 @@ html[data-theme-mode=dark] .story #research[aria-pressed=true] svg{color:#ffb575
 .story #work[data-page=review] #fields{display:flex;flex-direction:column;border-left:1px solid var(--qa-line);background:color-mix(in srgb,var(--story-mint) 45%,var(--qa-bg));padding:var(--pad)}
 .story #fields h2{display:flex;align-items:center;gap:10px}
 .story #confirm{display:flex;flex:1;flex-direction:column}
-.story #inputs label,.story #editor label:not(#resolveBox){display:grid;font-weight:600;gap:5px;font-size:.94em;margin-top:.8em}
-.story :is(#inputs,#editor,#importDialog) :is(select,textarea,input:not([type=checkbox])){display:block;min-width:0;width:100%;border:1px solid var(--qa-line);background:var(--qa-surface);padding:8px 10px;border-radius:8px;line-height:1.55;font-weight:400}
+.story #inputs label{display:grid;font-weight:600;gap:5px;font-size:.94em;margin-top:.8em}
+.story :is(#inputs,#importDialog) :is(select,textarea,input:not([type=checkbox])){display:block;min-width:0;width:100%;border:1px solid var(--qa-line);background:var(--qa-surface);padding:8px 10px;border-radius:8px;line-height:1.55;font-weight:400}
 .story #inputs details,.story #reviewChecks{margin-top:1.1em}
 .story #reviewChecks{padding-top:1em;border-top:1px solid var(--qa-line)}
 .story #reviewChecks p{margin:.45em 0;font-size:.94em}
 .story #reviewChecks p::before{content:'✓';color:var(--story-green);margin-right:.6em;font-weight:750}
 .story #reviewChecks a,.story #doc a{color:var(--story-green);text-decoration:underline}
 .story .confirmActions{margin-top:auto;display:grid;gap:.65em;padding:1em 0 0}
-.story #editor{width:min(660px,95vw);padding:1.45em;max-height:92dvh;overflow:auto}
-.story #editor form{gap:6px}
-.story #editor .bar,.story #importDialog .bar{justify-content:end;margin-top:10px}
+.story #importDialog .bar{justify-content:end;margin-top:10px}
 .story #toast{position:fixed;z-index:50;bottom:22px;left:50%;transform:translateX(-50%);background:var(--qa-ink);color:var(--qa-bg);border-radius:12px;padding:.65em 1em;max-width:90vw}
 @media(max-width:1160px){
  .story .qa-shell{--qa-rail:192px}
@@ -252,7 +250,7 @@ html[data-theme-mode=dark] .story #research[aria-pressed=true] svg{color:#ffb575
 .story .typingDots i{background:currentColor;width:5px;height:5px;border-radius:50%}
 .story #elapsed{font-size:.87em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .story #partial::after,.story .typingTurn .writing::after{content:"";display:inline-block;height:.95em;vertical-align:-.08em;margin-left:.18em;width:2px;background:var(--story-green)}
-.story .typingTurn :is(#reviewStory,.resumePending){display:none}
+.story .typingTurn #reviewStory{display:none}
 .story .queuedText{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
  html[data-motion=full] .story #research{transition:color .18s,background .18s,border-color .18s}
@@ -361,11 +359,9 @@ html[data-density=comfortable] .story .response{margin-block:1.7em}
  .story #cardNav{gap:0}
  .story #cardPrompt{gap:6px;margin-bottom:9px}
  .story #currentQuestion{font-size:.96em}
- .story .answering .bar{margin-top:10px;padding-top:7px}
+ .story .answering .bar{margin-top:10px}
  .story #customMark{gap:7px;padding-right:7px}
  .story .answering #freeAnswer{gap:8px;padding-inline:10px}
- .story .answering #attach span{display:none}
- .story #deferCard{font-size:.81em}
  .story .answering #answers,.story #presets{gap:5px}
  .story #doc .pendingItem{padding-inline:.35em;gap:.3em;grid-template-columns:1.7em minmax(0,1fr) auto}
  .story .choice{padding:.6em .78em}
@@ -417,10 +413,6 @@ html[data-density=comfortable] .story .response{margin-block:1.7em}
 }
 
 @media(max-width:380px),(min-width:981px) and (max-width:1090px){
- .story .answering #attach span{display:none}
- .story .answering #research{padding-inline:7px}
- .story #work.answering #send{padding-inline:9px;font-size:.8em}
- .story .answering #send svg{display:none}
  .story #cardHead{flex-wrap:wrap;row-gap:3px}
  .story #cardProgress{gap:3px;order:3;flex-basis:100%;max-width:none;margin:0 4px 4px}
  .story .paperTop{gap:4px;font-size:.88em}
@@ -434,6 +426,82 @@ html[data-density=comfortable] .story .response{margin-block:1.7em}
 @media(max-height:560px){
  .story .answering #composer{max-height:92%}
  .story .answering #sendForm{padding-block:5px}
- .story .answering .bar{padding-top:4px;margin-top:6px}
+ .story .answering .bar{margin-top:6px}
  .story .answering #cardHead{margin-bottom:3px}
+}
+
+/* The editor keeps context and acceptance criteria in view at the same time. */
+.story #editor{
+  --editor-pad:clamp(18px,2vw,32px);
+  --editor-gap:clamp(14px,2.1vh,22px);
+  width:min(94vw,1460px);height:min(92dvh,1050px);max-width:100vw;max-height:100dvh;
+  padding:0;overflow:hidden;border-radius:18px;box-shadow:0 24px 84px #051a2840
+}
+.story #editor::backdrop{background:#051e2666;backdrop-filter:blur(3px)}
+.story #editor.expanded{width:100vw;height:100dvh;border-radius:0;border:0}
+.story #editForm{height:100%;min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:0}
+.story #editor :is(.editorHeader,.editorFooter){display:flex;gap:12px;align-items:center;padding:12px var(--editor-pad)}
+.story .editorHeader{border-bottom:1px solid var(--qa-line)}
+.story .editorHeader>.qa-icon{color:var(--story-green);font-size:1.12em}
+.story #editHeading{margin:0;outline:none;white-space:nowrap;font-size:1.22em}
+.story #editorProject{padding-left:14px;border-left:1px solid var(--qa-line);font-size:.9em;color:var(--qa-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.story #editor .editorHeader button{min-height:38px;padding:6px 10px;color:var(--qa-muted);font-size:.9em;flex:none}
+.story #expandEditor{margin-left:auto}
+.story #editBody{
+  display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:auto minmax(300px,1fr);
+  gap:var(--editor-gap) var(--editor-pad);padding:var(--editor-gap) var(--editor-pad) var(--editor-pad);
+  min-height:0;overflow:auto;overscroll-behavior:contain
+}
+.story .editTitle{grid-column:1/-1}
+.story .editContext{display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1.15fr);gap:var(--editor-gap);min-height:0}
+.story .editField{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.story .editField>div:first-child{display:flex;gap:10px;align-items:baseline}
+.story .editField label{font-size:.95em;font-weight:650}
+.story .editField :is(small,span){color:var(--qa-muted);font-size:.8em}
+.story .editField span{margin-left:auto;font-variant-numeric:tabular-nums}
+.story #editor textarea,.story #checkLines{
+  width:100%;display:block;min-width:0;min-height:0;margin:0;padding:12px 15px;
+  font:inherit;line-height:1.75;white-space:pre-wrap;overflow-wrap:break-word;tab-size:4;
+  resize:none;border:1px solid var(--qa-line);border-radius:11px;box-shadow:none;
+  background:color-mix(in srgb,var(--qa-bg) 58%,var(--qa-surface))
+}
+.story #editor :is(#background,#scope){flex:1}
+.story #editor #title{max-height:5.9em;line-height:1.55;font-size:1.06em;font-weight:600}
+.story #editor textarea:focus,.story #checkEditor:focus-within{
+  outline:none;border-color:var(--story-green);box-shadow:0 0 0 3px color-mix(in srgb,var(--story-green) 12%,transparent);
+  background:var(--qa-surface)
+}
+.story #checkEditor{position:relative;flex:1;min-height:0;border:1px solid var(--qa-line);border-radius:11px;overflow:hidden}
+.story #editor :is(#checks,#checkLines){height:100%;border:0;border-radius:0;padding-left:3.6em;line-height:1.85;background:transparent;box-shadow:none}
+.story #checkEditor::before{content:"";position:absolute;inset:0 auto 0 0;width:2.8em;pointer-events:none;background:color-mix(in srgb,var(--story-mint) 55%,var(--qa-surface));border-right:1px solid var(--qa-line)}
+.story #editor #checks{position:relative;overflow:auto;outline:none}
+.story #editor #checkLines{position:absolute;top:0;left:0;pointer-events:none;visibility:hidden}
+.story #checkLines div{position:relative;min-height:1.85em}
+.story #checkLines div::before{content:attr(data-line);visibility:visible;position:absolute;right:calc(100% + 1em);width:3.5em;text-align:center;color:var(--story-green);font-size:.8em;font-variant-numeric:tabular-nums;line-height:2.3125em}
+.story #editReference{color:var(--story-green);font-size:.9em;min-height:0}
+.story #editReference summary{font-weight:600}
+.story #editReference ol{margin:.55em 0 0;padding-left:1.5em;max-height:min(18dvh,180px);overflow:auto;line-height:1.6;color:var(--qa-ink);overflow-wrap:anywhere}
+.story #editReference li+li{margin-top:.5em}
+.story #editReference p{color:var(--story-green);white-space:pre-line}
+.story .editorFooter{border-top:1px solid var(--qa-line);flex-wrap:wrap;background:var(--qa-bg)}
+.story .editorFooter .problem{width:100%;padding:0}
+.story .editorFooter .problem:empty{display:none}
+.story .editorFooter button[data-close]{margin-left:auto}
+.story .editorFooter button{min-width:92px}
+.story #editor #resolveBox{cursor:pointer;font-size:.88em}
+.story #editor #resolved{margin:0 3px 0 0;min-height:0;padding:0}
+@media(max-width:800px){
+ .story #editor,.story #editor.expanded{width:100vw;height:var(--qa-app-height,100dvh);max-height:100dvh;border:0;border-radius:0;--editor-pad:16px;--editor-gap:15px}
+ .story #editor .editorHeader{padding-block:calc(8px + env(safe-area-inset-top)) 8px;gap:9px}
+ .story #editorProject,.story #expandEditor{display:none}
+ .story .editorHeader button[data-close]{margin-left:auto}
+ .story #editHeading{font-size:1.1em}
+ .story #editBody,.story .editContext{display:flex;flex-direction:column}
+ .story #editBody>*,.story .editContext>*{flex:none}
+ .story #editor :is(#background,#scope){flex:none;height:clamp(156px,22dvh,250px)}
+ .story .editChecks{height:clamp(340px,60dvh,640px)}
+ .story #editReference ol{max-height:32dvh}
+ .story #editor .editorFooter{gap:8px;padding-block:10px calc(10px + env(safe-area-inset-bottom))}
+ .story #resolveBox{width:100%;font-size:.82em}
+ .story .editorFooter button{flex:1}
 }

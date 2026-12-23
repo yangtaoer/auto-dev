@@ -160,6 +160,8 @@ def view(c, actor, identifier):
         if job["kind"] in ("ask", "research"):
             turn = json.loads(active["payload"])
             job["text"] = public_text(turn.get("text"))
+            if turn.get("answers"):
+                job["answer_count"] = len(turn["answers"])
             if turn.get("answer_to"):
                 job["answer_to"] = turn["answer_to"]
     d["files"] = [
@@ -235,9 +237,26 @@ def queue(actor, identifier, req):
         d = editable(c, actor, identifier, req["revision"])
         kind = req["kind"]
         payload = {"text": public_text(req["text"]), "item": req["item"]}
-        # Resolve the selected question against the owned, revision-checked draft.
+        # Resolve indexes only against this owner's revision. One batch must
+        # cover the entire deck, even if the user answered it out of order.
         index = req.get("pending_index")
-        if index is not None:
+        batch = req.get("pending_answers")
+        if batch is not None:
+            if kind != "ask" or index is not None or payload["text"] or req["item"] is not None:
+                raise ValueError("整批确认只能提交当前草稿的卡片回答")
+            pending = d["pending"]
+            if not pending or sorted(a["index"] for a in batch) != list(range(len(pending))):
+                raise ValueError("请逐项确认全部问题，检查是否有遗漏或重复")
+            values = {a["index"]: public_text(a["answer"]) for a in batch}
+            if not all(values.values()):
+                raise ValueError("每张确认卡片都需要填写回答")
+            payload["answers"] = [
+                {"question": question, "answer": values[i]}
+                for i, question in enumerate(pending)
+            ]
+            payload["text"] = values[0] if len(pending) == 1 else f"已确认 {len(pending)} 项需求"
+        elif index is not None:
+            # Older clients can still answer a single item.
             if kind not in ("ask", "research") or not 0 <= index < len(d["pending"]):
                 raise ValueError("待确认事项已变更，请刷新后重新选择")
             payload["answer_to"] = d["pending"][index]
@@ -337,7 +356,7 @@ def queue(actor, identifier, req):
                 now,
             ),
         )
-        if kind in ("ask", "research"):
+        if kind in ("ask", "research") and batch is None:
             c.execute(
                 "UPDATE story_assets SET job_id=? WHERE draft_id=? AND job_id IS NULL",
                 (req["id"], identifier),
@@ -531,6 +550,11 @@ def update(identifier, runner_id, event):
                 else f"导入 TFS #{payload['item']}\n" + result["import_text"]
             )
             user_turn = {"role": "user", "text": user_message, "files": names}
+            if payload.get("answers"):
+                if len(payload["answers"]) == 1:
+                    user_turn["answer_to"] = payload["answers"][0]["question"]
+                else:
+                    user_turn["answers"] = payload["answers"]
             if payload.get("answer_to"):
                 user_turn["answer_to"] = payload["answer_to"]
             # Keep the public pending list and revision-checked indexes stable.

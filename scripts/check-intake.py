@@ -54,6 +54,9 @@ PENDING = [
     "合并依据相同但目标字段内容不同时，如何展示？",
     "截止日期按所选时间还是当天结束时归档？",
 ]
+ANSWERS = [
+    "统计填报菜单", "发布任务、填写数据、撤销归档", "是", "是", "否", "按分号拼接", "按所选时间归档",
+]
 
 
 def chat(messages, tools, progress, deep):
@@ -64,11 +67,11 @@ def chat(messages, tools, progress, deep):
         reply = "已整理在线统计的填报流程和导出规则，还有几处业务细节需要确认。"
         if first:
             progress("正在整理需求与验收", reply)
-        elif body["本轮回答的问题"] == PENDING[3]:
-            assert deep and body["本轮输入"] == "是"
         else:
-            assert not deep and body["本轮回答的问题"] == PENDING[1]
-            assert body["本轮输入"] == "发布任务、填写数据、撤销归档"
+            assert not deep and not body["尚待确认"]
+            assert body["本轮确认的问答"] == [
+                {"question": text, "answer": answer} for text, answer in zip(PENDING, ANSWERS)
+            ]
         cards = [
             {"text": PENDING[0], "options": ["待填报任务", "在线统计列表"], "multiple": False},
             {"text": PENDING[1], "options": ["发布任务", "填写数据", "导出报表"], "multiple": True},
@@ -84,11 +87,11 @@ def chat(messages, tools, progress, deep):
                 "导出统计数据时，仅导出符合筛选条件的记录。",
                 "到达截止时间后自动归档，归档后禁止继续填报。",
             ],
-            reply=reply if first else (
-                "已确认仅限本单位查阅。" if body["本轮回答的问题"] == PENDING[3] else "已更新岗位权限。"
-            ),
+            reply=reply if first else "已将七项确认结果合并到需求草稿。",
             pending=cards if first else [],
         )
+        if not first:
+            result["checks"].extend(["通过统计填报菜单进入任务。", "合并列的不同内容按分号拼接。"])
     elif "查询时段" in body["本轮输入"]:
         result = dict(
             DOC, reply="需要确认时段。", question="从几点到几点？", options=[]
@@ -465,12 +468,12 @@ def check(url, folder):
                 lambda route: route.fulfill(status=409, json={"detail": "请重试"}),
                 times=1,
             )
-            page.get_by_role("button", name="发送回答").click()
+            page.get_by_role("button", name="确认", exact=True).click()
             page.locator("#notice:visible").wait_for()
             assert page.locator(".choice input:checked").input_value() == "保留上次设置"
             assert page.locator(".choice input").first.is_checked()
             assert page.locator("#live").count() == 0
-            page.get_by_role("button", name="发送回答").click()
+            page.get_by_role("button", name="确认", exact=True).click()
             page.locator("#preview:enabled").wait_for()
             assert (
                 page.locator("#dialogue .userText").last.inner_text() == "保留上次设置"
@@ -578,13 +581,8 @@ def check(url, folder):
                 page.locator("#dialogue .userText").last.inner_text()
                 == "上午八点至下午六点"
             )
-            page.get_by_text("暂时跳过", exact=True).click()
-            page.locator("#query:enabled").wait_for()
             assert page.locator("#preview").is_disabled()
-            assert page.locator("#resumeQuestion").is_visible()
-            assert not page.locator("#cardHead").is_visible()
-            page.locator("#resumeQuestion").click()
-            assert page.locator("#currentQuestion").is_visible()
+            assert page.locator("#sendForm .bar button:visible").all_inner_texts() == ["确认"]
             page.locator("#draftTab").click()
             page.locator("#edit").click()
             page.fill("#scope", "首次立项，重新登录后保留上次设置。")
@@ -613,7 +611,12 @@ def check(url, folder):
             assert page.locator("#customAnswer").get_attribute("type") == "radio"
             page.fill("#query", "已签收任务菜单")
             count = db.row("SELECT count(*) n FROM story_jobs")["n"]
-            page.get_by_text("暂时跳过", exact=True).click()
+            assert page.locator("#sendForm .bar button:visible").all_inner_texts() == ["确认"]
+            page.locator("#send").click()
+            assert page.locator("#remaining").inner_text() == "剩余 6 张待确认"
+            assert page.locator("#badge").inner_text() == "6 项待确认"
+            assert page.locator("#cardProgress").get_attribute("aria-valuenow") == "1"
+            assert page.locator("#send").is_disabled()
             assert page.locator("#currentQuestion").inner_text() == PENDING[1]
             assert page.input_value("#query") == ""
             assert page.locator(".singleTag").inner_text() == "多选"
@@ -622,8 +625,9 @@ def check(url, folder):
             page.locator("#presets label").nth(1).click()
             page.locator("#query").fill("撤销归档")
             assert page.locator("#answers input:checked").count() == 3
-            page.locator("#research").click()
-            assert page.locator("#research").get_attribute("aria-pressed") == "true"
+            assert not page.locator("#attach").is_visible()
+            assert not page.locator("#research").is_visible()
+            assert not page.locator("#files").is_visible()
             page.wait_for_timeout(300)
             shot("07-multiple")
             width = page.locator("#chat").bounding_box()["width"]
@@ -648,6 +652,7 @@ def check(url, folder):
             page.locator(".showPending").wait_for()
             assert page.locator("#currentQuestion").inner_text() == PENDING[1]
             assert page.locator("#answers input:checked").count() == 3
+            assert page.locator("#draftTab").text_content() == "需求草稿 (6)"
             assert page.locator("#expandPaper").is_visible()
             page.locator("#expandPaper").click()
             assert page.locator("#paper").is_visible()
@@ -657,22 +662,69 @@ def check(url, folder):
             page.locator("#badge").click()
             page.locator(".pendingItem").first.click()
             assert page.input_value("#query") == "已签收任务菜单"
+            page.fill("#query", ANSWERS[0])
+            assert page.locator("#remaining").inner_text() == "剩余 7 张待确认"
+            page.locator("#send").click()
+            assert page.locator("#answers input:checked").count() == 3
             page.locator(".pendingItem").nth(3).click()
             assert page.locator("#currentQuestion").inner_text() == PENDING[3]
-            page.get_by_role("button", name="深入核实").press("Space")
-            assert page.locator("#research").get_attribute("aria-pressed") == "true"
             page.locator(".choice input").first.click()
             shot("07-pending")
             page.locator("#send").click()
-            page.get_by_text("已确认仅限本单位查阅。", exact=True).wait_for()
-            assert page.locator("#badge").inner_text() == "6 项待确认"
+            assert page.locator("#currentQuestion").inner_text() == PENDING[4]
+            assert page.locator("#badge").inner_text() == "5 项待确认"
             assert page.locator("#preview").is_disabled()
-            assert page.locator("#research").get_attribute("aria-pressed") == "false"
-            assert page.locator("#cardProgress").get_attribute("aria-valuenow") == "1"
+            assert page.locator("#cardProgress").get_attribute("aria-valuenow") == "2"
             assert page.locator("#cardProgress").get_attribute("aria-valuemax") == "7"
-            assert page.input_value("#query") == "已签收任务菜单"
+            assert db.row("SELECT count(*) n FROM story_jobs")["n"] == count
+            page.locator("#edit").click()
+            page.locator("#editReference summary").click()
+            assert ANSWERS[0] in page.locator("#editReference").inner_text()
+            assert page.locator("#checkLines div").count() == 4
+            page.fill("#title", "【四川省调网络发令】新增在线统计模块，支持动态表单、任务签收、多次填报、统计导出及自动归档")
+            page.fill("#background", "参照现有调度通知功能，新增在线统计模块，满足调度业务中的统计任务拟定、发布、签收、持续填报、数据汇总导出及到期自动归档的需求。")
+            page.fill("#scope", "适用于现有网络发令系统，包含自定义指标存储、编号生成、菜单与权限、任务发布、单位填报、历史记录修改与删除、数据查询、筛选导出及自动归档。支持主网和配网独立统计。")
+            criteria = [
+                "创建任务时沿用已有编号规则，业务编号前缀使用“在线统计”。",
+                "通过“拟定中”菜单进入任务拟定页面，支持新建、编辑和保存草稿。",
+                "拟定时先确定统计对象、起止时间及接收单位，校验通过后允许发布。",
+                "统计字段可设置名称、类型、是否必填及默认值，支持调整展示顺序。",
+                "对发布前已删除的统计字段不展示、不填报、不导出，保留已发布历史任务的原字段。",
+                "任务发布后向发送单位显示待签收提醒。",
+                "发送单位签收后，通过统计填报菜单继续查看和填报。",
+                "同一统计任务允许多次填报，系统保留每次独立的填报记录。",
+                "按当前岗位限制发布、填报和导出操作。",
+                "交接班后按新岗位的业务范围重新加载任务列表。",
+                "查询支持按日期、任务状态和发送单位进行筛选。",
+                "导出时只显示符合筛选条件的记录，包括其他分页中的匹配项。",
+                "多个字段作为合并依据时，只有所有选中字段的值均相同，才允许合并为一条记录。",
+                "合并后去掉相同内容，剩余内容按分号拼接。",
+                "到达所选截止时间时自动归档，已归档任务仅可查阅，不再接受新增填报。",
+            ]
+            page.fill("#checks", "\n".join(criteria))
+            assert page.locator("#checksCount").inner_text() == "15 / 40 项"
+            page.locator("#editReference summary").click()
+            page.locator("#checks").evaluate("el=>el.scrollTop=0")
+            assert page.locator("#editor").bounding_box()["width"] > 1150
+            assert page.locator("#checks").bounding_box()["height"] > 460
+            shot("08-editor")
+            page.locator("#expandEditor").click()
+            assert page.locator("#editor").bounding_box()["width"] >= 1439
+            assert page.locator("#checks").input_value() == "\n".join(criteria)
+            page.locator("#editReference summary").click()
+            shot("08-editor-full")
+            page.locator("#expandEditor").click()
             page.set_viewport_size({"width": 390, "height": 844})
-            page.locator("#nextCard").click()
+            page.locator("#editReference summary").click()
+            page.locator("#editBody").evaluate("el=>el.scrollTop=0")
+            shot("08-editor-mobile")
+            page.locator("#checks").scroll_into_view_if_needed()
+            shot("08-editor-mobile-checks")
+            page.locator("#editor .editorFooter [data-close]").click()
+            assert page.locator("#cardProgress").get_attribute("aria-valuenow") == "2"
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.locator(".showPending").click()
+            page.locator(".pendingItem").nth(1).click()
             assert page.locator("#answers input:checked").count() == 3
             page.wait_for_timeout(300)
             shot("07-mobile-multiple")
@@ -682,15 +734,41 @@ def check(url, folder):
             shot("07-small-multiple")
             page.set_viewport_size({"width": 390, "height": 844})
             page.locator("#send").click()
-            page.get_by_text("已更新岗位权限。", exact=True).wait_for()
-            assert page.locator("#remaining").inner_text() == "剩余 5 张待确认"
-            assert page.locator("#dialogue .userText").last.inner_text() == "发布任务、填写数据、撤销归档"
+            assert page.locator("#remaining").inner_text() == "剩余 4 张待确认"
+            page.locator("#presets label").first.click()
+            page.locator("#send").click()
+            assert page.locator("#currentQuestion").inner_text() == PENDING[4]
+            page.locator("#presets label").last.click()
+            page.locator("#send").click()
+            page.fill("#query", ANSWERS[5])
+            page.locator("#send").click()
             page.locator(".showPending").click()
             shot("07-mobile-list")
             page.locator(".pendingItem").last.click()
             assert page.locator("#currentQuestion").inner_text() == PENDING[-1]
             assert page.locator("#nextCard").is_disabled()
             shot("07-mobile-answer")
+            assert db.row("SELECT count(*) n FROM story_jobs")["n"] == count
+            assert page.locator("#remaining").inner_text() == "剩余 1 张待确认"
+            page.fill("#query", ANSWERS[-1])
+            with page.expect_request("**/api/stories/*/jobs") as sent:
+                page.locator("#send").click()
+            payload = sent.value.post_data_json
+            assert payload["kind"] == "ask" and "pending_index" not in payload
+            assert payload["pending_answers"] == [
+                {"index": i, "answer": value} for i, value in enumerate(ANSWERS)
+            ]
+            page.get_by_text("已将七项确认结果合并到需求草稿。", exact=True).wait_for()
+            assert db.row("SELECT count(*) n FROM story_jobs")["n"] == count + 1
+            assert not page.locator("#cardHead").is_visible()
+            page.locator(".batchAnswers summary").click()
+            assert ANSWERS[1] in page.locator(".batchAnswers").inner_text()
+            assert page.locator("#research").is_visible()
+            page.get_by_role("button", name="深入核实").press("Space")
+            assert page.locator("#research").get_attribute("aria-pressed") == "true"
+            page.locator("#draftTab").click()
+            assert "按分号拼接" in page.locator("#doc").inner_text()
+            assert page.locator("#preview").is_enabled()
             assert not errors, errors
             print(
                 "cards, single/multiple choices, free text, collapse, animation, waiting, stop, reload, font sizes, desktop and mobile, SSE, runner, mock creation OK"
