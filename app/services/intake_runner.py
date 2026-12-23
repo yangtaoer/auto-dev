@@ -58,7 +58,7 @@ def process(store, job, stop):
                 signal(**state)
             except Exception as e:
                 LOG.info("需求进度稍后重试 %s", type(e).__name__)
-            done.wait(0.25)
+            done.wait(0.16)
 
     thread = threading.Thread(target=ticker, daemon=True)
     thread.start()

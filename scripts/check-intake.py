@@ -45,12 +45,45 @@ DOC = {
     ],
 }
 resume_reply = threading.Event()
+PENDING = [
+    "发送单位签收后、归档前，通过哪个菜单继续查看和填报统计任务？",
+    "四个菜单的可见范围及填报权限按什么业务规则控制？",
+    "交接班后是否随当前岗位变化？",
+    "发送单位是否只能查阅本单位的填报内容？",
+    "多次填报时，是否允许修改或删除此前保存的填报记录？",
+    "合并依据相同但目标字段内容不同时，如何展示？",
+    "截止日期按所选时间还是当天结束时归档？",
+]
 
 
 def chat(messages, tools, progress, deep):
     body = json.loads(messages[-1]["content"])
     progress("正在核对项目规则")
-    if "查询时段" in body["本轮输入"]:
+    if "在线统计" in body["最初需求"]:
+        first = not body["历史对话"]
+        reply = "已整理在线统计的填报流程和导出规则，还有几处业务细节需要确认。"
+        if first:
+            progress("正在整理需求与验收", reply)
+        else:
+            assert (
+                deep
+                and body["本轮回答的问题"] == PENDING[3]
+                and body["本轮输入"] == "是"
+            )
+        result = dict(
+            title="完善在线统计填报和导出",
+            background="在线统计需要支持多次填报、查询历史记录和按条件导出。",
+            scope="拟定、发布、签收、归档四个阶段的统计任务。",
+            checks=[
+                "发送单位签收任务后才可以填报，未签收时禁止填报。",
+                "截止前可多次保存，保留每次填报的历史记录。",
+                "导出统计数据时，仅导出符合筛选条件的记录。",
+                "到达截止时间后自动归档，归档后禁止继续填报。",
+            ],
+            reply=reply if first else "已确认仅限本单位查阅。",
+            pending=PENDING if first else [],
+        )
+    elif "查询时段" in body["本轮输入"]:
         result = dict(
             DOC, reply="需要确认时段。", question="从几点到几点？", options=[]
         )
@@ -203,6 +236,9 @@ def check_app(browser, url, folder, session, secret):
         page.set_viewport_size({"width": 390, "height": 844})
         page.locator("#send").click()
         page.get_by_text("保留上次设置", exact=True).click()
+        assert page.locator(".choose").evaluate(
+            "el=>el.getBoundingClientRect().bottom<=document.querySelector('#composer').getBoundingClientRect().top+1"
+        )
         shot("choice")
         page.locator("#send").click()
         page.locator("#reviewStory:visible").wait_for()
@@ -541,8 +577,10 @@ def check(url, folder):
             page.get_by_text("暂时跳过", exact=True).click()
             page.locator("#query:enabled").wait_for()
             assert page.locator("#preview").is_disabled()
-            assert page.locator("#dialogue .userText").last.inner_text() == "暂时跳过"
+            assert page.locator("#resumeQuestion").is_visible()
             assert not page.locator(".choose").count()
+            page.locator("#resumeQuestion").click()
+            assert page.locator("#currentQuestion").is_visible()
             page.locator("#draftTab").click()
             page.locator("#edit").click()
             page.fill("#scope", "首次立项，重新登录后保留上次设置。")
@@ -555,6 +593,45 @@ def check(url, folder):
             page.locator('#epicForm [type="submit"]').click()
             page.locator("#create:enabled").wait_for()
             assert "#1234" in page.locator("#inputs").inner_text()
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.locator("#quickNew").click()
+            page.fill(
+                "#query", "四川省调网络发令在线统计需要支持填报、查看和合并导出。"
+            )
+            page.locator("#send").click()
+            page.get_by_text(PENDING[0], exact=True).wait_for()
+            assert page.locator("#badge").inner_text() == "7 项待确认"
+            assert page.locator(".pendingItem").count() == 7
+            page.fill("#query", "已签收任务菜单")
+            count = db.row("SELECT count(*) n FROM story_jobs")["n"]
+            page.get_by_text("暂时跳过", exact=True).click()
+            assert page.locator("#currentQuestion").inner_text() == PENDING[1]
+            assert page.input_value("#query") == ""
+            assert db.row("SELECT count(*) n FROM story_jobs")["n"] == count
+            page.reload()
+            page.locator(".showPending").wait_for()
+            assert page.locator("#currentQuestion").inner_text() == PENDING[1]
+            page.locator("#badge").click()
+            page.locator(".pendingItem").first.click()
+            assert page.input_value("#query") == "已签收任务菜单"
+            page.locator(".pendingItem").nth(3).click()
+            assert page.locator("#currentQuestion").inner_text() == PENDING[3]
+            page.get_by_role("switch", name="深入核实").press("Space")
+            assert page.locator("#research").is_checked()
+            page.locator(".choice input").first.click()
+            shot("07-pending")
+            page.locator("#send").click()
+            page.get_by_text("已确认仅限本单位查阅。", exact=True).wait_for()
+            assert page.locator("#badge").inner_text() == "6 项待确认"
+            assert page.locator("#preview").is_disabled()
+            assert not page.locator("#research").is_checked()
+            assert page.input_value("#query") == "已签收任务菜单"
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.locator(".showPending").click()
+            shot("07-mobile-list")
+            page.locator(".pendingItem").last.click()
+            assert page.locator("#currentQuestion").inner_text() == PENDING[-1]
+            shot("07-mobile-answer")
             assert not errors, errors
             print(
                 "single choice, free text, waiting, stop, reload, font sizes, desktop and mobile, SSE, runner, mock creation OK"

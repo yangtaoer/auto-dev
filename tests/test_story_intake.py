@@ -145,6 +145,66 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(skipped["pending"], [question])
         self.assertIsNone(skipped["question"])
 
+    def test_pending_selection_uses_current_revision_and_keeps_other_questions(self):
+        pending = ["签收后从哪个菜单进入？", "是否可以删除已有记录？", "截止到几点？"]
+        self.submit()
+        self.update(
+            self.claim(), {"document": DOC, "reply": "已整理", "pending": pending}
+        )
+        before = self.draft()
+        for index in (-1, 3, True):
+            self.assertEqual(
+                self.submit(text="否", pending_index=index).status_code, 422
+            )
+        self.assertEqual(self.submit("review", pending_index=0).status_code, 422)
+        self.assertEqual(
+            self.submit(
+                text="否", pending_index=1, revision=before["revision"] - 1
+            ).status_code,
+            409,
+        )
+        self.assertEqual(self.submit(text="否", pending_index=1).status_code, 202)
+        job = self.claim()
+        self.assertEqual(job["payload"]["answer_to"], pending[1])
+        self.assertEqual(self.draft()["job"]["answer_to"], pending[1])
+        outcome = {**DOC, "reply": "已补充不能删除记录", "pending": [pending[2]]}
+        with patch.object(
+            brain, "stream", return_value={"content": json.dumps(outcome)}
+        ) as llm:
+            result = brain.analyze(
+                job, self.project, [], lambda *args: None, lambda: False
+            )
+        context = json.loads(llm.call_args.args[0][1]["content"])
+        self.assertEqual(context["本轮回答的问题"], pending[1])
+        self.assertEqual(context["本轮输入"], "否")
+        self.assertEqual(result["pending"], [pending[0], pending[2]])
+        self.assertEqual(result["reply"], outcome["reply"])
+        self.update(job, result)
+        draft = self.draft()
+        self.assertEqual(draft["messages"][-2]["answer_to"], pending[1])
+        self.assertIn("仍有未确认的业务问题", draft["blockers"])
+
+    def test_pending_preservation_when_model_repeats_a_question_or_reaches_the_limit(
+        self,
+    ):
+        questions = ["签收后从哪个菜单填报？", "允许修改以前保存的记录吗？"]
+        draft = {
+            "messages": [{"question": {"text": str(i)}} for i in range(4)],
+            "pending": questions,
+            "project": "巡检",
+        }
+        result = brain.normalize(
+            dict(DOC, question=questions[1]), draft, {}, [], [], answer_to=questions[1]
+        )
+        self.assertIsNone(result["question"])
+        self.assertEqual(result["pending"], questions)
+        self.assertEqual(
+            brain.normalize(DOC, draft, {}, [], [], skip=True, answer_to=questions[0])[
+                "pending"
+            ],
+            questions,
+        )
+
     def test_sidebar_numbers_include_requirements_for_both_roles(self):
         for actor, count in ((self.pm, 6), (self.admin, 11)):
             with self.subTest(role=actor["role"]):

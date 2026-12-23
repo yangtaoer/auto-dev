@@ -131,6 +131,7 @@ class Command(BaseModel, extra="forbid"):
     kind: Literal["ask", "research", "review", "import", "create"]
     revision: int
     text: str = Field(default="", max_length=12000)
+    pending_index: int | None = Field(default=None, strict=True, ge=0)
     item: int | None = Field(default=None, ge=1, le=2147483647)
     feature_id: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
     epic_fields: dict[str, str] = Field(default_factory=dict)
@@ -332,7 +333,7 @@ async def stream(identifier: UUID, actor: Actor, request: Request):
                 previous = item
             if item["status"] not in ("running", "queued"):
                 return
-            await asyncio.sleep(0.24)
+            await asyncio.sleep(0.16 if item["status"] == "running" else 0.30)
 
     if not await run_in_threadpool(
         row,

@@ -158,7 +158,10 @@ def view(c, actor, identifier):
         elapsed = datetime.now(UTC) - datetime.fromisoformat(active["created_at"])
         job["elapsed_seconds"] = max(0, int(elapsed.total_seconds()))
         if job["kind"] in ("ask", "research"):
-            job["text"] = public_text(json.loads(active["payload"]).get("text"))
+            turn = json.loads(active["payload"])
+            job["text"] = public_text(turn.get("text"))
+            if turn.get("answer_to"):
+                job["answer_to"] = turn["answer_to"]
     d["files"] = [
         dict(x)
         for x in c.execute(
@@ -232,6 +235,12 @@ def queue(actor, identifier, req):
         d = editable(c, actor, identifier, req["revision"])
         kind = req["kind"]
         payload = {"text": public_text(req["text"]), "item": req["item"]}
+        # Resolve the selected question against the owned, revision-checked draft.
+        index = req.get("pending_index")
+        if index is not None:
+            if kind not in ("ask", "research") or not 0 <= index < len(d["pending"]):
+                raise ValueError("待确认事项已变更，请刷新后重新选择")
+            payload["answer_to"] = d["pending"][index]
         files = one(
             c,
             "SELECT count(*) n FROM story_assets WHERE draft_id=? AND job_id IS NULL",
@@ -521,8 +530,11 @@ def update(identifier, runner_id, event):
                 if kind != "import"
                 else f"导入 TFS #{payload['item']}\n" + result["import_text"]
             )
+            user_turn = {"role": "user", "text": user_message, "files": names}
+            if payload.get("answer_to"):
+                user_turn["answer_to"] = payload["answer_to"]
             messages = d["messages"] + [
-                {"role": "user", "text": user_message, "files": names},
+                user_turn,
                 {
                     "role": "assistant",
                     "text": result["reply"],

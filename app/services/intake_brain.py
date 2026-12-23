@@ -200,7 +200,7 @@ def stream(messages, tools, progress, deep=False):
                     text += delta.get("content") or ""
                     if len(text) > 60000:
                         raise IntakeError("返回篇幅过长，请按业务模块拆分")
-                    if time.monotonic() - sent > 0.45 and text:
+                    if time.monotonic() - sent > 0.16 and text:
                         # Stream only the visible, unescaped reply field. No chain of thought or tool arguments.
                         m = re.search(r'"reply"\s*:\s*"([^"\\]{2,220})', text)
                         if m:
@@ -287,7 +287,7 @@ def answer_options(values):
     return list(answers.values())
 
 
-def normalize(data, draft, dictionary, skills, sources, skip=False):
+def normalize(data, draft, dictionary, skills, sources, skip=False, answer_to=""):
     if not isinstance(data, dict) or not isinstance(data.get("checks"), list):
         raise IntakeError("模型返回的需求格式不完整，请重试")
     doc = document(
@@ -305,12 +305,14 @@ def normalize(data, draft, dictionary, skills, sources, skip=False):
     if q:
         q = re.split(r"(?<=[？?])", q, maxsplit=1)[0]
     pending = data.get("pending")
-    candidates = (
-        ([q] if q else [])
-        + (draft["pending"] if skip else [])
-        + (pending if isinstance(pending, list) else [])
-    )
-    pending = []
+    candidates = ([q] if q else []) + (pending if isinstance(pending, list) else [])
+    # Answering one decision must not implicitly approve other decisions that
+    # the model happened to omit. Keep the original text for saved UI choices.
+    pending = [
+        item for item in draft["pending"] if skip or (answer_to and item != answer_to)
+    ]
+    if q:
+        q = next((item for item in pending if same_decision(item, q)), q)
     for raw in candidates:
         if (
             isinstance(raw, str)
@@ -356,8 +358,8 @@ def normalize(data, draft, dictionary, skills, sources, skip=False):
             "options": options,
             "multiple": False,
         }
-    elif pending:
-        title = "未确认的事项保留在草稿里。可以直接补充业务决定，或编辑文档后确认。"
+    elif pending and not data.get("reply"):
+        title = "草稿已更新。可以逐项回答，也可以选择要先确认的问题。"
     if not doc["title"] and not question:
         raise IntakeError("未能识别核心需求，请补充目标和涉及入口")
     return {
@@ -373,12 +375,19 @@ def normalize(data, draft, dictionary, skills, sources, skip=False):
 def analyze(job, project, images, progress, cancelled):
     d = job["draft"]
     text = job["payload"]["text"]
+    answer_to = job["payload"].get("answer_to", "")
     previous = d["messages"]
     initial = next((v["text"] for v in previous if v["role"] == "user"), text)
     attachment = " ".join(a["preview"][:80] for a in job["assets"])
     query = " ".join(
         dict.fromkeys(
-            [text[:68], d["document"].get("title", ""), initial[:75], attachment]
+            [
+                text[:68],
+                answer_to[:100],
+                d["document"].get("title", ""),
+                initial[:75],
+                attachment,
+            ]
         )
     ).strip()
     skills = choose_skills(query)
@@ -405,6 +414,12 @@ def analyze(job, project, images, progress, cancelled):
         if deep:
             sources.insert(0, investigate(query))
         policy = SYSTEM + "\n" + "\n".join(f"{name}：{rule}" for name, rule in skills)
+        if answer_to:
+            policy += (
+                "\n用户在待确认列表中选择了「本轮回答的问题」。按该问题理解本轮输入，"
+                "即使它与上轮追问不同。答清后写入草稿并移除该问题。未答清或表示不确定时"
+                "保留该问题原文。其他未决项保持原文和顺序。优先从中选取下一项给出单选答案。"
+            )
         skip = text == "暂时跳过"
         if skip:
             policy += "\n本次暂停追问，保留未确认事项。"
@@ -414,6 +429,7 @@ def analyze(job, project, images, progress, cancelled):
             "项目": d["project"],
             "当前文档": d["document"],
             "尚待确认": d["pending"],
+            "本轮回答的问题": answer_to,
             "历史对话": previous[-12:],
             "最初需求": initial,
             "本轮输入": text,
@@ -489,4 +505,6 @@ def analyze(job, project, images, progress, cancelled):
             )
         except ValueError as exc:
             raise IntakeError("模型没有返回有效的结构化草稿，请重试") from exc
-        return normalize(answer, d, kb.context["dictionary"], skills, sources, skip)
+        return normalize(
+            answer, d, kb.context["dictionary"], skills, sources, skip, answer_to
+        )

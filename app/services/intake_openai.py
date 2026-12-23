@@ -128,7 +128,7 @@ def respond(url, model, key, messages, tools, progress, deep=False, *,
                     text += packet.get("delta", "")
                     if len(text) > 60000:
                         raise IntakeError("需求篇幅过长，请按业务模块拆分")
-                    if time.monotonic() - last_sent > 0.45:
+                    if time.monotonic() - last_sent > (0.45 if on_text is not None else 0.16):
                         if on_text is not None:
                             on_text(text)
                             last_sent = time.monotonic()
