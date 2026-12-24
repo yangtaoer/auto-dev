@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$RegisterStartupTask
 )
 
@@ -112,6 +112,10 @@ Write-Host "本机执行器安装完成。"
 Write-Host "1. 编辑 $EnvFile"
 Write-Host "2. 将云端 runner_token.txt 内容写入 $SecretsDir\runner-token.txt"
 Write-Host "3. 写入 TFS PAT；Codex 默认复用本机登录态"
-Write-Host "4. 运行 $RunnerDir\start.ps1"
+if (Test-Path -LiteralPath (Join-Path $RunnerDir "bin\autodev-runner.exe")) {
+    Write-Host "4. 双击桌面的“AutoDev 执行器控制台”，在窗口中点击启动。"
+} else {
+    Write-Host "4. 运行 $RunnerDir\start.ps1"
+}
 Write-Host "图形控制台：双击桌面的“AutoDev 执行器控制台”，或运行 client.ps1"
 Write-Host "管理命令：client.ps1 / status.ps1 / logs.ps1 -Follow / stop.ps1 / restart.ps1"

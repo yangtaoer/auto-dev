@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Repository = "yangtaoer/auto-dev"
 )
 
@@ -17,6 +17,12 @@ if (& git status --porcelain) {
     throw "工作区存在未提交变更，请先提交并推送 main"
 }
 
+if (Get-Command cargo.exe -ErrorAction SilentlyContinue) {
+    & (Join-Path $ProjectRoot "local-runner\build-desktop.ps1")
+}
+else {
+    Write-Warning "本机没有 Cargo。若无当前版本的桌面构建，安装包将使用兼容客户端。"
+}
 & (Join-Path $ProjectRoot "scripts\package.ps1")
 if ($LASTEXITCODE -ne 0) { throw "部署包生成失败" }
 

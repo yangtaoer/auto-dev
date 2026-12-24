@@ -1,6 +1,12 @@
+﻿param([switch]$Legacy)
 $ErrorActionPreference = "Stop"
 $RunnerDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent $RunnerDir
+$DesktopExe = Join-Path $RunnerDir "bin\autodev-runner.exe"
+if (!$Legacy -and (Test-Path -LiteralPath $DesktopExe -PathType Leaf)) {
+    Start-Process -FilePath $DesktopExe -WorkingDirectory $ProjectRoot
+    return
+}
 $EnvFile = Join-Path $RunnerDir ".env.runner"
 $RunnerPythonw = Join-Path $ProjectRoot ".venv-runner\Scripts\pythonw.exe"
 $SharedPythonw = Join-Path $ProjectRoot ".venv\Scripts\pythonw.exe"

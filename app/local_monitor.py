@@ -71,7 +71,8 @@ class LocalMonitorServer:
                 current_ids = self.worker.current_request_ids
                 workshop_count = getattr(self.worker, "workshop_active_count", 0)
                 qa_count = int(bool(getattr(self.worker, "project_qa_active", False)))
-                active_count = len(current_ids) + workshop_count + qa_count
+                release_count = int(bool(getattr(self.worker, "system_release_active", False)))
+                active_count = len(current_ids) + workshop_count + qa_count + release_count
                 self._send(
                     handler,
                     {
@@ -84,6 +85,7 @@ class LocalMonitorServer:
                         "active_count": active_count,
                         "workshop_active_count": workshop_count,
                         "project_qa_active_count": qa_count,
+                        "system_release_active_count": release_count,
                         "max_concurrency": None,
                         "devcore_usage": self.usage_provider(),
                         "pid": os.getpid(),

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>AutoDev 执行器</title>
+  <style>/*styles*/</style>
+</head>
+<body>
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 11a9 9 0 0 0-16-5L3 9m0-6v6h6M3 13a9 9 0 0 0 16 5l2-3m0 6v-6h-6"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M12 2v9M7 5A9 9 0 1 0 17 5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 5.5 5.5"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 7.5v9M6 16q0-7 9.5-7"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 2 9 3v6q0 7-9 11-9-4-9-11V5zM8 12l3 3 5-6"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M12 8v2l-6 6M12 10l6 6"/></symbol>
+</svg>
+<header>
+  <div class="orb" aria-hidden="true"></div>
+  <strong id="machine" class="truncate">AutoDev</strong>
+  <div id="connection" role="status"><i class="dot"></i><span id="online">连接中</span></div>
+  <span class="truncate" id="state"></span>
+  <div id="quota">DevCore <span id="remaining">额度待查询</span><progress max="100" value="0"></progress></div>
+  <div class="controls">
+    <button id="start" class="primary" hidden><svg><use href="#i-play"/></svg>启动</button>
+    <button id="restart" disabled><svg><use href="#i-restart"/></svg>重启</button>
+    <button id="stop" disabled><svg><use href="#i-stop"/></svg>停止</button>
+    <button id="aliases"><svg><use href="#i-sliders"/></svg>项目别名</button>
+  </div>
+</header>
+<main>
+  <aside>
+    <div class="list-head">
+      <div class="row"><h2>任务列表</h2><button class="icon" id="refresh" title="刷新任务" aria-label="刷新任务"><svg><use href="#i-refresh"/></svg></button></div>
+      <label class="search"><svg><use href="#i-search"/></svg><input type="search" id="search" aria-label="搜索任务或 TFS 编号" placeholder="搜索任务或 TFS 编号" maxlength="128"></label>
+      <nav id="filters" aria-label="任务筛选"><button data-filter="all" aria-pressed="true">全部</button><button data-filter="active">执行中</button><button data-filter="done">已完成</button><button data-filter="error">异常</button></nav>
+    </div>
+    <div id="list" aria-label="最近 80 条任务"></div>
+  </aside>
+  <article>
+    <section id="heading">
+      <div class="meta"><strong id="number">AutoDev</strong><span class="truncate" id="project">本机执行器</span><span id="type"></span></div>
+      <h1 id="title">正在连接执行器</h1>
+      <div class="meta" id="byline" hidden>
+        <span class="truncate"><svg><use href="#i-branch"/></svg><span id="branch"></span></span>
+        <span class="truncate"><svg><use href="#i-person"/></svg><span id="author"></span></span>
+        <span class="truncate" id="activity"></span>
+      </div>
+      <p id="intro">正在读取本机监控接口…</p>
+      <ol id="steps" aria-label="执行步骤" hidden></ol>
+    </section>
+    <nav id="tabs" aria-label="查看内容">
+      <button data-tab="session" aria-pressed="true">实时会话</button>
+      <button data-tab="detail">任务详情</button>
+      <button data-tab="logs">执行器日志</button>
+    </nav>
+    <section class="console">
+      <div class="bar">
+        <i class="dot"></i><strong id="source">DevCore</strong><span id="console-state" class="truncate"></span>
+        <button class="icon" id="copy" title="复制当前输出" aria-label="复制当前输出"><svg><use href="#i-copy"/></svg></button>
+        <label id="follow-label">自动滚动<input id="follow" type="checkbox" checked role="switch"></label>
+      </div>
+      <div class="output" id="session" tabindex="0" aria-label="实时会话"></div>
+      <div class="output" id="detail" tabindex="0" aria-label="任务详情" hidden></div>
+      <div class="output" id="logs" tabindex="0" aria-label="执行器日志" hidden></div>
+    </section>
+  </article>
+</main>
+<footer>
+  <svg><use href="#i-network"/></svg><span id="address"></span>
+  <span class="truncate" id="notice" role="status"></span>
+  <svg><use href="#i-shield"/></svg>会话仅在查看时采集
+</footer>
+<dialog id="confirm">
+  <h2 id="question"></h2><p id="warning"></p>
+  <div class="actions"><button id="cancel" autofocus>取消</button><button class="primary" id="accept">确认</button></div>
+</dialog>
+<dialog id="editor">
+  <h2>项目别名</h2>
+  <label>自动研发项目<select id="projects"></select></label>
+  <label>需求标题识别关键词<textarea id="keywords" rows="7" spellcheck="false" placeholder="每行填写一个别名"></textarea></label>
+  <p id="edit-status" role="status"></p>
+  <div class="actions"><button id="close-editor">取消</button><button id="save" class="primary">保存别名</button></div>
+</dialog>
+<script>/*application*/</script>
+</body>
+</html>

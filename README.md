@@ -51,7 +51,7 @@ chmod +x *.sh
 ```powershell
 .\local-runner\install.ps1
 # 编辑 local-runner\.env.runner，并安全写入 runner-token.txt 与 TFS PAT
-.\local-runner\start.ps1
+.\local-runner\client.ps1          # 打开 Windows 桌面端，点击「启动」
 ```
 
 需要随 Windows 开机自动运行：
@@ -65,14 +65,20 @@ chmod +x *.sh
 本机运行管理：
 
 ```powershell
-.\local-runner\client.ps1          # 打开图形化执行器控制台
+.\local-runner\client.ps1          # 优先打开 Rust 桌面端
+.\local-runner\client.ps1 -Legacy  # 使用原 Python 图形客户端
+.\local-runner\start.ps1           # 直接在终端运行执行器
 .\local-runner\status.ps1          # 计划任务、进程、云端连通和最近日志
 .\local-runner\logs.ps1 -Follow    # 持续查看执行日志
 .\local-runner\stop.ps1            # 停止
 .\local-runner\restart.ps1         # 重启
 ```
 
-`install.ps1` 会在桌面创建“AutoDev 执行器控制台”快捷方式。该 C/S 客户端可查看当前与历史任务、任务步骤、执行器日志和打开期间的 Codex 详细输出，并可启动、停止、重启本机执行器。本机监控接口仅监听 `127.0.0.1:28766`；Codex 详细输出只在查看窗口打开期间进入内存，关闭窗口后立即停止采集且不持久化。
+`install.ps1` 会在桌面创建“AutoDev 执行器控制台”快捷方式。含桌面构建的发布包可直接使用 `local-runner\bin\autodev-runner.exe`。应用使用 Rust 和系统的 Microsoft Edge WebView2 运行时，复用现有 Python 执行引擎。窗口关闭后，后台任务继续运行。若已注册定时恢复，手动停止后执行器可能在下一次触发时重新启动。
+
+桌面端通过本机监控接口（默认 `127.0.0.1:28766`）查询最近 80 个任务，支持按标题、项目、发起人和 TFS 编号检索。任务详情按实际执行步骤显示，实时会话仅在查看期间采集，切换任务、离开会话页或关闭窗口时解除订阅。离线时仍可查看本机日志和维护项目别名。停止和重启会再次检查执行器是否空闲。
+
+从源码安装时，使用 Windows x64 的 Rust 工具链（推荐 MSVC 和 C++ 构建工具，也可使用带 Binutils 的 MinGW）运行 `.\local-runner\build-desktop.ps1 -InstallShortcut`。没有桌面构建时保留原 Python 客户端。Rust 单元测试用 `cargo test --locked --manifest-path local-runner/desktop/Cargo.toml`，安装 Python Playwright 后，可用 `python scripts/check-runner-desktop.py` 在临时安装目录验证真实窗口和模拟执行器。
 
 本机 Codex 默认复用当前电脑已有的 Codex/ChatGPT 登录态，一般不需要配置 API key。
 

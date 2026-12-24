@@ -1,8 +1,12 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $DistDir = Join-Path $ProjectRoot "dist"
 $Version = (Get-Content -Raw -LiteralPath (Join-Path $ProjectRoot "VERSION")).Trim()
 $Output = Join-Path $DistDir "autodev-hybrid-$Version.zip"
+$DesktopVersion = Join-Path $ProjectRoot "local-runner\bin\VERSION"
+$IncludeDesktop = (Test-Path -LiteralPath $DesktopVersion) -and
+    (Get-Content -Raw -LiteralPath $DesktopVersion).Trim() -eq $Version -and
+    (Test-Path -LiteralPath (Join-Path $ProjectRoot "local-runner\bin\autodev-runner.exe"))
 
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 if (Test-Path -LiteralPath $Output) {
@@ -20,6 +24,8 @@ try {
         $Relative -notmatch '^(\.git|\.venv|\.venv-runner|data|dist)/' -and
         $Relative -notmatch '(^|/)__pycache__/' -and
         $Relative -notmatch '(^|/)node_modules/' -and
+        $Relative -notmatch '^local-runner/desktop/target/' -and
+        ($Relative -notmatch '^local-runner/bin/' -or ($IncludeDesktop -and $Relative -match '^local-runner/bin/(autodev-runner\.exe|WebView2Loader\.dll|VERSION)$')) -and
         $Relative -notmatch '^autodev-website/(data|dist)/' -and
         $Relative -notmatch '^autodev-website/qa/(screenshots/|reference\.png$|dashboard-source\.png$)' -and
         $Relative -notmatch '(^|/)secrets/' -and
