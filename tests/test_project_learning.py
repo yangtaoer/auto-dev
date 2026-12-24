@@ -45,6 +45,17 @@ class ProjectLearningTests(unittest.TestCase):
                   tested_version=kwargs.pop("tested_version", "build-a"), environment=kwargs.pop("environment", "验收环境甲"),
                   idempotency_key=kwargs.pop("idempotency_key", "feedback-1"), **kwargs)
 
+    def test_new_task_learns_sonar_without_keyword_match_or_human_acceptance(self) -> None:
+        self.db.add_event(self.request_id, "pr.sonar_repair", "retry", metadata={
+            "status": "started", "pr_id": 7, "build_id": 9, "rules": ["java:S1192"],
+        })
+        self.assertEqual(self.learning.ensure_acceptance(self.request_id)["sonar_history"], [])
+        other = self.make_request(905)
+        context = self.learning.ensure_acceptance(other)
+        self.assertEqual(context["sonar_history"][0]["rule"], "java:S1192")
+        self.assertEqual(context["sonar_history"][0]["merged_prs"], 0)
+        self.assertEqual(context["status"], "pending")
+
     def test_frozen_criteria_stable_and_model_result_not_human_acceptance(self) -> None:
         result = self.learning.ensure_acceptance(self.request_id, ["更改过的内容"], revision=9)
         self.assertEqual([item["id"] for item in result["items"]], ["AC-01", "AC-02"])

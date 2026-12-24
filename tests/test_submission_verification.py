@@ -30,6 +30,9 @@ class SubmissionVerificationTests(unittest.TestCase):
         self.worker.store.get_status.return_value = "submitting"
         self.build = self.enterContext(patch("app.services.submission_verification.run_command"))
         self.model = self.enterContext(patch("app.services.submission_verification.CodexRunner"))
+        self.sonar = self.enterContext(patch("app.services.sonar_preflight.analyze", return_value=(
+            [], [], {"version": "test", "active_rules": 356},
+        )))
 
     def repository(self, name):
         root = self.workspace / name
@@ -126,6 +129,7 @@ class SubmissionVerificationTests(unittest.TestCase):
 
         self.build.side_effect = build
         self.assertEqual(self.verification(), "both repositories verified")
+        self.sonar.assert_called_once()
         self.assertEqual(self.build.call_count, 2)
         self.assertEqual(self.model.return_value.repair_pr_validation.call_args.kwargs["cwd"], root)
         self.assertEqual(self.git(root, "rev-parse", "HEAD^"), old)

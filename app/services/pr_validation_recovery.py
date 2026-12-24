@@ -20,7 +20,7 @@ from .delivery import git, protected_changes, run_command
 from .process_env import git_authenticated_env
 from .task_cancellation import TaskCancelled
 from .tfs import TIANFU_REVIEW_PROJECT, TfsClient, TfsReviewPermissionError
-from . import java_code_checks, tfs_merge_checks
+from . import java_code_checks, sonar_learning, tfs_merge_checks
 
 
 MAX_BUILD_REPAIRS = 2
@@ -97,7 +97,7 @@ def _safe_text(value: str, limit: int) -> str:
     return bounded_log(SECRET.sub(r"\1[redacted]", value), limit)
 
 
-def _sonar_details(pr_id: int, errors: str) -> str:
+def _sonar_details(pr_id: int, errors: str, rules: list[str] | None = None) -> str:
     try:
         service = urlsplit(settings.tfs_sonar_url)
         if service.scheme not in {"http", "https"} or not service.hostname or service.username is not None:
@@ -116,11 +116,22 @@ def _sonar_details(pr_id: int, errors: str) -> str:
             response = client.get("api/qualitygates/project_status", params={"projectKey": key, "pullRequest": pr_id})
             response.raise_for_status()
             gate = response.json()["projectStatus"]
-            response = client.get("api/issues/search", params={
-                "componentKeys": key, "pullRequest": pr_id, "resolved": "false", "ps": 30,
-            })
-            response.raise_for_status()
-            issues = response.json().get("issues") or []
+            if gate.get("status") != "ERROR":
+                return ""
+            issues = []
+            for page in range(1, 6):
+                response = client.get("api/issues/search", params={
+                    "componentKeys": key, "pullRequest": pr_id, "resolved": "false", "ps": 500, "p": page,
+                })
+                response.raise_for_status()
+                result = response.json()
+                batch = result.get("issues") or []
+                issues.extend(i for i in batch if str(i.get("pullRequest", pr_id)) == str(pr_id)
+                              and not i.get("resolution") and i.get("type") != "SECURITY_HOTSPOT")
+                if not batch or page * 500 >= int(result.get("total") or 0):
+                    break
+            if rules is not None:
+                rules.extend(sonar_learning.rule_ids([i.get("rule") for i in issues]))
         conditions = [
             f"{c.get('metricKey')}={c.get('actualValue')}，阈值 {c.get('errorThreshold')}"
             for c in gate.get("conditions") or [] if c.get("status") == "ERROR"
@@ -134,11 +145,11 @@ def _sonar_details(pr_id: int, errors: str) -> str:
         return ""
 
 
-def _diagnose(pr: dict, log: list[str]) -> tuple[str, str]:
+def _diagnose(pr: dict, log: list[str], rules: list[str] | None = None) -> tuple[str, str]:
     selected = [line for line in map(clean_log, log) if ERROR_LINE.search(line)]
     errors = _safe_text("\n".join(dict.fromkeys(selected[-80:])), 8500)
     if re.search(r"quality gate status:\s*(?:failed|error)", errors, re.I):
-        details = _sonar_details(pr["id"], errors)
+        details = _sonar_details(pr["id"], errors, rules)
         return ("sonar", details + "\n" + errors) if details else ("sonar_pending", errors)
     if SONAR_CE_FAILURE.search(errors):
         return "sonar_ce", errors
@@ -618,17 +629,19 @@ def maintain(worker, detail: dict, states: list[dict], state: dict, pr: dict, tf
     if logs is None:
         repair["check_status"] = "checking"
         return label + "，正在核对当前提交的构建记录"
-    kind, diagnostics = _diagnose(pr, logs)
+    rules = []
+    kind, diagnostics = _diagnose(pr, logs, rules)
     first_observation = not same_build or not repair.get("kind")
     repair.update(build_id=check.build_id, kind=kind, phase="blocked", message=label, diagnosis_version=DIAGNOSIS_VERSION,
-                  source=current, preview=pr["merge_commit"])
+                  source=current, preview=pr["merge_commit"], sonar_rules=rules)
     if not same_build:
         repair.update(failure_streak=0, retry_at="", rejected_plans=0, last_repair_error="")
     worker.store.update_request(request_id, repository_states=states)
     if first_observation:
         worker.store.add_event(
             request_id, "pr.validation_failed", label, level="warning",
-            metadata={"pr_id": pr_id, "build_id": check.build_id, "kind": kind,
+            metadata={"pr_id": pr_id, "build_id": check.build_id, "kind": kind, "rules": rules,
+                      "repository": state["name"],
                       "diagnostics": _safe_text(diagnostics, 1500)},
         )
     try:
@@ -723,7 +736,7 @@ def _repair_source(worker, detail: dict, states: list[dict], state: dict, pr: di
     )
     worker.store.update_step(request_id, "deliver", "running", repair["message"])
     _sonar_event(worker, detail, state, repair, "started", repair["message"],
-                 rules=sorted(set(re.findall(r"\b[\w-]+:S\d+\b", diagnostics))),
+                 rules=repair.get("sonar_rules") or sonar_learning.diagnostic_rules(diagnostics),
                  diagnostics=_safe_text(diagnostics, 1500))
     root = _checked_worktree(detail, state, pr, tfs, original)
     command = str(project.get("verification_command") or project.get("build_command") or "").strip()
@@ -777,9 +790,14 @@ def _repair_source(worker, detail: dict, states: list[dict], state: dict, pr: di
         scan_state = {**state, "changed_files": committable_changes(root, state["base_commit"])} if state.get("base_commit") else {}
         if scan_state and (report := java_code_checks.scan(project, scan_state)):
             repair["java_code_check"] = report
-            java_code_checks.verify_staged(report, scan_state)
             worker.store.add_event(request_id, "pr.java_repair_check", java_code_checks.report_message(report),
                                    metadata=report, level="info" if report["status"] == "passed" else "warning")
+            try:
+                java_code_checks.verify_staged(report, scan_state)
+            except RuntimeError as exc:
+                if report["status"] == "blocked":
+                    raise InvalidRepairPlan(str(exc)) from exc
+                raise
         tree = git(root, "write-tree")
 
         def check_build():

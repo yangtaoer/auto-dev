@@ -518,8 +518,11 @@ class CodexRunner:
         dm7 = discover_dm7_plugin()
         project_context = str(project.get("development_instructions") or "").strip()
         from .java_code_checks import JAVA_INSTRUCTIONS
-        if task_type == "development" and JAVA_INSTRUCTIONS not in project_context:
-            project_context = (project_context + "\n" + JAVA_INSTRUCTIONS).strip()
+        if task_type == "development":
+            from .sonar_learning import instructions
+            if JAVA_INSTRUCTIONS not in project_context:
+                project_context = (project_context + "\n" + JAVA_INSTRUCTIONS).strip()
+            project_context += "\n" + instructions(project.get("sonar_history") or [])
         if project_context:
             project_context = "项目专属开发约定（以本次隔离仓库和已验证代码为准）：\n" + project_context
         from .companion_repositories import specifications

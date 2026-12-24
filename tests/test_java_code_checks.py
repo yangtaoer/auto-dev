@@ -11,6 +11,10 @@ class JavaCodeChecksTests(unittest.TestCase):
         from app.services import java_code_checks
 
         self.checks = java_code_checks
+        self.sonar = self.enterContext(patch.object(
+            java_code_checks.sonar_preflight, "analyze",
+            return_value=([], [], {"version": "test", "active_rules": 356, "unsupported_rules": []}),
+        ))
         self.profile = {"repository": "api", "target_branch": "dev_sd", "mode": "observe", "required_merge_builds": [42]}
         self.project = {"quality_profile": {"java_code_checks": [self.profile]}}
         self.state = {"name": "api", "base_branch": "dev_sd"}
@@ -34,7 +38,7 @@ class JavaCodeChecksTests(unittest.TestCase):
         self.assertEqual(self.checks._suppression_changes(file, b"// NOSONAR\n", b"\n// NOSONAR\n"), [])
         self.assertEqual(len(self.checks._suppression_changes(file, b"", b"// NOSONAR\n")), 1)
 
-    def test_unavailable_tools_only_block_an_enforced_repository(self) -> None:
+    def test_unavailable_supplementary_tools_only_block_an_enforced_repository(self) -> None:
         from app.services.quality_gates import evaluate_development_quality
 
         for mode, expected in (("observe", "warning"), ("enforce", "blocked")):
@@ -44,10 +48,49 @@ class JavaCodeChecksTests(unittest.TestCase):
                      patch.object(self.checks, "_tools", side_effect=RuntimeError("JDK missing")):
                     report = self.checks.scan(self.project, self.state)
                 gate = evaluate_development_quality(self.project, [], {"java_code_checks": [report]})
-                self.assertEqual(report["status"], "unavailable")
+                self.assertEqual(report["status"], "unavailable" if mode == "enforce" else "warning")
                 self.assertEqual(gate["status"], expected)
                 java_gate = next(check for check in gate["checks"] if check["id"] == "java-code-api")
                 self.assertIn("JDK missing", java_gate["detail"])
+
+    def test_sonar_is_required_even_when_extra_checks_are_in_observation(self):
+        from app.services.quality_gates import evaluate_development_quality
+
+        state = {**self.state, "base_commit": "base"}
+        self.sonar.side_effect = RuntimeError("SonarJava missing")
+        with patch.object(self.checks, "_sources", return_value=({"Job.java": b"class Job {}"}, {}, [])):
+            report = self.checks.scan(self.project, state)
+        self.assertEqual(report["status"], "unavailable")
+        gate = evaluate_development_quality(self.project, [], {"java_code_checks": [report]})
+        self.assertEqual(gate["status"], "blocked")
+        self.assertIn("SonarJava missing", gate["blockers"][0])
+
+    def test_observation_of_p3c_does_not_let_new_sonar_defects_through(self):
+        state = {**self.state, "base_commit": "base"}
+        item = {"tool": "SonarJava", "rule": "java:S1192", "path": "Job.java", "severity": "error",
+                "line": 1, "message": "提取常量"}
+        self.sonar.return_value = ([item], [{**item, "line": 2}, {**item, "rule": "java:S3776"}],
+                                   {"version": "test", "active_rules": 356})
+        self.project["sonar_history"] = [{"rule": "java:S9999", "project_prs": 1},
+                                         {"rule": "java:S8888", "project_prs": 0}]
+        with patch.object(self.checks, "_sources", return_value=(
+                {"Job.java": b"new\nold"}, {"Job.java": b"old"}, [])), \
+                patch.object(self.checks, "_style_checks", return_value=([], [])):
+            report = self.checks.scan(self.project, state)
+        self.assertEqual(report["previous_findings"], 1)
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(self.sonar.call_args.args[-1], ["java:S9999"])
+        with self.assertRaisesRegex(RuntimeError, "java:S3776 Job.java:1"):
+            self.checks.verify_staged(report, state)
+
+    def test_scan_suppression_and_non_java_paths(self):
+        for line in (b'@SuppressWarnings("java:S1192")', b'// NOSONAR', b'sonar.issue.ignore.multicriteria=e1'):
+            self.assertTrue(self.checks._suppression_changes("Thing.java", b"", line))
+        self.assertFalse(self.checks._suppression_changes("Thing.java", b"", b'@SuppressWarnings("unchecked")'))
+        with patch.object(self.checks, "_sources", return_value=({}, {}, [])):
+            report = self.checks.scan(self.project, {**self.state, "base_commit": "base"})
+        self.assertEqual(report["status"], "skipped")
+        self.sonar.assert_not_called()
 
     def test_default_preflight_enforces_sonar_package_rule_for_new_java(self) -> None:
         state = {**self.state, "base_commit": "fixture"}

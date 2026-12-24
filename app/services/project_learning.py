@@ -190,7 +190,11 @@ def ensure_acceptance(request_id: str, criteria: Any = None, revision: int | Non
     with db.transaction() as conn:
         request = _request(conn, request_id)
         _ensure(conn, request, criteria, revision if revision is not None else request.get("work_item_revision"), source)
-        return _acceptance(conn, request)
+        context = _acceptance(conn, request)
+        if request.get("task_type") == "development":
+            from .sonar_learning import history
+            context["sonar_history"] = history(conn, request)
+        return context
 
 
 def _canonical_id(value: Any) -> str:

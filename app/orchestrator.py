@@ -44,7 +44,7 @@ from .services.delivery import (
     run_command,
 )
 from .services.tfs import CHONGQING_REVIEW_PROJECT, TIANFU_REVIEW_PROJECT, TfsClient, TfsConnectionError
-from .services import java_code_checks, pr_validation_recovery, submission_verification, tfs_merge_checks
+from .services import java_code_checks, pr_validation_recovery, sonar_learning, submission_verification, tfs_merge_checks
 from .services.analysis_sync import report_ready
 from .services.command_logs import bounded_log, progress_text
 from .services.pipeline_release import TfsPipelineReleaseError, TfsPipelineReleaseService
@@ -525,6 +525,15 @@ class Worker:
                 revision=work_item.get("revision"),
                 source="requirement_description_v2",
             )
+            sonar_history = acceptance_context.pop("sonar_history", [])
+            if not analysis_task and not project.get("simulation_mode"):
+                project = {**project, "sonar_history": sonar_history}
+                if sonar_history:
+                    self.store.add_event(
+                        request_id, "learning.sonar_loaded",
+                        f"已载入 {len(sonar_history)} 条 Sonar 规则记录，按本项目历史 PR 去重排序",
+                        metadata={"rules": sonar_history},
+                    )
             project_lessons = self.store.relevant_experiences(
                 str(project.get("project_key") or detail.get("project_key") or ""),
                 int(work_item["id"]),
@@ -1052,6 +1061,14 @@ class Worker:
                 if report := java_code_checks.scan(kwargs["project"], state):
                     state["java_code_check"] = report
                     reports.append(report)
+                    if report.get("status") != "skipped":
+                        self.store.add_event(
+                            request_id, "development.sonar_preflight", java_code_checks.report_message(report),
+                            level="info" if report["status"] == "passed" else "warning",
+                            metadata={"attempt": attempt + 1, "repository": state["name"], "status": report["status"],
+                                      "rules": sonar_learning.rule_ids([i["rule"] for i in report.get("findings", [])]),
+                                      "sonar": report.get("sonar", {}), "blocking_count": report.get("blocking_count")},
+                        )
             run.result["java_code_checks"] = reports
             frozen = (kwargs.get("acceptance_context") or {}).get("items") or []
             if frozen:

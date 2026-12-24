@@ -1,4 +1,4 @@
-"""Repository-scoped Java preflight using Checkstyle and Alibaba P3C."""
+"""Incremental SonarJava preflight with optional repository Checkstyle and P3C."""
 from __future__ import annotations
 
 import hashlib
@@ -8,11 +8,13 @@ import shutil
 import subprocess
 import tempfile
 import threading
+from collections import Counter
 from difflib import SequenceMatcher
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
 
 from ..config import ROOT, settings
+from . import sonar_preflight
 from .command_logs import bounded_log, decode_output
 from .commit_policy import committable_changes
 from .process_env import sanitized_process_env
@@ -22,7 +24,10 @@ TOOL_ROOT = ROOT / "local-runner" / "java-checks"
 _TOOL_LOCK = threading.Lock()
 _CONFIG_FILES = ("pom.xml", "settings.xml", "checkstyle.xml", "p3c.xml", "BusinessCodeCheck.java", "messages.properties")
 _MAX_FINDINGS = 60
-_SUPPRESSION = re.compile(r"\b(?:NOSONAR|sonar[._-](?:skip|exclusions)|(?:checkstyle|pmd)\.skip)\b", re.I)
+_SUPPRESSION = re.compile(
+    r"\b(?:NOSONAR|sonar[._-](?:skip|exclusions|issue\.ignore|global\.exclusions)|(?:checkstyle|pmd)\.skip)\b"
+    r'|@SuppressWarnings\s*\([^)]*"(?:all|(?:java|squid|sonar):S\d+)"', re.I)
+_SCAN_ERRORS = (KeyError, OSError, ValueError, RuntimeError, subprocess.SubprocessError, ElementTree.ParseError)
 _PACKAGE = re.compile(r"(?m)^[ \t]*package\s+([\w$]+(?:\s*\.\s*[\w$]+)*)\s*;")
 _PACKAGE_NAME = re.compile(r"^[a-z_]+(?:\.[a-z_][a-z0-9_]*)*$")
 _JAVA_NON_CODE = re.compile(r'''\s*(?://[^\r\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')''')
@@ -137,7 +142,7 @@ def _sources(state: dict, *, staged=False) -> tuple[dict[str, bytes], dict[str, 
             raise RuntimeError("扫描文件路径超出工作区")
         path = relative.as_posix()
         suffix = relative.suffix.lower()
-        if suffix not in {".java", ".xml", ".properties", ".yml", ".yaml"}:
+        if suffix not in {".java", ".xml", ".properties", ".yml", ".yaml", ".gradle", ".kts"}:
             continue
         source = (root / path).resolve()
         if not source.is_relative_to(root):
@@ -229,14 +234,30 @@ def _scan_snapshot(cache: Path, folder: Path, files: dict[str, bytes], tooling: 
 
 def _introduced(findings: list[dict], baseline: list[dict], before: dict[str, bytes],
                 after: dict[str, bytes]) -> list[dict]:
-    previous = {(item["tool"], item["rule"], item["path"], item["line"], item["message"]) for item in baseline}
     corresponding = {}
     for path in before.keys() & after.keys():
         old, new = before[path].splitlines(), after[path].splitlines()
         for a, b, size in SequenceMatcher(None, old, new, autojunk=False).get_matching_blocks():
             corresponding.update({(path, b + n + 1): a + n + 1 for n in range(size)})
-    return [item for item in findings if (item["tool"], item["rule"], item["path"],
-            corresponding.get((item["path"], item["line"])), item["message"]) not in previous]
+
+    def identity(item: dict, current: bool):
+        path = item["path"]
+        # A partial cleanup of a pre-existing duplicate is not a new issue.
+        lines = (item["line"],) if item.get("_occurrences") else (item["line"], *item.get("_related", ()))
+        if current:
+            lines = tuple(corresponding.get((path, n)) for n in lines)
+        return item["tool"], item["rule"], path, lines, item.get("_signature", item["message"])
+
+    previous = Counter(identity(item, False) for item in baseline)
+    counts = {identity(item, False): item["_occurrences"] for item in baseline if item.get("_occurrences")}
+    introduced = []
+    for item in findings:
+        key = identity(item, True)
+        if previous[key] and item.get("_occurrences", 0) <= counts.get(key, 0):
+            previous[key] -= 1
+        else:
+            introduced.append({name: value for name, value in item.items() if not name.startswith("_")})
+    return introduced
 
 
 def _fingerprint(files: dict[str, bytes]) -> dict[str, str]:
@@ -304,6 +325,32 @@ def _package_findings(files: dict[str, bytes]) -> list[dict]:
     return findings
 
 
+def _style_checks(before: dict, after: dict, report: dict) -> tuple[list, list]:
+    cache = (settings.data_dir / "java-checks-tools").resolve()
+    tooling = _tools(cache)
+    with tempfile.TemporaryDirectory(prefix="autodev-java-checks-") as directory:
+        folder = Path(directory).resolve()
+        previous = _scan_snapshot(cache, folder / "baseline", before, tooling)
+        current = _scan_snapshot(cache, folder / "candidate", after, tooling)
+    report["toolchain"] = tooling[2]
+    return previous, current
+
+
+def _sonar_checks(project: dict, state: dict, before: dict, after: dict, report: dict) -> tuple[list, list]:
+    extra = [item["rule"] for item in project.get("sonar_history") or [] if item["project_prs"]]
+    # Re-check the same learned rules when a compiler or PR repair changes the validated snapshot.
+    previous_scan = (state.get("java_code_check") or {}).get("sonar") or {}
+    extra.extend(previous_scan.get("extra_rules") or [])
+    extra.extend((state.get("pr_validation") or {}).get("sonar_rules") or [])
+    libraries, coverage = sonar_preflight.libraries(state, after, _tree_read)
+    previous, current, report["sonar"] = sonar_preflight.analyze(before, after, extra, libraries=libraries)
+    report["sonar"]["dependencies"] = coverage
+    for files, findings in ((before, previous), (after, current)):
+        packages = {item["path"] for item in findings if item["rule"] == "java:S120"}
+        findings.extend(item for item in _package_findings(files) if item["path"] not in packages)
+    return previous, current
+
+
 def scan(project: dict, state: dict) -> dict | None:
     profile = profile_for(project, state)
     if project.get("simulation_mode") or (not profile and not state.get("base_commit")):
@@ -313,51 +360,49 @@ def scan(project: dict, state: dict) -> dict | None:
     try:
         after, before, suppressions = _sources(state)
         if not after and not suppressions:
-            if report["mode"] == "observe":
-                return None
             return {**report, "status": "skipped", "files": {}}
         findings = suppressions
         existing = 0
-        if after and profile:
-            cache = (settings.data_dir / "java-checks-tools").resolve()
-            tooling = _tools(cache)
-            with tempfile.TemporaryDirectory(prefix="autodev-java-checks-") as directory:
-                folder = Path(directory).resolve()
-                previous = _scan_snapshot(cache, folder / "baseline", before, tooling)
-                current = _scan_snapshot(cache, folder / "candidate", after, tooling)
-            new = _introduced(current, previous, before, after)
-            existing = len(current) - len(new)
-            findings = suppressions + new
-            report["toolchain"] = tooling[2]
-        elif after:
-            previous = _package_findings(before)
-            current = _package_findings(after)
+        if after:
+            previous, current = _sonar_checks(project, state, before, after, report)
+            if profile:
+                try:
+                    old_style, new_style = _style_checks(before, after, report)
+                    previous.extend(old_style)
+                    current.extend(new_style)
+                except _SCAN_ERRORS as exc:
+                    if report["mode"] == "enforce":
+                        raise
+                    report["style_warning"] = bounded_log(str(exc), 500)
             new = _introduced(current, previous, before, after)
             findings = suppressions + new
             existing = len(current) - len(new)
         p3c_blocking = set((profile or {}).get("blocking_p3c_rules") or [])
         for item in findings:
-            item["blocking"] = report["mode"] == "enforce" and (
+            item["blocking"] = (item["tool"] in {"AutoDev", "SonarJava"} or report["mode"] == "enforce") and (
                 (item["tool"] != "P3C" and item["severity"] == "error")
                 or (item["tool"] == "P3C" and item["rule"] in p3c_blocking)
             )
         blocked = sum(item["blocking"] for item in findings)
         if after and (test_config := (profile or {}).get("unit_tests")):
             report["unit_tests"] = _unit_tests(state, test_config)
-        return {**report, "status": "blocked" if blocked else ("warning" if findings else "passed"),
+        sonar = report.get("sonar") or {}
+        warning = (findings or report.get("style_warning") or sonar.get("unsupported_rules")
+                   or sonar.get("dependencies") in {"source", "partial"})
+        return {**report, "status": "blocked" if blocked else ("warning" if warning else "passed"),
                 "previous_findings": existing, "new_findings": len(findings), "blocking_count": blocked,
                 "findings": sorted(findings, key=lambda item: not item["blocking"])[:_MAX_FINDINGS],
                 "files": _fingerprint(after)}
-    except (KeyError, OSError, ValueError, RuntimeError, subprocess.SubprocessError, ElementTree.ParseError) as exc:
-        return {**report, "status": "unavailable", "error": bounded_log(str(exc), 1800)}
+    except _SCAN_ERRORS as exc:
+        return {**report, "mode": "enforce", "status": "unavailable", "error": bounded_log(str(exc), 1800)}
 
 
 def verify_staged(report: dict, state: dict) -> None:
-    if report.get("mode") != "enforce":
-        return
     if (report.get("status") not in {"passed", "warning", "skipped"} or report["base_commit"] != state["base_commit"]
-            or (report.get("unit_tests") or {}).get("status") == "failed"):
-        raise RuntimeError("提交缺少当前基线的 Java 源码扫描通过记录")
+            or (report.get("mode") == "enforce" and (report.get("unit_tests") or {}).get("status") == "failed")):
+        details = "；".join(f"{f['rule']} {f['path']}:{f['line']} {f['message']}"
+                           for f in report.get("findings", [])[:6] if f.get("blocking"))
+        raise RuntimeError("提交缺少当前基线的 Java 源码扫描通过记录 " + (details or report.get("error", "")))
     changed = committable_changes(Path(state["worktree_path"]), state["base_commit"], staged=True)
     files, _, suppressions = _sources({**state, "changed_files": changed}, staged=True)
     if _fingerprint(files) != report.get("files") or suppressions:
@@ -370,5 +415,14 @@ def report_message(report: dict) -> str:
         return f"{prefix} Java 扫描未完成：{report['error']}"
     if report["status"] == "skipped":
         return f"{prefix} 没有需要扫描的 Java 变更"
-    return (f"{prefix} Java 扫描新增 {report['new_findings']} 项，"
-            f"目标基线已有 {report['previous_findings']} 项")
+    message = (f"{prefix} Java 扫描新增 {report['new_findings']} 项，"
+               f"目标基线已有 {report['previous_findings']} 项")
+    if sonar := report.get("sonar"):
+        message += f"，SonarJava {sonar['version']} 加载 {sonar['active_rules']} 条规则"
+        if sonar.get("dependencies") in {"source", "partial"}:
+            message += "，本地依赖不全，部分类型相关规则需正式复扫"
+        if sonar.get("unsupported_rules"):
+            message += "，本地不支持的历史规则 " + "、".join(sonar["unsupported_rules"][:10])
+    if report.get("style_warning"):
+        message += "，补充检查未完成 " + report["style_warning"]
+    return message
