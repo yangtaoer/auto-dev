@@ -214,10 +214,12 @@ def check_app(browser, url, folder, session, secret):
         page.context.add_cookies(
             [{"name": "autodev_session", "value": session, "url": url}]
         )
-        page.goto(url + "/mobile/#board")
-        page.locator("#tab-intake").click()
+        page.goto(url + "/mobile/#home")
+        assert page.locator(".app-tabbar a").count() == 3
+        page.locator("#entry-all").click()
+        page.locator("#entry-requirements").click()
         page.locator("#send:enabled").wait_for()
-        assert page.locator("#tab-intake").get_attribute("aria-current") == "page"
+        assert page.locator("#workbench").is_visible()
         shot("start")
         page.set_viewport_size({"width": 320, "height": 620})
         shot("small")
@@ -275,8 +277,9 @@ def check_app(browser, url, folder, session, secret):
         assert page.input_value("#work-item") == "12345"
         assert db.row("SELECT count(*) n FROM request_intakes")["n"] == 0
         shot("prefill")
+        page.locator("#submit [data-back]").click()
         page.locator("#tab-account").click()
-        page.locator('a[href$="#my-tfs"]').click()
+        page.locator("#account [data-pat-open]").click()
         page.locator("#pat-input:enabled").wait_for()
         assert not errors, errors
         print(

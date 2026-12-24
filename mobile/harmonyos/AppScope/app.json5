@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.yangtaoer.autodev.admin",
     "vendor": "AutoDev",
-    "versionCode": 1000097,
-    "versionName": "1.0-Beta.97",
+    "versionCode": 1000098,
+    "versionName": "1.0-Beta.98",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

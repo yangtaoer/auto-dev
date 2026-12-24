@@ -60,6 +60,9 @@ window.TaskDialog = (() => {
     requestId = id;
     const available = new Map(panels.map(([key, label]) => [key,label]));
     const selected = [tabs.get(id), defaultPanel, panels[0]?.[0]].find(key => available.has(key));
+    if (window.MobileModules && available.has('timeline')) {
+      return window.MobileModules.renderPanels(head, panels, selected);
+    }
     const active = nodes.find(node => node.active);
     const changed = !!active && stageVisits.get(id) !== active.id;
     stageVisits.set(id, active?.id || '');
@@ -179,7 +182,7 @@ window.TaskDialog = (() => {
   document.addEventListener('keydown', event => {
     const root = dialog();
     if (!root?.classList.contains('open')) return;
-    if (document.querySelector('#task-action-confirm[open],#text-artifact-preview[open]')) return;
+    if (document.querySelector('#task-action-confirm[open],#text-artifact-preview[open],.mobile-confirm[open]')) return;
     const overlay = [...document.querySelectorAll('#artifact-preview,#experience-modal')].some(node => !node.hidden);
     const stream = document.querySelector('#devcore-stream-panel.open');
     if (overlay || stream) {
@@ -196,7 +199,9 @@ window.TaskDialog = (() => {
       }
       const popover = root.querySelector('.ledger-select-menu:not([hidden])');
       if (popover) { closeLedgerPopovers(); return; }
-      event.stopImmediatePropagation(); closeDetail();
+      event.stopImmediatePropagation();
+      if (document.body.dataset.phoneView === 'task') document.getElementById('close-detail').click();
+      else closeDetail();
     }
     if (event.key === 'Tab') {
       const focusable = [...root.querySelectorAll('button:not([disabled]),a[href],input,textarea,select,summary,[tabindex="0"]')].filter(node => node.getClientRects().length && !node.closest('[hidden]') && node.tabIndex >= 0);

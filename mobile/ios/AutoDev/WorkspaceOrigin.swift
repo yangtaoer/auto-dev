@@ -21,8 +21,11 @@ enum WorkspaceOrigin {
     }
 
     static func attachment(_ url: URL?) -> Bool {
-        guard let components = service(url),
-              components.queryItems?.contains(where: { $0.name == "download" && $0.value == "1" }) == true else {
+        guard let components = service(url) else { return false }
+        if components.percentEncodedPath.range(of: "^/api/artifacts/[0-9]+$", options: .regularExpression) != nil {
+            return components.percentEncodedQuery == nil
+        }
+        guard components.queryItems?.contains(where: { $0.name == "download" && $0.value == "1" }) == true else {
             return false
         }
         let parts = components.percentEncodedPath.split(separator: "/")

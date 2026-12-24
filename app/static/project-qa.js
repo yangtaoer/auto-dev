@@ -981,6 +981,7 @@
   updateAccent();
   if (reviewPanel) window.initProjectQaReview({request, makeTurn, closePreview, element, button});
   const initial = new URLSearchParams(location.search);
+  if (mobileWorkspace && reviewPanel && initial.get('review') === '1') $('qa-review-toggle').click();
   openFromUrl();
   const initialView = view;
   void loadHistory().then(() => {

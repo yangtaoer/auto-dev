@@ -7,7 +7,6 @@
   <meta name="autodev-version" content="{{ app_version }}">
   <title>系统发版 · AutoDev</title>
   <link rel="icon" href="/static/brand/autodev-app-icon.png" sizes="512x512">
-  <link rel="stylesheet" href="/static/mobile.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/system-release.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">
   {% include 'motion-head.html' %}
@@ -18,16 +17,21 @@
 </head>
 <body class="release-mobile" data-view="system-releases">
   <div class="workspace release-workspace">
-    <header class="topbar">
-      <a href="/mobile/" class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt="">AutoDev</a>
-      {% include 'workspace-statistics.html' %}
-      <button class="text-button" id="system-release-refresh" type="button">刷新</button>
+    <header class="mobile-bar">
+      <a href="/mobile/" aria-label="返回工作台" data-workspace-back><svg aria-hidden="true"><use href="/static/mobile-v2/icons.svg#i-back"/></svg></a>
+      <h1>系统发版</h1><button id="system-release-refresh" type="button">刷新</button>
     </header>
+    {% include 'workspace-statistics.html' %}
     <main id="mobile-main">
+      <div class="scenepanel"><div><h2>准备发版</h2><p>核对目标、分支和部署环境。</p></div><i class="diorama"></i></div>
       {% set mobile_workspace = 'release' %}
       {% include 'system-release.html' %}
     </main>
-    {% include 'mobile-nav.html' %}
+    <dialog id="mobile-release-confirm" aria-labelledby="confirm-heading">
+      <h2 id="confirm-heading">确认发版</h2><p></p>
+      <form method="dialog"><button value="cancel">取消</button><button value="confirm">确认发版</button></form>
+    </dialog>
+    <script defer src="/static/mobile-shell.js?v={{ app_version }}"></script>
     <p id="notice" class="notice" role="status"></p>
   </div>
 </body>

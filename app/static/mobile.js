@@ -2,24 +2,52 @@
 
 const byId = (id) => document.getElementById(id);
 const state = {
-  generation: 0, user: null, screen: "", filter: "all", board: null, boardBusy: false,
-  options: null, optionsBusy: false, detailKey: "", detail: null, detailBusy: false, detailRevision: 0,
+  screen: "",
+  user: null,
+  filter: "all",
+  board: null,
+  boardBusy: false,
+  options: null,
+  optionsBusy: false,
+  projects: null,
+  generation: 0,
+  filters: {},
+  page: 1,
+  recordsVersion: 0,
+  positions: new Map(),
 };
 const attentionStatuses = new Set([
-  "failed", "rejected", "waiting_input", "waiting_approval", "waiting_analysis_sync",
-  "waiting_stage_recovery", "runner_disconnected",
+  "failed",
+  "rejected",
+  "waiting_input",
+  "waiting_approval",
+  "waiting_analysis_sync",
+  "waiting_stage_recovery",
+  "runner_disconnected",
 ]);
 const taskTypes = { development: "自主研发", analysis: "问题分析" };
-const stepLabels = { pending: "待开始", running: "进行中", completed: "已完成", failed: "失败", skipped: "已跳过" };
-const cardDate = new Intl.DateTimeFormat("zh-CN", {
-  month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-  hourCycle: "h23", timeZone: "Asia/Shanghai",
+const modes = {
+  routing: "识别中",
+  local_package: "本地打包",
+  sichuan_auto_review: "四川审核",
+  sichuan_review_local_package: "四川审核后打包",
+  product_manual_review: "产品审核",
+};
+const actions = {
+  approve: ["待确认", "去确认", "stack"],
+  accept: ["待验收", "去验收", "accept"],
+  repair: ["需返修", "查看返修", "history"],
+  supplement: ["待补充", "去补充", "alert"],
+};
+const dateFormat = new Intl.DateTimeFormat("zh-CN", {
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Shanghai",
 });
-const detailDate = new Intl.DateTimeFormat("zh-CN", {
-  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-  hourCycle: "h23", timeZone: "Asia/Shanghai",
-});
-let noticeTimer;
+let noticeTimer, searchTimer;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -38,14 +66,16 @@ function showMessage(id, value = "", error = false) {
 function notify(text) {
   clearTimeout(noticeTimer);
   byId("notice").textContent = text;
-  noticeTimer = setTimeout(() => { byId("notice").textContent = ""; }, 5200);
+  noticeTimer = setTimeout(() => {
+    byId("notice").textContent = "";
+  }, 5200);
 }
 
 async function api(path, options = {}) {
   const headers = { Accept: "application/json" };
   if (options.body) headers["Content-Type"] = "application/json";
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = !options.method && setTimeout(() => controller.abort(), 15000);
   try {
     const response = await fetch(path, { ...options, headers, signal: controller.signal, cache: "no-store" });
     const result = await response.json().catch(() => null);
@@ -65,85 +95,81 @@ async function api(path, options = {}) {
 }
 
 function showLogin(message = "") {
-  window.RequestFollowups?.stop({clear: true});
-  Object.assign(state, {
-    generation: state.generation + 1, user: null, screen: "", filter: "all", board: null, boardBusy: false,
-    options: null, optionsBusy: false, detailKey: "", detail: null, detailBusy: false,
-  });
-  byId("starting").hidden = true;
-  byId("workspace").hidden = true;
+  state.generation++;
+  state.user = null;
+  byId("starting").hidden = byId("workspace").hidden = true;
   byId("sign-in").hidden = false;
+  document.body.dataset.view = "login";
   byId("login-form").reset();
-  byId("task-form").reset();
-  byId("task-search").value = "";
-  byId("task-list").replaceChildren();
-  byId("detail-body").replaceChildren();
-  byId("recipients").replaceChildren();
-  byId("task-project").length = 1;
-  byId("notice").textContent = "";
-  byId("submit-button").disabled = true;
-  byId("refresh-board").disabled = false;
-  byId("refresh-detail").disabled = false;
-  showMessage("account-message");
-  showMessage("submit-message");
   showMessage("login-message", message, Boolean(message));
 }
 
 function handleSessionError(error) {
   if (error.status !== 401) return false;
-  showLogin("登录已失效，请重新登录。");
+  // Discard all rendered rows, dialog state and role-specific links on expiration.
+  location.reload();
   return true;
 }
-
 function showWorkspace(user) {
-  if (document.body.dataset.mobileTarget) {
+  if (
+    !window.__USER__ ||
+    user.id !== window.__USER__.id ||
+    user.role !== window.__USER__.role ||
+    document.body.dataset.mobileTarget
+  ) {
     location.reload();
     return;
   }
   state.user = user;
-  const isAdmin = user.role === "admin";
-  byId("starting").hidden = true;
-  byId("sign-in").hidden = true;
-  byId("workspace").hidden = false;
+  const saved = history.state?.mobileList;
+  if (saved?.owner === user.id && saved.role === user.role && saved.hash === location.hash) {
+    state.filters = saved.filters;
+    state.page = saved.page;
+    byId("task-search").value = saved.query;
+    state.positions.set(saved.screen, saved.position);
+  }
   const name = user.display_name || user.username;
-  const initials = Array.from(name).slice(0, 1).join("").toUpperCase();
+  for (const key of ["account-avatar", "account-shortcut"]) byId(key).textContent = Array.from(name)[0];
   byId("account-name").textContent = name;
   byId("account-username").textContent = "@" + user.username;
-  byId("account-shortcut").textContent = initials;
-  byId("account-avatar").textContent = initials;
-  byId("account-role").textContent = isAdmin ? "管理员" : "项目经理";
-  byId("board-title").textContent = isAdmin ? "任务看板" : "我的任务";
-  byId("board-scope").textContent = isAdmin
-    ? "显示全部未结束任务及最近 40 条记录"
-    : "显示我提交的未结束任务及最近 40 条记录";
+  byId("account-role").textContent = user.role === "admin" ? "管理员 · 全局任务" : "项目经理 · 个人任务";
+  const hour = new Date().getHours();
+  byId("home-title").textContent =
+    (hour < 6 ? "你好" : hour < 12 ? "早上好" : hour < 18 ? "下午好" : "晚上好") + "，" + name;
+  byId("starting").hidden = byId("sign-in").hidden = true;
+  byId("workspace").hidden = false;
   renderRoute();
 }
-
-function tone(status) {
-  if (attentionStatuses.has(status)) return "attention";
-  if (status === "delivered") return "done";
-  if (status === "cancelled") return "cancelled";
-  return "active";
+// Keep the ledger's search, filters and position in its own history entry only.
+window.addEventListener("pagehide", () => {
+  if (!state.user || !["board", "records"].includes(state.screen)) return;
+  history.replaceState(
+    {
+      mobileList: {
+        owner: state.user.id,
+        role: state.user.role,
+        screen: state.screen,
+        hash: location.hash,
+        query: byId("task-search").value,
+        page: state.page,
+        filters: state.filters,
+        position: byId("board").querySelector(".body").scrollTop,
+      },
+    },
+    "",
+  );
+});
+function empty(text, pose = 1) {
+  const node = element("div", "empty");
+  node.append(element("i", "pose s" + pose), element("p", "", text));
+  return node;
 }
 
-function labelBadge(text, signal) {
-  const label = element("span", "status", text || "状态未知");
-  label.dataset.tone = signal;
-  return label;
-}
-
-function taskNumber(task) {
-  return task.work_item_id ? "#" + task.work_item_id : "";
-}
-
-function timeLabel(value, formatter) {
-  if (!value) return "";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.valueOf()) ? "" : formatter.format(parsed);
-}
-
-function detailHash(kind, id) {
-  return "#detail/" + kind + "/" + id;
+function taskUrl(task, stage = "") {
+  if (task.kind === "intake" || task.record_type === "intake") return "#detail/intake/" + task.id;
+  const query = new URLSearchParams({ view: "task", request: task.id });
+  if (stage) query.set("stage", stage);
+  return "/mobile/?" + query;
 }
 
 function executionTime(seconds) {
@@ -151,101 +177,216 @@ function executionTime(seconds) {
   if (!seconds) return "不足 1 秒";
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
-  if (hours >= 24) return Math.floor(hours / 24) + " 天 " + hours % 24 + " 小时";
-  if (hours) return hours + " 小时 " + minutes % 60 + " 分";
-  return minutes ? minutes + " 分 " + seconds % 60 + " 秒" : seconds + " 秒";
+  if (hours >= 24) return Math.floor(hours / 24) + " 天 " + (hours % 24) + " 小时";
+  if (hours) return hours + " 小时 " + (minutes % 60) + " 分";
+  return minutes ? minutes + " 分 " + (seconds % 60) + " 秒" : seconds + " 秒";
 }
 
-function taskCard(task) {
-  const item = element("li");
-  const link = element("a", "task-card");
-  link.href = detailHash(task.kind, task.id);
-  link.dataset.tone = tone(task.status);
-  const top = element("div", "card-top");
-  top.append(element("span", "task-id", taskNumber(task) || taskTypes[task.task_type]), labelBadge(task.status_label, link.dataset.tone));
-  const headline = task.title || task.project_name ||
-    (task.kind === "intake" ? "等待识别项目" : taskTypes[task.task_type]) || "任务";
-  const footer = element("div", "card-bottom");
-  footer.append(element("span", "", [
-    (task.project_name && task.project_name !== headline) ? task.project_name : "",
-    task.work_item_id ? taskTypes[task.task_type] : "",
-    state.user.role === "admin" ? task.requester_name : "",
-  ].filter(Boolean).join(" · ")));
-  const date = timeLabel(task.updated_at, cardDate);
-  if (date) {
-    const updated = element("time", "", date);
-    updated.dateTime = task.updated_at;
-    footer.append(updated);
+function taskRow(task, action = "", running = false) {
+  const [label, verb, icon] = actions[action] || [];
+  const status = task.display_status || task.status;
+  const attention = attentionStatuses.has(status) || ["approve", "supplement", "repair"].includes(action);
+  const color = attention ? "rust" : "teal";
+  const link = element("a", running ? "run" : "row");
+  link.classList.toggle("disconnected", ["runner_disconnected", "waiting_runner"].includes(status));
+  link.href = taskUrl(task, ["accept", "repair"].includes(action) ? "acceptance" : "");
+  const symbol =
+    icon ||
+    (attention
+      ? "alert"
+      : task.status === "delivered"
+        ? "box"
+        : task.status === "waiting_merge"
+          ? "merge"
+          : task.task_type === "analysis"
+            ? "search"
+            : "code");
+  const tile = element("i", running ? "pic ix3 col0 line1" : "tile " + color);
+  if (!running)
+    tile.innerHTML =
+      '<svg aria-hidden="true"><use href="/static/mobile-v2/icons.svg#i-' + symbol + '"/></svg>';
+  const content = element("span", "grow");
+  const id = task.work_item_id ? "#" + task.work_item_id : "";
+  const title = task.title || task.project_name || taskTypes[task.task_type] || "任务";
+  const activity = task.activity || task.current_activity;
+  content.append(element("b", "", title));
+  if (running) {
+    const line = element("small", "activity", activity || task.status_label);
+    line.prepend(element("i", "lamp"));
+    content.append(line);
   }
-  link.append(top, element("strong", "card-title", headline), footer);
-  item.append(link);
-  return item;
+  const ledger = state.screen === "records";
+  content.append(
+    element(
+      "small",
+      "",
+      [
+        id,
+        label || task.project_name,
+        ledger && taskTypes[task.task_type],
+        state.user.role === "admin" && task.requester_name,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ),
+  );
+  if (ledger && !action && !running) {
+    const date = new Date(task.updated_at || task.created_at);
+    content.append(
+      element(
+        "small",
+        "",
+        [
+          modes[task.delivery_mode],
+          executionTime(task.duration_seconds),
+          Number.isFinite(date.valueOf()) && dateFormat.format(date),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ),
+    );
+  }
+  if (!action && !running && activity && (ledger || task.executing))
+    content.append(element("small", "activity", activity));
+  link.append(
+    tile,
+    content,
+    element(
+      "span",
+      "end " + color,
+      running ? "›" : verb || task.status_label || task.display_status || task.status,
+    ),
+  );
+  return link;
 }
 
+function renderHome() {
+  const { inbox, tasks, stats, runner_online: online } = state.board;
+  byId("pending-count").textContent = inbox.length;
+  const todo = inbox.slice(0, 2).map((task) => taskRow(task, task.action));
+  const addRows = (id, list) =>
+    byId(id).replaceChildren(...(list.length ? list : [empty("暂时没有待办", 0)]));
+  addRows("todo-preview", todo);
+  if (state.screen === "inbox")
+    addRows(
+      "inbox-list",
+      inbox.map((task) => taskRow(task, task.action)),
+    );
+  const runner = online ? "执行器在线" : "执行器离线";
+  const lastSeen = Date.parse(state.board.last_seen_at);
+  byId("runner-status").textContent = Number.isFinite(lastSeen)
+    ? runner + " · 最近心跳 " + dateFormat.format(lastSeen)
+    : runner;
+  if (byId("runner")) {
+    byId("runner").textContent = runner;
+    byId("runner").classList.toggle("online", online);
+    for (const key of ["executing", "waiting_merge", "success"]) byId("stat-" + key).textContent = stats[key];
+  } else {
+    const task =
+      tasks.find((item) => item.executing) ||
+      tasks.find((item) => item.status === "runner_disconnected" || group(item) === "active");
+    byId("running-preview").replaceChildren(
+      task
+        ? taskRow(task, "", true)
+        : empty(online ? "暂无进行中的任务" : "执行器离线，已登记的任务将在上线后继续", online ? 0 : 2),
+    );
+  }
+}
+function group(task) {
+  if (attentionStatuses.has(task.status)) return "attention";
+  if (task.status === "delivered") return "done";
+  return task.status === "cancelled" ? "cancelled" : "active";
+}
+function matches(task, query) {
+  return (
+    !query ||
+    [task.work_item_id, task.title, task.project_name].some((value) =>
+      String(value || "")
+        .toLowerCase()
+        .includes(query),
+    )
+  );
+}
+function listRows(items) {
+  byId("task-list").replaceChildren(
+    ...(items.length ? items.map((t) => taskRow(t)) : [empty("没有符合条件的任务")]),
+  );
+}
 function renderBoard() {
+  if (!state.board || state.screen !== "board") return;
   document.querySelectorAll("[data-filter]").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.filter === state.filter));
+    const selected = button.dataset.filter === state.filter;
+    button.setAttribute("aria-pressed", String(selected));
+    button.classList.toggle("on", selected);
   });
-  const runner = byId("runner");
-  if (!state.board) {
-    runner.textContent = "连接中";
-    runner.classList.remove("online", "offline");
-    byId("board-scope").hidden = true;
-    for (const key of ["active", "done"]) byId("count-" + key).textContent = "—";
-    return;
-  }
-  const { tasks, runner_online: online } = state.board;
-  runner.textContent = online ? "执行器在线" : "执行器离线";
-  runner.classList.toggle("online", online);
-  runner.classList.toggle("offline", !online);
-  const counts = { active: 0, attention: 0, done: 0, cancelled: 0 };
   const query = byId("task-search").value.trim().toLowerCase().replace(/^#/, "");
-  const matches = tasks.filter((task) => {
-    const group = tone(task.status);
-    counts[group] += 1;
-    if (state.filter !== "all" && state.filter !== group) return false;
-    return !query || [task.work_item_id, task.title, task.project_name].some(
-      (value) => String(value ?? "").toLowerCase().includes(query),
+  const tasks = state.board.tasks.filter((task) => {
+    const filter = state.filter;
+    return (
+      (filter === "all" ||
+        filter === group(task) ||
+        filter === task.status ||
+        (filter === "executing" && task.executing)) &&
+      matches(task, query)
     );
   });
-  for (const key of ["active", "done"]) byId("count-" + key).textContent = counts[key];
-  window.AutoDevMotion?.metrics(byId("board"), [counts.active, counts.done]);
-  byId("task-list").replaceChildren(...matches.map(taskCard));
-  byId("board-scope").hidden = !tasks.length;
-  showMessage("board-message", matches.length ? "" : (tasks.length ? "没有符合条件的任务。" : "当前还没有任务。"));
+  byId("board-scope").textContent =
+    { executing: "运行中", waiting_merge: "等待合并" }[state.filter] ||
+    (state.user.role === "admin" ? "全部未结束任务及最近 40 条记录" : "我提交的未结束任务及最近 40 条记录");
+  listRows(tasks);
+}
+function renderCatalog() {
+  const query = byId("function-search").value.trim().toLowerCase().replace(/^#/, "");
+  const search = state.screen === "search";
+  let found = false;
+  for (const set of document.querySelectorAll("#catalog .set")) {
+    for (const entry of set.querySelectorAll("[data-terms]")) {
+      entry.hidden = !(entry.textContent + " " + entry.dataset.terms).toLowerCase().includes(query);
+    }
+    set.hidden = !set.querySelector("[data-terms]:not([hidden])");
+    if (!set.hidden) found = true;
+  }
+  const results = byId("search-results");
+  results.replaceChildren();
+  if (search && query && state.board) {
+    const tasks = state.board.tasks.filter((task) => matches(task, query));
+    results.append(
+      element("h2", "", "任务"),
+      ...tasks.map((task) => taskRow(task)),
+      element("a", "text", "在全部交付记录中搜索 ›"),
+    );
+    results.lastChild.href = "#records";
+    results.lastChild.onclick = () => {
+      byId("task-search").value = query;
+      state.page = 1;
+    };
+    found = found || tasks.length > 0;
+  }
+  byId("catalog-message").hidden = found;
 }
 
 async function refreshBoard(passive = false) {
   if (state.boardBusy || (passive && byId("task-list").contains(document.activeElement))) return;
-  const generation = state.generation;
   state.boardBusy = true;
-  byId("refresh-board").disabled = true;
-  if (!state.board) showMessage("board-message", "正在加载任务…");
   try {
-    const result = await api("/api/mobile/tasks");
-    if (generation !== state.generation) return;
-    const previous = state.board;
-    state.board = result;
+    state.board = await api("/api/mobile/tasks");
+    showMessage("home-message");
+    renderHome();
     renderBoard();
-    if (!previous) {
-      byId("task-list").querySelectorAll(".task-card").forEach((card, index) => window.AutoDevMotion?.reveal(card, index));
-    } else if (state.screen === "board" && result.tasks.some(task =>
-      task.status === "delivered" && previous.tasks.some(old => old.id === task.id && tone(old.status) === "active")
-    )) {
-      window.AutoDevMotion?.burst(byId("count-done"));
+    if (state.screen === "board" && state.positions.has("board")) {
+      byId("board").querySelector(".body").scrollTop = state.positions.get("board");
+      state.positions.delete("board");
     }
+    if (state.screen === "search") renderCatalog();
   } catch (error) {
-    if (generation === state.generation && !handleSessionError(error)) {
-      showMessage("board-message", state.board ? "任务上次刷新失败。" + error.message : error.message, true);
-    }
+    if (handleSessionError(error)) return;
+    if (state.screen === "home") showMessage("home-message", error.message, true);
+    else if (state.screen === "board" && !state.board) byId("board-scope").textContent = error.message;
+    else notify(error.message);
   } finally {
-    if (generation === state.generation) {
-      state.boardBusy = false;
-      byId("refresh-board").disabled = false;
-    }
+    state.boardBusy = false;
   }
 }
-
 function renderRecipients(recipients) {
   const unique = new Set();
   const rows = [];
@@ -259,7 +400,7 @@ function renderRecipients(recipients) {
       check.name = "notification_emails";
       check.value = email;
       check.defaultChecked = target.selected;
-      const label = element("label");
+      const label = element("label", "radio");
       const content = element("span", "", target.name);
       content.append(element("small", "", email));
       label.append(check, content);
@@ -267,6 +408,7 @@ function renderRecipients(recipients) {
     }
   }
   byId("recipients").replaceChildren(...rows);
+  updateMail();
   showMessage("recipient-message", rows.length ? "" : "暂无可选的通知邮箱。");
 }
 
@@ -274,7 +416,13 @@ function updateTaskType() {
   const development = byId("task-form").elements.task_type.value === "development";
   byId("work-item").required = !development;
   byId("mobile-intake").hidden = !development || Boolean(byId("work-item").value);
-  byId("submit-button").textContent = development && !byId("work-item").value ? "前往需求助手" : "提交任务";
+  byId("submit-button").textContent =
+    development && !byId("work-item").value
+      ? "前往需求助手"
+      : development
+        ? "确认并进入队列"
+        : "开始问题分析";
+  byId("analysis-hint").hidden = development;
   byId("deliverables").hidden = !development;
   byId("deliverables").disabled = !development;
 }
@@ -308,168 +456,246 @@ async function loadOptions() {
   }
 }
 
-function detailSection(title) {
-  const section = element("section", "panel detail-section");
-  section.append(element("h2", "", title));
-  return section;
+function updateMail() {
+  const selected = [...byId("recipients").querySelectorAll(":checked")].map((input) => input.value);
+  byId("selected-mail").textContent = selected.length ? selected.join("、") : "未选择邮箱";
 }
+byId("choose-mail").onclick = () => byId("mail-sheet").showModal();
+byId("close-mail").onclick = () => byId("mail-sheet").close();
+byId("recipients").onchange = updateMail;
 
-function renderDetail(task) {
-  const header = element("div", "panel");
-  const top = element("div", "card-top");
-  top.append(element("span", "task-id", taskNumber(task) || taskTypes[task.task_type]), labelBadge(task.status_label, tone(task.status)));
-  header.append(top, element("h2", "detail-headline", task.title || (
-    task.kind === "intake" ? "项目识别" : task.project_name || "任务"
-  )));
-  const details = [taskTypes[task.task_type], task.project_name, task.requester_name].filter(Boolean).join(" · ");
-  if (details) header.append(element("p", "detail-meta", details));
-  const updated = timeLabel(task.updated_at, detailDate);
-  const elapsed = executionTime(task.duration_seconds);
-  const timing = [updated && "更新于 " + updated, elapsed && "执行耗时 " + elapsed].filter(Boolean);
-  if (timing.length) header.append(element("p", "detail-meta", timing.join(" · ")));
-  if (task.can_followup) {
-    const link = element("a", "mobile-followup-link", "需求追问 →");
-    link.href = detailHash("request", task.id) + "/followup";
-    header.append(link);
+async function catalog() {
+  if (!state.projects) {
+    state.projects = api("/api/mobile/projects")
+      .then((result) => result.projects)
+      .catch((error) => {
+        state.projects = null;
+        throw error;
+      });
   }
-  const body = [header];
-  if (task.activity) {
-    const section = detailSection("当前进展");
-    section.append(element("p", "detail-text", task.activity));
-    body.push(section);
-  }
-  if (task.result && task.result !== task.activity) {
-    const section = detailSection("任务结果");
-    section.append(element("p", "detail-text", task.result));
-    body.push(section);
-  }
-  if (task.menu_links?.length) {
-    const section = detailSection("新增菜单链接");
-    for (const path of task.menu_links) {
-      const item = element("p", "detail-text", path);
-      const copy = element("button", "mobile-followup-link", "复制链接");
-      copy.type = "button";
-      copy.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(path);
-          notify("菜单链接已复制");
-        } catch {
-          notify("请长按路径复制");
-        }
-      };
-      section.append(item, copy);
-    }
-    body.push(section);
-  }
-  if (task.children.length) {
-    const section = detailSection(task.kind === "intake" ? "已识别项目" : "关联项目");
-    const list = element("ul", "task-list");
-    list.append(...task.children.map(taskCard));
-    section.append(list);
-    body.push(section);
-  }
-  if (task.steps.length) {
-    const section = detailSection("执行阶段");
-    const steps = element("ol", "steps");
-    for (const step of task.steps) {
-      const item = element("li");
-      const heading = element("div", "step-row");
-      const signal = step.status === "completed" ? "done" : tone(step.status);
-      heading.append(element("h3", "", step.name || "任务阶段"), labelBadge(stepLabels[step.status], signal));
-      item.append(heading);
-      if (step.message) item.append(element("p", "detail-text", step.message));
-      steps.append(item);
-    }
-    section.append(steps);
-    body.push(section);
-  }
-  byId("detail-body").replaceChildren(...body);
+  return state.projects;
 }
-
-async function refreshDetail(passive = false) {
-  if (!state.detailKey || state.detailBusy || (passive && byId("detail-body").contains(document.activeElement))) return;
-  const key = state.detailKey;
-  const generation = state.generation;
-  const revision = state.detailRevision;
-  const current = () => generation === state.generation && revision === state.detailRevision;
-  state.detailBusy = true;
-  byId("refresh-detail").disabled = true;
-  if (!state.detail) showMessage("detail-message", "正在加载任务…");
+async function showProjects() {
   try {
-    const result = await api("/api/mobile/tasks/" + key);
-    if (!current()) return;
-    state.detail = result.task;
-    showMessage("detail-message");
-    renderDetail(result.task);
+    if (!state.projects) byId("project-list").textContent = "正在读取项目目录…";
+    const projects = await catalog();
+    const query = byId("alias-search").value.trim().toLowerCase();
+    const cards = projects
+      .filter((p) =>
+        [p.name, ...(p.routing_title_keywords || [])].some((value) => value.toLowerCase().includes(query)),
+      )
+      .map((project) => {
+        const card = element("details");
+        card.append(
+          element("summary", "", project.name),
+          element("p", "", (project.routing_title_keywords || []).join("、") || "暂无别名"),
+          element("p", "small", modes[project.delivery_mode] || "按项目策略交付"),
+        );
+        const link = element("a", "text", "进入系统问答 ›");
+        link.href = "/mobile/?view=qa&project=" + encodeURIComponent(project.project_key);
+        card.append(link);
+        return card;
+      });
+    byId("project-list").replaceChildren(...(cards.length ? cards : [empty("没有匹配的项目")]));
   } catch (error) {
-    if (current() && !handleSessionError(error)) showMessage("detail-message", error.message, true);
-  } finally {
-    if (current()) {
-      byId("refresh-detail").disabled = false;
-      state.detailBusy = false;
+    if (!handleSessionError(error)) byId("project-list").replaceChildren(empty(error.message, 2));
+  }
+}
+async function loadRecords() {
+  const version = ++state.recordsVersion;
+  const query = new URLSearchParams({
+    ...state.filters,
+    page: state.page,
+    page_size: 15,
+    compact: 1,
+    keyword: byId("task-search").value.trim().replace(/^#/, ""),
+  });
+  try {
+    const { items, pagination } = await api("/api/delivery-records?" + query);
+    if (version !== state.recordsVersion || state.screen !== "records") return;
+    const { page, total, total_pages: pages } = pagination;
+    state.page = page;
+    listRows(items);
+    byId("board").querySelector(".body").scrollTop = state.positions.get("records") || 0;
+    byId("board-scope").textContent =
+      (state.user.role === "admin" ? "全局记录" : "我提交的与指派给我的验收") +
+      " · " +
+      total +
+      " 条" +
+      (Object.values(state.filters).some(Boolean) ? " · 已筛选" : "");
+    byId("page-number").textContent = page + " / " + pages;
+    byId("prev-page").disabled = page <= 1;
+    byId("next-page").disabled = page >= pages;
+    document.querySelector(".pager").hidden = pages <= 1;
+  } catch (error) {
+    if (version === state.recordsVersion && !handleSessionError(error)) {
+      byId("task-list").replaceChildren(empty(error.message, 2));
+      document.querySelector(".pager").hidden = true;
     }
   }
 }
+function changePage(page) {
+  state.page = page;
+  state.positions.delete("records");
+  byId("board").querySelector(".body").scrollTop = 0;
+  void loadRecords();
+}
+byId("prev-page").onclick = () => changePage(state.page - 1);
+byId("next-page").onclick = () => changePage(state.page + 1);
+const filters = byId("filters");
+byId("filter-open").onclick = async () => {
+  try {
+    const [projects, people] = await Promise.all([
+      catalog(),
+      state.user.role === "admin" ? api("/api/users") : null,
+    ]);
+    const fields = filters.elements;
+    fields.project_key.length = 1;
+    for (const project of projects) fields.project_key.add(new Option(project.name, project.project_key));
+    if (people) {
+      fields.requester_id.length = 1;
+      for (const user of people.users) fields.requester_id.add(new Option(user.display_name, user.id));
+    }
+    filters.reset();
+    for (const [key, value] of Object.entries(state.filters)) fields[key].value = value;
+    byId("filter-sheet").showModal();
+  } catch (error) {
+    if (!handleSessionError(error)) notify(error.message);
+  }
+};
+byId("close-filter").onclick = () => byId("filter-sheet").close();
+byId("filter-reset").onclick = () => {
+  filters.elements.date_to.setCustomValidity("");
+  filters.reset();
+  filters.requestSubmit();
+};
+filters.onsubmit = (event) => {
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(filters));
+  if (values.date_from && values.date_to && values.date_from > values.date_to) {
+    filters.elements.date_to.setCustomValidity("结束日期不能早于开始日期");
+    filters.reportValidity();
+    return;
+  }
+  state.filters = values;
+  state.page = 1;
+  byId("filter-sheet").close();
+  if (state.screen !== "records") location.hash = "records";
+  else changePage(1);
+};
+filters.oninput = () => filters.elements.date_to.setCustomValidity("");
 
-function fitFollowupViewport() {
-  const viewport = window.visualViewport;
-  const shell = byId("followup");
-  if (state.screen === "followup" && viewport?.scale === 1) {
-    shell.style.setProperty("--followup-viewport", Math.round(viewport.height) + "px");
-  } else {
-    shell.style.removeProperty("--followup-viewport");
+async function refreshIntake() {
+  const key = state.key;
+  const host = byId("detail-body");
+  try {
+    const { task } = await api("/api/mobile/tasks/intake/" + key);
+    if (state.key !== key) return;
+    if (task.children.length === 1) {
+      location.replace(taskUrl(task.children[0]));
+      return;
+    }
+    host.replaceChildren(
+      element("h2", "mt", "#" + task.work_item_id),
+      element("strong", "badge", task.status_label),
+      element("p", "panel", task.activity || task.result || "等待执行器"),
+    );
+    for (const child of task.children) host.append(taskRow(child));
+    if (task.status === "failed") {
+      const retry = element("a", "secondary mt", "重新填写任务");
+      retry.href = "#submit/" + task.work_item_id;
+      host.append(retry);
+    }
+  } catch (error) {
+    if (state.key === key && !handleSessionError(error)) host.replaceChildren(empty(error.message, 2));
   }
 }
-
 function renderRoute() {
   if (!state.user) return;
-  const created = /^#submit\/([1-9]\d{0,9})$/.exec(location.hash);
-  if (created && Number(created[1]) <= 2147483647) {
-    byId("task-form").elements.task_type.value = "development";
-    byId("task-project").value = "";
-    byId("work-item").value = created[1];
-    history.replaceState(history.state, "", "#submit");
-    updateTaskType();
-  }
   const hash = location.hash.slice(1);
-  const match = /^detail\/(request|intake)\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/followup)?$/i.exec(hash);
-  const followup = match?.[1] === "request" && Boolean(match[3]);
-  const screen = followup ? "followup" : match ? "detail" : (["submit", "account"].includes(hash) ? hash : "board");
-  const key = match ? match[1] + "/" + match[2] : "";
-  if (state.screen === screen && state.detailKey === key) return;
-  const from = state.screen;
-  const linkedTask = key === state.detailKey ? state.detail : null;
-  if (from === "followup") window.RequestFollowups?.stop();
-  state.screen = screen;
-  state.detailKey = key;
-  state.detailRevision += 1;
-  state.detail = null;
-  state.detailBusy = false;
-  for (const name of ["board", "submit", "detail", "followup", "account"]) byId(name).hidden = screen !== name;
-  byId("workspace").toggleAttribute("data-followup-open", followup);
-  for (const name of ["board", "submit", "account"]) {
-    const tab = byId("tab-" + name);
-    if (name === screen || (name === "board" && (screen === "detail" || followup))) tab.setAttribute("aria-current", "page");
-    else tab.removeAttribute("aria-current");
+  const task = /^detail\/(request|intake)\/([0-9a-f-]{36})(\/followup)?$/i.exec(hash);
+  if (task?.[1] === "request") {
+    location.replace(taskUrl({ id: task[2] }, task[3] ? "followup" : ""));
+    return;
   }
-  window.scrollTo(0, 0);
-  if (from && !followup) byId(screen + "-title").focus({ preventScroll: true });
-  if (screen === "board") {
-    renderBoard();
-    void refreshBoard();
-  } else if (screen === "submit") {
+  const [name, filter] = hash.split("/");
+  const screen = task
+    ? "detail"
+    : ["board", "submit", "account", "all", "inbox", "capacity", "records", "projects", "search"].includes(
+          name,
+        )
+      ? name
+      : "home";
+  const target = screen === "records" ? "board" : screen === "search" ? "all" : screen;
+  const previous = document.querySelector("#mobile-main > section:not([hidden]) .body");
+  if (previous) state.positions.set(state.screen, previous.scrollTop);
+  clearTimeout(searchTimer);
+  state.recordsVersion++;
+  state.screen = screen;
+  state.key = task?.[2] || "";
+  document.body.dataset.view = target;
+  document
+    .querySelectorAll("#mobile-main > section")
+    .forEach((section) => (section.hidden = section.id !== target));
+  const nav = document.querySelector(".app-tabbar");
+  nav.hidden = !["home", "board", "account"].includes(screen);
+  for (const item of nav.querySelectorAll("a")) {
+    if (item.id === "tab-" + screen) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  }
+  const title = byId(target + "-title");
+  if (screen === "submit") {
+    const form = byId("task-form");
+    form.elements.task_type.value = filter === "analysis" ? "analysis" : "development";
+    if (/^[1-9]\d{0,15}$/.test(filter || "")) {
+      byId("work-item").value = filter;
+      byId("task-project").value = "";
+      history.replaceState(history.state, "", "#submit");
+    }
     updateTaskType();
     void loadOptions();
-  } else if (screen === "detail") {
-    byId("detail-body").replaceChildren();
-    void refreshDetail();
-  } else if (followup) {
-    byId("followup-back").href = detailHash("request", match[2]);
-    byId("followup-task-number").textContent = linkedTask ? taskNumber(linkedTask) : "";
-    fitFollowupViewport();
-    window.RequestFollowups.mount({id: match[2]}, {actorId: state.user.id, onSessionError: handleSessionError});
-    byId("followup-title").focus({preventScroll: true});
+  } else if (target === "board") {
+    const records = screen === "records";
+    title.textContent = records ? "交付记录" : "任务";
+    byId("records-link").hidden = records;
+    byId("back-board").hidden = !records;
+    byId("board").querySelector(".seg").hidden = records;
+    document.querySelector(".pager").hidden = true;
+    byId("task-list").replaceChildren();
+    byId("board-scope").textContent = "正在读取任务…";
+    if (records) {
+      if (filter === "delivered") {
+        state.filters = { status: "delivered" };
+        state.page = 1;
+        byId("task-search").value = "";
+        history.replaceState(history.state, "", "#records");
+      }
+      void loadRecords();
+    } else {
+      state.filter = filter || "all";
+      renderBoard();
+      void refreshBoard();
+    }
+  } else if (target === "all") {
+    title.textContent = screen === "search" ? "搜索" : "全部功能";
+    byId("function-search").value = "";
+    byId("function-search").placeholder =
+      screen === "search" ? "搜索功能、任务编号或项目" : "搜索功能，如交付记录";
+    renderCatalog();
+    if (screen === "search") void refreshBoard();
+  } else if (screen === "projects") void showProjects();
+  else if (screen === "detail") {
+    byId("detail-body").textContent = "正在识别项目…";
+    void refreshIntake();
+  } else if (screen !== "account") {
+    if (state.board) renderHome();
+    void refreshBoard();
   }
+  document.title = title.textContent + " · AutoDev";
+  if (previous) title.focus({ preventScroll: true });
+  const position = state.positions.get(screen) || 0;
+  byId(target).querySelector(".body").scrollTop = position;
+  if (screen === "search") byId("function-search").focus();
 }
 
 byId("login-form").addEventListener("submit", async (event) => {
@@ -482,8 +708,10 @@ byId("login-form").addEventListener("submit", async (event) => {
   showMessage("login-message");
   try {
     await api("/api/mobile/login", {
-      method: "POST", body: JSON.stringify({
-        username: form.elements.username.value.trim(), password: form.elements.password.value,
+      method: "POST",
+      body: JSON.stringify({
+        username: form.elements.username.value.trim(),
+        password: form.elements.password.value,
       }),
     });
     form.reset();
@@ -536,24 +764,30 @@ byId("task-form").addEventListener("submit", async (event) => {
     form.reset();
     state.filter = "all";
     byId("task-search").value = "";
-    location.hash = detailHash(result.routing ? "intake" : "request", result.id);
+    updateMail();
+    location.assign(taskUrl({ kind: result.routing ? "intake" : "request", id: result.id }));
     notify(result.message || "任务已提交。");
   } catch (error) {
     if (generation !== state.generation || handleSessionError(error)) return;
-    showMessage("submit-message", error.message + (error.status ? "" : " 请先刷新看板确认是否已登记。"), true);
+    showMessage(
+      "submit-message",
+      error.message + (error.status ? "" : " 请先刷新看板确认是否已登记。"),
+      true,
+    );
   } finally {
-    button.textContent = "提交任务";
+    updateTaskType();
     if (generation === state.generation) button.disabled = false;
   }
 });
 
 byId("logout").addEventListener("click", async (event) => {
   const button = event.currentTarget;
+  if (!(await window.mobileConfirm("退出当前账号？", "退出登录"))) return;
   button.disabled = true;
   showMessage("account-message");
   try {
     await api("/api/auth/logout", { method: "POST" });
-    location.replace(location.pathname);
+    location.replace("/mobile/");
   } catch (error) {
     showMessage("account-message", error.message, true);
   } finally {
@@ -562,30 +796,48 @@ byId("logout").addEventListener("click", async (event) => {
 });
 
 document.querySelectorAll("[data-filter]").forEach((button) => {
-  button.addEventListener("click", () => {
-    state.filter = state.filter === button.dataset.filter ? "all" : button.dataset.filter;
+  button.onclick = () => {
+    state.filter = button.dataset.filter;
+    history.replaceState(history.state, "", "#board/" + state.filter);
     renderBoard();
-  });
+  };
 });
-byId("task-search").addEventListener("input", renderBoard);
-byId("refresh-board").addEventListener("click", () => { void refreshBoard(); });
-byId("refresh-detail").addEventListener("click", () => { void refreshDetail(); });
-byId("retry-options").addEventListener("click", () => { void loadOptions(); });
+byId("function-search").oninput = renderCatalog;
+byId("alias-search").oninput = showProjects;
+byId("task-search").oninput = () => {
+  if (state.screen === "records") {
+    clearTimeout(searchTimer);
+    state.recordsVersion++;
+    searchTimer = setTimeout(() => changePage(1), 250);
+  } else renderBoard();
+};
+byId("entry-look").onclick = (event) => {
+  event.preventDefault();
+  if (window.AutoDevAppearance) window.AutoDevAppearance.open();
+  else notify("外观目录正在加载，请稍后重试");
+};
+byId("entry-token").onclick = (event) => {
+  event.preventDefault();
+  document.querySelector("[data-pat-open]").click();
+};
+window.switchView = (name) => {
+  if (name === "workshop") location.assign("/mobile/?view=workshop");
+};
 byId("task-form").addEventListener("change", updateTaskType);
 byId("work-item").addEventListener("input", updateTaskType);
 window.addEventListener("hashchange", renderRoute);
-window.visualViewport?.addEventListener("resize", fitFollowupViewport);
 
-function refreshVisible() {
+function refreshVisible(passive = true) {
   if (document.hidden || !state.user) return;
-  if (state.screen === "board") void refreshBoard(true);
-  if (state.screen === "detail" && !["delivered", "failed", "rejected", "cancelled"].includes(state.detail?.status)) {
-    void refreshDetail(true);
-  }
+  if (["home", "board", "inbox", "capacity"].includes(state.screen)) void refreshBoard(passive);
+  if (state.screen === "detail") void refreshIntake();
+  if (!passive && state.screen === "records") void loadRecords();
 }
-
-document.addEventListener("visibilitychange", refreshVisible);
+document
+  .querySelectorAll("[data-refresh]")
+  .forEach((button) => (button.onclick = () => refreshVisible(false)));
+document.addEventListener("visibilitychange", () => refreshVisible());
 setInterval(refreshVisible, 20000);
 api("/api/mobile/session")
-  .then((result) => showWorkspace(result.user))
+  .then(({ user }) => showWorkspace(user))
   .catch((error) => showLogin(error.status === 401 ? "" : error.message));

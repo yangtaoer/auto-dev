@@ -45,7 +45,7 @@
   async function change(remove){
     const w=active();
     if(!w||busy)return;
-    if(remove&&!confirm('移除本人保存的 PAT？下次核对时将使用平台服务账号。'))return;
+    if(remove&&!await (window.mobileConfirm || window.confirm)('移除本人保存的 PAT？下次核对时将使用平台服务账号。'))return;
     busy=true;el('pat-message').textContent='';select.disabled=true;
     try{
       if(remove)await load('DELETE',{runner:w.runner});

@@ -289,6 +289,44 @@ def get_acceptance(request_id: str) -> dict[str, Any]:
         return _acceptance(conn, request)
 
 
+def mobile_inbox(user: dict[str, Any]) -> list[dict[str, Any]]:
+    """Current decisions, independent of the dashboard's recent 40 and without creating acceptance rows."""
+    if user["role"] == "admin":
+        scope, args = "r.status='waiting_approval'", ()
+    else:
+        scope = """(r.status='waiting_input' AND r.requester_id=?) OR
+                   (r.status='delivered' AND COALESCE(r.acceptance_owner_id,r.requester_id)=?
+                    AND (r.joint_group_id IS NULL OR g.status IN ('delivered','failed','cancelled'))
+                    AND COALESCE(f.overall_status,'')!='passed' AND repair.feedback_id IS NULL)"""
+        args = (user["id"], user["id"])
+    with closing(db.connect()) as conn:
+        candidates = conn.execute(f"""
+            SELECT r.id,r.title,r.status,r.work_item_id,r.task_type,r.project_id,r.updated_at,r.created_at,r.requester_id,
+                   p.name project_name,u.display_name requester_name,f.id feedback_id,f.overall_status
+            FROM visible_delivery_requests r
+            JOIN projects p ON p.id=r.project_id JOIN users u ON u.id=r.requester_id
+            LEFT JOIN request_intakes g ON g.id=r.joint_group_id
+            LEFT JOIN acceptance_feedback f ON f.id=(
+                SELECT MAX(id) FROM acceptance_feedback WHERE request_id=r.id)
+            LEFT JOIN acceptance_repairs repair ON repair.feedback_id=f.id
+            WHERE {scope} ORDER BY r.updated_at DESC,r.id
+        """, args)
+        result = []
+        for record in candidates:
+            item = dict(record)
+            failed = item["overall_status"] == "failed"
+            if item["status"] == "delivered" and item["feedback_id"] and not item["overall_status"]:
+                # Older versions recorded per-item decisions across several feedback rounds.
+                verdict = _acceptance(conn, item)["status"]
+                if verdict == "accepted":
+                    continue
+                failed = verdict == "changes_requested"
+            item["action"] = {"waiting_input": "supplement", "waiting_approval": "approve",
+                              "delivered": "repair" if failed else "accept"}[item["status"]]
+            result.append(item)
+        return result
+
+
 def acceptance_progress(request: dict[str, Any]) -> dict[str, Any]:
     """Read a lightweight view of recorded feedback, including older tasks."""
     with closing(db.connect()) as conn:

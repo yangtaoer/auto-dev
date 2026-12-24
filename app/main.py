@@ -5,6 +5,7 @@ import html
 import hmac
 import plistlib
 import re
+import secrets
 import sqlite3
 import time
 import uuid
@@ -94,7 +95,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.97",
+    version="1.0-Beta.98",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -3202,12 +3203,18 @@ def official_ios_web_clip() -> Response:
     )
 
 
+def official_package_path(filename: str) -> Path:
+    """Prefer the operator's existing download store, then the bundled, versioned client."""
+    stored = settings.data_dir / "public-downloads" / filename
+    return stored if stored.is_file() else ROOT / "app" / "mobile_packages" / filename
+
+
 @app.get("/official/downloads/{filename}", include_in_schema=False)
 def official_app_download(filename: str) -> Response:
     release = OFFICIAL_PACKAGES.get(filename)
     if release is None:
         raise HTTPException(status_code=404, detail="安装包不存在")
-    package = settings.data_dir / "public-downloads" / filename
+    package = official_package_path(filename)
     try:
         with package.open("rb") as stream:
             content = stream.read(release["bytes"] + 1)
@@ -3243,7 +3250,7 @@ def mobile_update(response: Response, platform: Literal["android", "web"] = "and
     if not package:
         return {"update": None}
     try:
-        size = (settings.data_dir / "public-downloads" / filename).stat().st_size
+        size = official_package_path(filename).stat().st_size
     except OSError:
         return {"update": None}
     if size != package["bytes"]:
@@ -3255,20 +3262,49 @@ def mobile_update(response: Response, platform: Literal["android", "web"] = "and
 app.mount("/official", StaticFiles(directory=OFFICIAL_SITE, html=True), name="official_site")
 
 
+MOBILE_ADMIN_VIEWS = {"projects", "experiences", "analytics", "users", "models"}
+MOBILE_SHARED_VIEWS = {"task", "workshop"}
+
+
+def mobile_workspace_headers(nonce: str) -> dict[str, str]:
+    # Theme variables are set by the appearance editor. Scripts remain same-origin or nonced.
+    return {
+        **MOBILE_HEADERS,
+        "Content-Security-Policy": (
+            f"default-src 'none'; script-src 'self' 'nonce-{nonce}'; "
+            "style-src 'self' 'unsafe-inline'; font-src 'self' data:; "
+            f"img-src 'self' data: blob: {ui_media.bundle()['origin']}; "
+            "connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        ),
+    }
+
+
 @app.get("/mobile/", response_class=HTMLResponse)
 def mobile_page(request: Request):
     view = request.query_params.get("view", "")
-    if view not in {"qa", "release", "intake"}:
+    if view not in MOBILE_ADMIN_VIEWS | MOBILE_SHARED_VIEWS | {"qa", "release", "intake"}:
         view = ""
     token = request.cookies.get(SESSION_COOKIE)
     user = get_session_user(token) if token else None
     appearance = ui_preferences.get(user["id"]) if user else ui_preferences.DEFAULTS
+    nonce = secrets.token_urlsafe(24)
+    theme = ui_preferences.theme(appearance["theme_id"], user["id"] if user else None)
     motion_options = {
         "motion": appearance["motion"],
-        "habitat": ui_preferences.theme(appearance["theme_id"], user["id"] if user else None)["scene"],
+        "habitat": theme["scene"], "appearance": appearance, "appearance_theme": theme,
+        "script_nonce": nonce,
     }
     if view and user and token and keep_mobile_session(token, user):
-        if view == "qa":
+        if view in MOBILE_ADMIN_VIEWS | MOBILE_SHARED_VIEWS:
+            if view in MOBILE_ADMIN_VIEWS and user["role"] != "admin":
+                return RedirectResponse("/mobile/#home", status_code=303, headers=MOBILE_HEADERS)
+            response = templates.TemplateResponse(
+                request, "index.html", {"phone_view": view, "app_version": app.version,
+                                        "user": public_user(user), **motion_options,
+                                        "appearance_style": ui_preferences.style(appearance["theme_id"], user["id"])},
+                headers=mobile_workspace_headers(nonce),
+            )
+        elif view == "qa":
             from .project_qa_api import render_workspace
 
             response = render_workspace(request, user, mobile=True)
@@ -3291,9 +3327,10 @@ def mobile_page(request: Request):
         request,
         "mobile.html",
         {"app_version": app.version, "mobile_view": view, "user": public_user(user) if user else None,
+         "task_statuses": [(s.value, status_label(TaskType.DEVELOPMENT, s.value)) for s in RunStatus],
          **motion_options,
          "native_app_version": native_version.group(1) if native_version else ""},
-        headers=MOBILE_HEADERS,
+        headers=mobile_workspace_headers(nonce) if user else MOBILE_HEADERS,
     )
 
 
@@ -3324,6 +3361,16 @@ def mobile_session(request: Request, response: Response, user: Annotated[dict, D
         raise HTTPException(status_code=401, detail="请先登录")
     set_session_cookie(response, token, persistent=True)
     return {"user": public_user(user)}
+
+
+@app.get("/api/mobile/projects")
+def mobile_projects(_: Annotated[dict, Depends(current_user)]) -> dict:
+    """Only the directory fields used by search, the ledger and the project guide."""
+    projects = rows("""SELECT project_key,name,routing_title_keywords,delivery_mode
+                       FROM projects WHERE enabled=1 ORDER BY name""")
+    for project in projects:
+        project["routing_title_keywords"] = json_value(project.get("routing_title_keywords"), [])
+    return {"projects": projects}
 
 
 @app.get("/api/mobile/submission-options")
@@ -3364,6 +3411,9 @@ def mobile_task_summary(item: dict, kind: str) -> dict:
         "project_name": item.get("project_name"),
         "requester_name": item.get("requester_name"),
         "task_type": task_type,
+        "project_id": item.get("project_id"),
+        "delivery_mode": item.get("delivery_mode"),
+        "executing": bool(item.get("executing")),
         "status": status,
         "status_label": label,
         "activity": public_engine_text(item.get("display_message") or item.get("current_activity")),
@@ -3383,6 +3433,12 @@ def mobile_tasks(user: Annotated[dict, Depends(current_user)]) -> dict:
     return {
         "tasks": sorted(tasks.values(), key=lambda task: (task["created_at"] or "", task["id"]), reverse=True),
         "runner_online": any(runner["online"] for runner in board["runners"]),
+        "last_seen_at": max((r["last_seen_at"] for r in board["runners"] if r.get("last_seen_at")), default=None),
+        "stats": board["stats"],
+        "inbox": [
+            {**mobile_task_summary(item, "request"), "action": item["action"]}
+            for item in project_learning.mobile_inbox(user)
+        ],
     }
 
 

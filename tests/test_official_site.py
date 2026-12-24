@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class OfficialSiteTests(unittest.TestCase):
     def test_public_product_examples_and_platform_downloads(self):
         script = """
+import tempfile
+from pathlib import Path
 from hashlib import sha256
 from html.parser import HTMLParser
 import plistlib
@@ -89,6 +91,19 @@ with TestClient(main.app) as client:
             assert asset.content[8:12] == b"WEBP", path
     assert client.get("/official/downloads/private-file.apk").status_code == 404
     assert client.get("/official/downloads/AutoDev.ipa").status_code == 404
+    # A clean one-command update has no separately provisioned public-downloads yet.
+    apk = next(name for name in catalog if name.endswith(".apk"))
+    with tempfile.TemporaryDirectory() as staging, patch.object(main, "ROOT", Path(staging)):
+        packaged = main.ROOT / "app" / "mobile_packages"
+        packaged.mkdir(parents=True)
+        (packaged / apk).write_bytes(b"test-build")
+        entry = {**catalog[apk], "bytes": 10, "sha256": sha256(b"test-build").hexdigest()}
+        with patch.dict(main.OFFICIAL_PACKAGES, {apk: entry}), patch.dict(main._official_catalog["packages"], {apk: entry}):
+            assert client.get("/official/downloads/" + apk).content == b"test-build"
+            assert client.get("/api/mobile/update").json()["update"]["bytes"] == 10
+            (target / apk).write_bytes(b"wrong")
+            assert client.get("/official/downloads/" + apk).status_code == 503
+            (target / apk).unlink()
     for filename, metadata in catalog.items():
         url = "/official/downloads/" + filename
         content = filename.encode()

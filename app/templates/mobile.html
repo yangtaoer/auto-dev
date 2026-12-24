@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#edf1f0">
+  <meta name="theme-color" content="#fffefb">
   <meta name="autodev-version" content="{{ app_version }}">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -12,164 +12,259 @@
   <link rel="manifest" href="/static/brand/mobile.webmanifest">
   <title>AutoDev · 任务工作台</title>
   <link rel="icon" href="/static/brand/autodev-mark-64.png">
+  {% include 'motion-head.html' %}
+  {% if user %}
+  {% include 'media-head.html' %}
+  <link rel="stylesheet" href="/static/themes.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/theme-components.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/personal-pat.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/workspace-statistics.css?v={{ app_version }}">
+  <script nonce="{{ script_nonce }}">
+    window.__USER__ = {{ user|tojson }};
+    window.__APPEARANCE__ = {{ appearance|tojson }};
+    window.__THEME__ = {{ appearance_theme|tojson }};
+  </script>
+  <script type="module" src="/static/appearance-ui.js?v={{ app_version }}"></script>
+  <script defer src="/static/personal-pat.js?v={{ app_version }}"></script>
+  <script defer data-poll src="/static/workspace-statistics.js?v={{ app_version }}"></script>
+  {% endif %}
   <link rel="stylesheet" href="/static/mobile.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/mobile-workspaces.css?v={{ app_version }}">
-  <link rel="stylesheet" href="/static/followup-ui.css?v={{ app_version }}">
-  {% include 'motion-head.html' %}
-  {% if user %}<link rel="stylesheet" href="/static/workspace-statistics.css?v={{ app_version }}">
-  <script defer data-poll src="/static/workspace-statistics.js?v={{ app_version }}"></script>{% endif %}
-  <script src="/static/vendor/markdown/marked.umd.js?v={{ app_version }}" defer></script>
-  <script src="/static/vendor/markdown/purify.min.js?v={{ app_version }}" defer></script>
-  <script src="/static/followup-ui.js?v={{ app_version }}" defer></script>
-  <script src="/static/mobile.js?v={{ app_version }}" defer></script>
-  <script src="/static/mobile-update.js?v={{ app_version }}" defer></script>
+  <script defer src="/static/mobile.js?v={{ app_version }}"></script>
+  <script defer src="/static/mobile-shell.js?v={{ app_version }}"></script>
+  <script defer src="/static/mobile-update.js?v={{ app_version }}"></script>
 </head>
-<body data-mobile-target="{{ mobile_view | default('') }}">
-  <section id="starting" class="starting" aria-label="正在连接 AutoDev">
-    <span class="orange-avatar" aria-hidden="true"></span>
-    <span>正在连接 AutoDev…</span>
-  </section>
-
-  <main id="sign-in" class="sign-in" hidden>
-    <div class="login-hero">
-      <span class="orange-avatar" aria-hidden="true"></span>
-      <canvas data-ribbon="banner" aria-hidden="true"></canvas>
-      <div class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt=""> AutoDev</div>
-      <h1>任务工作台</h1>
-      <p>梳理需求、创建 TFS、发起研发，随时跟进进度。</p>
-    </div>
-    <form id="login-form" class="panel form" method="post" action="/api/mobile/login">
-      <label for="username">AutoDev 账号</label>
-      <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
-             placeholder="输入账号" maxlength="80" required>
-      <label for="password">密码</label>
-      <input id="password" name="password" type="password" autocomplete="current-password"
-             placeholder="输入密码" maxlength="200" required>
+{% set admin = user and user.role == 'admin' %}
+{% macro icon(name) -%}<svg aria-hidden="true"><use href="/static/mobile-v2/icons.svg#i-{{ name }}"/></svg>{%- endmacro %}
+{% macro link(href, name, label) -%}<a href="{{ href }}" class="hit" aria-label="{{ label }}">{{ icon(name) }}</a>{%- endmacro %}
+{% macro heading(name, title, fallback='#home') -%}
+  <header class="head sub">
+    <a class="hit" href="{{ fallback }}" data-back aria-label="返回">{{ icon('back') }}</a>
+    <h1 id="{{ name }}-title" tabindex="-1">{{ title }}</h1>
+    {{ caller() if caller is defined else '' }}
+  </header>
+{%- endmacro %}
+{% macro entry(key, href, image, label, terms='') -%}
+  <a id="entry-{{ key }}" href="{{ href }}" data-terms="{{ terms }}">
+    <i class="pic ix{{ image//6 }} col{{ image%3 }} line{{ (image%6)//3 }}" aria-hidden="true"></i>{{ label }}
+  </a>
+{%- endmacro %}
+{% macro shortcut(key, href, glyph, label, note='') -%}
+  <a class="row" href="{{ href }}" id="{{ key }}"><i class="tile">{{ icon(glyph) }}</i>
+    <span class="grow"><b>{{ label }}</b>{% if note %}<small>{{ note }}</small>{% endif %}</span>{{ icon('next') }}</a>
+{%- endmacro %}
+{% macro brand() -%}<div class="mark"><i aria-hidden="true"></i>AutoDev</div>{%- endmacro %}
+<body data-mobile-target="{{ mobile_view | default('') }}" class="phone{% if admin %} admin{% endif %}">
+  <div id="starting" class="empty" role="status"><span class="orange-avatar"></span>正在连接 AutoDev…</div>
+  <section id="sign-in" hidden>
+    <div class="loginpic"><img class="fruit" src="/static/mobile-v2/cheer.webp" alt="小橙子"></div>
+    <div class="loginmark">{{ brand() }}</div>
+    <form id="login-form" method="post" action="/api/mobile/login">
+      <label class="formlabel" for="username">AutoDev 账号</label>
+      <input class="field" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="输入账号" maxlength="80" required>
+      <label class="formlabel" for="password">密码</label>
+      <input class="field" id="password" name="password" type="password" autocomplete="current-password" placeholder="输入密码" maxlength="200" required>
       <p id="login-message" class="message error" role="alert" hidden></p>
-      <button class="primary" type="submit">登录</button>
+      <button class="primary fill" type="submit">登录</button>
     </form>
-  </main>
-
-  <div id="workspace" class="workspace" hidden>
-    <header class="topbar">
-      <div class="wordmark"><img src="/static/brand/autodev-mark-64.png" alt=""> AutoDev</div>
-      {% if user %}{% include 'workspace-statistics.html' %}{% endif %}
-      <a class="avatar" id="account-shortcut" href="#account" aria-label="我的账号"></a>
-    </header>
-
+  </section>
+  <div id="workspace" hidden>
     <main id="mobile-main">
-      <section id="board" aria-labelledby="board-title">
-        <div class="board-hero">
-          <canvas data-ribbon="banner" aria-hidden="true"></canvas>
-          <div class="hero-top">
-            <h1 id="board-title" tabindex="-1">任务看板</h1>
-            <span id="runner" class="runner">连接中</span>
+      <section id="home" hidden aria-labelledby="home-title">
+        <header class="head start">{{ brand() }}<div class="h">{{ link('#search','search','搜索任务与功能') }}
+          <a class="hit" href="#account" aria-label="我的账号"><span class="avatar" id="account-shortcut"></span></a></div>
+        </header>
+        <div class="home body">
+          <div class="hero">
+            <div class="meta"><i class="sprig" aria-hidden="true"></i>{{ '管理工作台' if admin else '我的工作台' }}</div>
+            <h1 id="home-title" tabindex="-1"></h1>
+            <a class="total" href="#inbox"><b class="num" id="pending-count">—</b> 件待{{ '确认' if admin else '处理' }}{{ icon('next') }}</a>
+            <a class="primary hot" href="#submit">{{ icon('plus') }}发起任务</a>
+            {% if user %}<img src="/static/mobile-v2/{{ 'admin' if admin else 'pm' }}.webp" alt="小橙子">{% endif %}
           </div>
-          <div class="metrics" aria-label="看板任务统计">
-            <button type="button" class="metric" data-filter="active"><strong id="count-active">—</strong><span>进行中</span></button>
-            <button type="button" class="metric" data-filter="done"><strong id="count-done">—</strong><span>已完成</span></button>
+          <div class="shorts">
+            {% if admin %}
+            {{ entry('stats','/mobile/?view=analytics',3,'统计看板') }}
+            {{ entry('people','/mobile/?view=users',4,'账号管理') }}
+            {% else %}
+            {{ entry('intake','/mobile/?view=intake',0,'需求助手') }}
+            {{ entry('qa','/mobile/?view=qa',1,'系统问答') }}
+            {% endif %}
+            {{ entry('release','/mobile/?view=release',2,'系统发版') }}
+            {{ entry('all','#all',5,'全部功能') }}
           </div>
+          <p id="home-message" class="message" role="status" hidden></p>
+          <div class="section"><h2>{{ '等待人工确认' if admin else '待我处理' }}</h2><a href="#inbox">查看全部{{ icon('next') }}</a></div>
+          <div id="todo-preview"></div>
+          {% if admin %}
+          <div class="section"><h2>全局运行</h2><a href="#capacity"><span id="runner"></span>{{ icon('next') }}</a></div>
+          <div class="metrics">
+            {% for key,label in [('executing','运行中'),('waiting_merge','待合并'),('success','已交付')] %}
+            <a href="{{ '#records/delivered' if key == 'success' else '#board/' ~ key }}"><b class="num{% if key == 'waiting_merge' %} rust{% endif %}" id="stat-{{ key }}">—</b><small>{{ label }}</small></a>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="section"><h2>进行中</h2><a href="#board">全部任务{{ icon('next') }}</a></div>
+          <div id="running-preview"></div>
+          {% endif %}
         </div>
-        <div class="section-heading">
-          <h2>任务列表</h2>
-          <button id="refresh-board" type="button" class="text-button"><span class="refresh-icon" aria-hidden="true">↻</span>刷新</button>
-        </div>
-        <div class="search">
-          <span class="icon icon-search" aria-hidden="true"></span>
-          <input id="task-search" type="search" aria-label="搜索任务" placeholder="搜索需求编号、标题或项目" autocomplete="off">
-        </div>
-        <div class="filters" role="group" aria-label="按状态筛选">
-          <button type="button" data-filter="all" aria-pressed="true">全部</button>
-          <button type="button" data-filter="active" aria-pressed="false">进行中</button>
-          <button type="button" data-filter="attention" aria-pressed="false">需关注</button>
-          <button type="button" data-filter="done" aria-pressed="false">已完成</button>
-        </div>
-        <p id="board-message" class="message" role="status">正在加载任务…</p>
-        <ul id="task-list" class="task-list"></ul>
-        <p id="board-scope" class="fine-print" hidden></p>
       </section>
-
-      <section id="submit" aria-labelledby="submit-title" hidden>
-        <h1 id="submit-title" class="page-title" tabindex="-1">提交任务</h1>
-        <form id="task-form" class="form task-form" method="post" action="/api/mobile/tasks">
-          <fieldset class="panel form">
-            <legend>任务信息</legend>
-            <div class="type-picker">
+      <section id="all" hidden>
+        {{ heading('all','全部功能') }}
+        <div class="body">
+          <label class="search">{{ icon('search') }}<input type="search" id="function-search" placeholder="搜索功能，如交付记录" aria-label="搜索功能"></label>
+          <div id="catalog">
+            <section class="set"><h2>研发交付</h2><div class="grid">
+              {{ entry('develop','#submit',6,'发起研发','提交 自主研发 TFS') }}
+              {{ entry('analysis','#submit/analysis',7,'问题分析','诊断 报告') }}
+              {{ entry('requirements','/mobile/?view=intake',0,'需求助手','TFS 草稿') }}
+              {{ entry('tasks','#board',8,'任务总览') }}
+              {{ entry('history','#records',9,'交付记录','历史 文件') }}
+              {{ entry('publish','/mobile/?view=release',2,'系统发版','部署 打包') }}
+              {{ entry('chat','/mobile/?view=qa',1,'系统问答','图像生成 对话') }}
+              {{ entry('aliases','#projects',10,'支持项目','别名') }}
+              {{ entry('waiting','#inbox',11,'人工确认' if admin else '待我处理','补充 验收 返修') }}
+            </div></section>
+            {% if admin %}
+            <section class="set"><h2>项目运营与系统管理</h2><div class="grid">
+              {{ entry('projects','/mobile/?view=projects',12,'自主项目','仓库') }}
+              {{ entry('memory','/mobile/?view=experiences',13,'项目经验','复盘') }}
+              {{ entry('analytics','/mobile/?view=analytics',3,'统计看板','排行') }}
+              {{ entry('users','/mobile/?view=users',4,'账号管理','人员 权限') }}
+              {{ entry('models','/mobile/?view=models',14,'研发设置','模型 思考深度') }}
+              {{ entry('review','/mobile/?view=qa&review=1',15,'问答审阅') }}
+            </div></section>
+            {% endif %}
+            <section class="set"><h2>个性与账号</h2><div class="grid">
+              {{ entry('studio','/mobile/?view=workshop',16,'创意工坊','壁纸') }}
+              {{ entry('look','#appearance',18,'外观设置','主题 动效 字号') }}
+              {{ entry('token','#my-tfs',17,'个人令牌','PAT TFS') }}
+            </div></section>
+          </div>
+          <p id="catalog-message" role="status" hidden>没有匹配的功能</p>
+          <div id="search-results"></div>
+        </div>
+      </section>
+      <section id="inbox" hidden>
+        {% call heading('inbox','等待人工确认' if admin else '待我处理') %}
+        <button class="hit" data-refresh aria-label="刷新待办">{{ icon('retry') }}</button>
+        {% endcall %}
+        <div class="body"><div id="inbox-list"></div>
+          <a class="text" href="#board/attention">查看其他需关注任务{{ icon('next') }}</a>
+        </div>
+      </section>
+      <section id="board" hidden>
+        <header class="head"><a class="hit" href="#board" id="back-board" aria-label="返回任务" hidden>{{ icon('back') }}</a><h1 class="grow" id="board-title" tabindex="-1">任务</h1>
+          <div class="h"><button class="hit" data-refresh aria-label="刷新任务">{{ icon('retry') }}</button>
+          <a class="circle" href="#submit" aria-label="发起任务">{{ icon('plus') }}</a></div></header>
+        <div class="body">
+          <div class="h"><label class="search grow">{{ icon('search') }}<input id="task-search" type="search" placeholder="搜索编号、标题或项目" aria-label="搜索任务"></label>
+            <button id="filter-open" class="hit" aria-label="筛选任务">{{ icon('filter') }}</button></div>
+          <div class="seg" role="group" aria-label="任务视图">
+            {% for key,label in [('all','全部'),('attention','需关注'),('active','进行中'),('done','已完成')] %}
+            <button type="button" data-filter="{{ key }}">{{ label }}</button>
+            {% endfor %}
+          </div>
+          <p id="board-scope" class="small"></p>
+          <div id="task-list"></div>
+          <a class="text fill" id="records-link" href="#records">全部交付记录{{ icon('next') }}</a>
+          <div class="pager h spread" hidden>
+            <button id="prev-page" class="secondary">上一页</button><span id="page-number"></span>
+            <button id="next-page" class="secondary">下一页</button>
+          </div>
+        </div>
+        <dialog id="filter-sheet">
+          <form id="filters" method="dialog">
+            <div class="h spread"><h2>筛选任务</h2><button type="button" class="hit" id="close-filter" aria-label="关闭">{{ icon('close') }}</button></div>
+            <label>任务类型<select class="field" name="task_type"><option value="">全部类型</option><option value="development">自主研发</option><option value="analysis">问题分析</option></select></label>
+            <label>项目<select class="field" name="project_key"><option value="">全部项目</option></select></label>
+            <label>状态<select class="field" name="status"><option value="">全部状态</option>
+              {% for status,label in task_statuses %}<option value="{{ status }}">{{ label }}</option>{% endfor %}
+            </select></label>
+            {% if admin %}<label>提交人<select class="field" name="requester_id"><option value="">全部提交人</option></select></label>{% endif %}
+            <div class="h"><label class="grow">开始日期<input type="date" class="field" name="date_from"></label>
+            <label class="grow">结束日期<input type="date" class="field" name="date_to"></label></div>
+            <div class="bar"><button type="button" id="filter-reset" class="secondary">重置</button><button class="primary">应用筛选</button></div>
+          </form>
+        </dialog>
+      </section>
+      <section id="projects" hidden>
+        {{ heading('projects','支持项目','#all') }}
+        <div class="body"><label class="search">{{ icon('search') }}<input type="search" id="alias-search" placeholder="搜索项目名称或别名" aria-label="搜索项目或别名"></label>
+          <div id="project-list"></div>
+        </div>
+      </section>
+      <section id="submit" hidden>
+        {{ heading('submit','发起任务') }}
+        <form id="task-form" method="post" action="/api/mobile/tasks">
+          <div class="body">
+            <div class="seg">
               <label><input type="radio" name="task_type" value="development" checked><span>自主研发</span></label>
               <label><input type="radio" name="task_type" value="analysis"><span>问题分析</span></label>
             </div>
-            <label for="work-item">TFS 需求编号</label>
-            <input id="work-item" name="work_item_id" inputmode="numeric" pattern="[0-9]+" maxlength="16"
-                   placeholder="已有编号可直接输入" autocomplete="off">
-            <a id="mobile-intake" class="text-button" href="/mobile/?view=intake">还没有编号？用需求助手创建 →</a>
-            <label for="task-project">归属项目</label>
-            <select id="task-project" name="project_id">
-              <option value="">自动识别</option>
-            </select>
-          </fieldset>
-          <fieldset id="deliverables" class="panel choices">
-            <legend>交付选项</legend>
-            <label><input type="checkbox" name="delivery_options" value="auto_release" checked><span>自动发版</span></label>
-            <label><input type="checkbox" name="delivery_options" value="merge_screenshot"><span>生成合并凭证</span></label>
-            <label><input type="checkbox" name="delivery_options" value="license_request"><span>生成授权申请</span></label>
-          </fieldset>
-          <fieldset class="panel choices">
-            <legend>通知邮箱</legend>
-            <div id="recipients"></div>
+            <label class="formlabel" for="work-item">TFS 需求编号</label>
+            <input class="field" id="work-item" name="work_item_id" inputmode="numeric" pattern="[0-9]+" maxlength="16" placeholder="输入需求编号" autocomplete="off">
+            <a id="mobile-intake" class="text" href="/mobile/?view=intake">没有编号？用需求助手创建{{ icon('next') }}</a>
+            <p class="small mt" id="analysis-hint" hidden>只读分析，交付报告。不会提交代码、构建或发版。</p>
+            <label class="formlabel" for="task-project">归属项目</label>
+            <select id="task-project" class="field" name="project_id"><option value="">自动识别</option></select>
+            <fieldset id="deliverables">
+              <legend>交付选项</legend>
+              <label class="radio"><input type="checkbox" name="delivery_options" value="auto_release" checked>自动发版</label>
+              <label class="radio"><input type="checkbox" name="delivery_options" value="merge_screenshot">生成合并凭证</label>
+              <label class="radio"><input type="checkbox" name="delivery_options" value="license_request">生成授权申请</label>
+              <p class="small">SQL、必要配置与适用的旧数据回退说明随实际变更交付。</p>
+            </fieldset>
+            <details><summary>多项目如何填写？</summary>标题中连续写出项目名称，例如【移动门户】【消息中心】新增联合功能。最多同时运行 5 个项目任务。</details>
+            <div class="section"><h2>通知收件人</h2><button type="button" id="choose-mail">选择邮箱{{ icon('next') }}</button></div>
+            <div id="selected-mail"></div>
+            <dialog id="mail-sheet"><h2>通知邮箱</h2><div id="recipients"></div>
+              <button type="button" id="close-mail" class="primary fill">完成</button>
+            </dialog>
             <p id="recipient-message" class="message" role="status" hidden></p>
-            <button id="retry-options" class="text-button" type="button" hidden>重新加载</button>
-          </fieldset>
+            <button id="retry-options" type="button" class="text" hidden>重新加载</button>
+          </div>
           <p id="submit-message" class="message error" role="alert" hidden></p>
-          <button id="submit-button" class="primary" type="submit" disabled>提交任务</button>
+          <div class="bar"><button id="submit-button" class="primary hot" type="submit" disabled>确认并进入队列</button></div>
         </form>
       </section>
-
-      <section id="detail" aria-labelledby="detail-title" hidden>
-        <div class="detail-toolbar">
-          <a href="#board" class="text-button"><span aria-hidden="true">‹</span>返回任务</a>
-          <button id="refresh-detail" type="button" class="text-button"><span class="refresh-icon" aria-hidden="true">↻</span>刷新</button>
-        </div>
-        <h1 id="detail-title" class="page-title" tabindex="-1">任务详情</h1>
-        <p id="detail-message" class="message" role="status" hidden></p>
-        <div id="detail-body"></div>
+      <section id="detail" hidden>
+        {% call heading('detail','识别需求','#board') %}
+        <button class="hit" data-refresh aria-label="刷新进度">{{ icon('retry') }}</button>
+        {% endcall %}
+        <div id="detail-body" class="body"></div>
       </section>
-
-      <section id="followup" class="mobile-followup-screen" aria-labelledby="followup-title" hidden>
-        <div class="mobile-followup-bar">
-          <a id="followup-back" href="#board" class="text-button">
-            <span aria-hidden="true">‹</span>任务详情
-          </a>
-          <span id="followup-task-number"></span>
+      <section id="capacity" hidden>
+        {{ heading('capacity','执行器与统计') }}
+        <div class="body">
+          <div class="scenepanel"><h2>运行概况</h2><i class="diorama d3"></i></div>
+          <p id="runner-status"></p>
+          {% if user %}{% include 'workspace-statistics.html' %}{% endif %}
+          {% if admin %}{{ shortcut('all-stats','/mobile/?view=analytics','chart','统计看板') }}{% endif %}
         </div>
-        <div id="task-followup-mount"></div>
       </section>
-
-      <section id="account" aria-labelledby="account-title" hidden>
-        <h1 id="account-title" class="page-title" tabindex="-1">我的账号</h1>
-        <div class="panel account-card">
-          <span id="account-avatar" class="avatar" aria-hidden="true"></span>
-          <div><h2 id="account-name"></h2><p id="account-username"></p></div>
-          <span id="account-role" class="role"></span>
-        </div>
-        <div class="panel app-info" aria-label="个人设置和版本">
-          <a class="app-info-row" href="/mobile/?view=intake#my-tfs">
-            <span>个人 TFS 令牌</span><span>设置 PAT →</span>
-          </a>
-          <div class="app-info-row">
-            <span>{{ 'App 版本' if native_app_version else '工作台版本' }}</span>
-            <strong id="installed-app-version">{{ native_app_version or app_version }}</strong>
+      <section id="account" hidden>
+        <header class="head"><h1 id="account-title" tabindex="-1">我的</h1></header>
+        <div class="body">
+          <div class="profile h"><span id="account-avatar" class="avatar"></span>
+            <div class="grow"><h2 id="account-name"></h2><small id="account-username"></small><small id="account-role"></small></div>
+            <img class="fruit" src="/static/mobile-v2/{{ 'watch' if admin else 'wink' }}.webp" alt="小橙子">
           </div>
-          <a class="app-info-row" href="/official/#download">
-            <span>产品发布与下载</span><span aria-hidden="true">↗</span>
-          </a>
+          <div class="section"><h2>账号与偏好</h2></div>
+          <button class="row" type="button" data-pat-open><i class="tile">{{ icon('lock') }}</i><b class="grow">个人 TFS 令牌</b>{{ icon('next') }}</button>
+          <button class="row" type="button" id="open-appearance"><i class="tile">{{ icon('image') }}</i><span class="grow"><b>外观设置</b><small id="appearance-current-name">主题、字号、信息密度和动效</small></span>{{ icon('next') }}</button>
+          {{ shortcut('to-studio','/mobile/?view=workshop','sparkle','创意工坊','个人设计与公共壁纸') }}
+          {{ shortcut('to-capacity','#capacity','pulse','执行器与统计') }}
+          <a href="/official/#download" class="row"><i class="tile">{{ icon('download') }}</i><span class="grow"><b>产品发布与下载</b>
+            <small>{{ 'App 版本' if native_app_version else '工作台版本' }} <strong id="installed-app-version">{{ native_app_version or app_version }}</strong></small></span>{{ icon('next') }}</a>
+          <p id="account-message" class="message error" role="alert" hidden></p>
+          <button class="secondary fill mt" type="button" id="logout">退出登录</button>
         </div>
-        <p id="account-message" class="message error" role="alert" hidden></p>
-        <button id="logout" class="outline" type="button">退出登录</button>
       </section>
     </main>
-
     {% include 'mobile-nav.html' %}
     <p id="notice" role="status" class="notice"></p>
   </div>
+  {% if user %}{% with mobile_workspace='main' %}{% include 'personal-pat.html' %}{% endwith %}{% endif %}
 </body>
 </html>

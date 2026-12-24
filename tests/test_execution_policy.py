@@ -19,8 +19,10 @@ class ExecutionPolicyTests(unittest.TestCase):
         self.db = db
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        original = {key: getattr(settings, key) for key in ('data_dir', 'seed_demo', 'environment', 'worker_enabled')}
-        for key, value in dict(data_dir=Path(self.temp.name), seed_demo=True, environment='development', worker_enabled=False).items():
+        overrides = dict(data_dir=Path(self.temp.name), seed_demo=True, environment='development',
+                         worker_enabled=False, runner_token='test-runner-token')
+        original = {key: getattr(settings, key) for key in overrides}
+        for key, value in overrides.items():
             object.__setattr__(settings, key, value)
         self.addCleanup(lambda: [object.__setattr__(settings, key, value) for key, value in original.items()])
         db.init_db()

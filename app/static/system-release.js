@@ -129,6 +129,7 @@
       : targets.length ? `已选 ${targets.length} 项` : '选择打包目标';
     submit.disabled = submitting || !targets.length || targets.some(target => target.active);
     submit.querySelector('span').textContent = submitting ? '正在发起…' : targets.length > 1 ? `开始发版（${targets.length}）` : '开始发版';
+    if (mobile && !submitting) submit.querySelector('span').textContent = targets.length > 1 ? `核对并发版（${targets.length}）` : '核对并发版';
     const message = formMessage || loadError || (targets.some(target => target.active) ? '部分选项已有任务，请调整选择。' : '');
     notice.textContent = message;
     notice.classList.toggle('system-release-error', Boolean(formMessage || loadError));
@@ -389,6 +390,25 @@
     const targets = selected();
     if (!targets.length || targets.some(target => target.active) || submitting) return;
     const picks = targets.map(target => ({target_key: target.key, runner_id: target.runner_id, plan_sha256: target.plan_sha256}));
+    if (mobile) {
+      const confirm = document.getElementById('mobile-release-confirm');
+      if (confirm.open) return;
+      confirm.querySelector('p').textContent = targets.map(target =>
+        [targetName(target.name, target.component), '来源分支 · ' + branchList(target),
+          '部署环境 · ' + (target.environment || '—')].join('\n')).join('\n\n');
+      confirm.returnValue = '';
+      confirm.showModal();
+      await new Promise(resolve => confirm.addEventListener('close', resolve, {once: true}));
+      if (confirm.returnValue !== 'confirm') return;
+      const current = selected();
+      if (current.length !== picks.length || current.some((target, i) => target.active ||
+          target.key !== picks[i].target_key || target.runner_id !== picks[i].runner_id ||
+          target.plan_sha256 !== picks[i].plan_sha256)) {
+        formMessage = '打包目标已更新，请重新核对。';
+        renderSelection();
+        return;
+      }
+    }
     if (!attempt || JSON.stringify(attempt.targets) !== JSON.stringify(picks)) {
       attempt = {id: newId(), targets: picks};
     }

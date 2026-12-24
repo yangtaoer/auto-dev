@@ -217,11 +217,16 @@ public final class MainActivity extends Activity {
         return isServiceOrigin(uri) && WORKSPACE_PATH.equals(uri.getEncodedPath());
     }
 
+    private static boolean isAttachment(Uri target) {
+        String path = target.getEncodedPath();
+        if (!isServiceOrigin(target) || path == null) return false;
+        if (path.matches("^/api/artifacts/[0-9]+$")) return target.getEncodedQuery() == null;
+        return ATTACHMENT_PATH.matcher(path).matches() && "1".equals(target.getQueryParameter("download"));
+    }
+
     private void downloadAttachment(String url, String disposition, String mime) {
         Uri target = Uri.parse(url);
-        String path = target.getEncodedPath();
-        if (!isServiceOrigin(target) || path == null || !ATTACHMENT_PATH.matcher(path).matches()
-                || !"1".equals(target.getQueryParameter("download"))) return;
+        if (!isAttachment(target)) return;
 
         String cookies = CookieManager.getInstance().getCookie(url);
         if (cookies == null || cookies.isEmpty()) return;
@@ -329,9 +334,7 @@ public final class MainActivity extends Activity {
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri url = request.getUrl();
             if (isWorkspace(url)) return false;
-            String path = url.getEncodedPath();
-            if (isServiceOrigin(url) && path != null && ATTACHMENT_PATH.matcher(path).matches()
-                    && "1".equals(url.getQueryParameter("download"))) return false;
+            if (isAttachment(url)) return false;
             if (request.isForMainFrame() && request.hasGesture()
                     && view.getUrl() != null && isWorkspace(Uri.parse(view.getUrl()))) openExternalLink(url);
             return true;

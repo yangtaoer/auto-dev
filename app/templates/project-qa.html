@@ -52,6 +52,7 @@
     <div class="qa-stage">
       <header class="qa-top">
         <div class="qa-top-title">
+          {% if mobile_workspace %}<a href="/mobile/" aria-label="返回工作台" class="qa-back" data-workspace-back><svg aria-hidden="true"><use href="/static/mobile-v2/icons.svg#i-back"/></svg></a>{% endif %}
           <button class="qa-control qa-icon-only" type="button" id="qa-toggle-history" aria-expanded="true" aria-controls="qa-history" aria-label="收起历史对话" title="历史对话">{{ icon('panel', true) }}</button>
           <h1>系统问答</h1>
         </div>
@@ -161,7 +162,7 @@
       </div>
     </div>
   </div>
-  {% if mobile_workspace %}{% include 'mobile-nav.html' %}{% endif %}
+  {% if mobile_workspace %}<script defer src="/static/mobile-shell.js?v={{ app_version }}"></script>{% endif %}
   <dialog class="qa-organize" id="qa-organize" aria-labelledby="qa-organize-title">
     <form id="qa-organize-form">
       <h2 id="qa-organize-title"></h2>

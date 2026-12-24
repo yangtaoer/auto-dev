@@ -83,14 +83,19 @@ def check(response, status):
                     assert 'id="system-release-form"' in release.text and 'id="system-release-history"' in release.text
                     assert qa.headers["cache-control"] == release.headers["cache-control"] == "no-store"
                     intake = mobile.get("/mobile/?view=intake")
-                    for screen in [mobile.get("/mobile/"), qa, release, intake]:
-                        assert 'id="tab-intake" href="/mobile/?view=intake"' in screen.text
+                    home = mobile.get("/mobile/").text
+                    assert 'id="entry-intake" href="/mobile/?view=intake"' in home
+                    assert home.count('id="tab-') == 3
+                    for tab in ("home", "board", "account"):
+                        assert f'id="tab-{tab}" href="/mobile/#{tab}"' in home
+                    for screen in [qa, release, intake]:
+                        assert 'class="app-tabbar"' not in screen.text
+                        assert 'data-workspace-back' in screen.text
                         assert '/requirements?mobile' not in screen.text
                     assert 'id="sendForm"' in intake.text and 'id="create"' in intake.text
                     assert 'id="personal-pat"' in intake.text and 'id="profile-menu"' not in intake.text
                     assert 'href="/mobile/" aria-label="返回工作台"' in intake.text
-                    assert 'id="tab-intake" href="/mobile/?view=intake" aria-label="需求助手" aria-current="page"' in intake.text
-                    assert 'id="tab-submit" href="/mobile/#submit"' in intake.text
+                    assert 'id="entry-develop" href="#submit"' in home
                     assert intake.headers["cache-control"] == "no-store"
                     assert "frame-ancestors 'none'" in intake.headers["content-security-policy"]
                     assert "'nonce-" in intake.headers["content-security-policy"]
@@ -135,7 +140,7 @@ def check(response, status):
                 assert landing.status_code == 200 and "登录" in landing.text
                 assert "frame-ancestors 'none'" in landing.headers["Content-Security-Policy"]
                 for path in (
-                    "session", "submission-options", "tasks",
+                    "session", "submission-options", "projects", "tasks",
                     "tasks/request/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
                     "tasks/intake/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
                 ):
@@ -159,6 +164,8 @@ def check(response, status):
                 assert "HttpOnly" in login.headers["set-cookie"]
                 assert check(pm.get("/api/mobile/session"), 200)["user"]["username"] == "pm"
                 check(pm.get("/api/users"), 403)
+                guide = check(pm.get("/api/mobile/projects"), 200)["projects"]
+                assert guide and all(set(p) == {"name","project_key","routing_title_keywords","delivery_mode"} for p in guide)
 
                 options = check(pm.get("/api/mobile/submission-options"), 200)
                 assert any(recipient["selected"] for recipient in options["recipients"])
@@ -185,6 +192,73 @@ def check(response, status):
                 check(pm.get("/api/mobile/session"), 200)
                 check(pm.post("/api/auth/logout"), 200)
                 check(pm.get("/api/mobile/tasks"), 401)
+        ''')
+
+    def test_role_catalog_and_mobile_modules(self):
+        self.check('''
+            with TestClient(app) as admin, TestClient(app) as pm:
+                for client, name in [(pm, "pm"), (admin, "admin")]:
+                    check(client.post("/api/mobile/login", json={"username": name,
+                          "password": "mobile-fixture-" + name}), 200)
+                    home = client.get("/mobile/").text
+                    assert ('id="entry-users"' in home) == (name == "admin")
+                    assert ('id="entry-review"' in home) == (name == "admin")
+                    assert ('id="entry-people"' in home) == (name == "admin")
+                    assert f'/static/mobile-v2/{name}.webp' in home
+                    assert 'id="entry-history"' in home and 'id="entry-studio"' in home
+                    for view in ("task","workshop","projects","experiences","models","users","analytics"):
+                        page = client.get("/mobile/?view=" + view, follow_redirects=False)
+                        if name == "pm" and view not in ("task", "workshop"):
+                            assert page.status_code == 303 and page.headers["location"] == "/mobile/#home"
+                        else:
+                            assert page.status_code == 200 and f'data-phone-view="{view}"' in page.text
+                            assert page.headers["cache-control"] == "no-store"
+                            assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+                            assert "/static/mobile-modules.js" in page.text
+                            assert page.text.index("/static/workshop-ui.css") < page.text.index("/static/mobile-modules.css")
+                    assert "/static/mobile-modules.css" not in client.get("/").text
+                for path in ("/api/users","/api/admin/model-settings","/api/admin/project-experiences","/api/admin/analytics"):
+                    check(pm.get(path), 403)
+        ''')
+
+    def test_mobile_inbox_is_scoped_independently_of_recent_history(self):
+        self.check('''
+            from app.services import project_learning
+            with TestClient(app) as admin, TestClient(app) as pm:
+                for client, name in [(pm, "pm"), (admin, "admin")]:
+                    check(client.post("/api/mobile/login", json={"username": name,
+                          "password": "mobile-fixture-" + name}), 200)
+                user = check(pm.get("/api/mobile/session"), 200)["user"]
+                project = db.row("SELECT * FROM projects WHERE enabled=1 LIMIT 1")
+                def task(client, n, status):
+                    identifier = check(client.post("/api/mobile/tasks",json={
+                        "work_item_id": n, "project_id": project["id"]}),201)["id"]
+                    db.update_request(identifier,status=status,title=f"工作项 {n}")
+                    return identifier
+                pending = task(pm,1001,'waiting_input')
+                blocked = task(pm,1002,'waiting_approval')
+                assigned = task(admin,1003,'delivered')
+                own = task(pm,1004,'delivered')
+                private = task(admin,1005,'delivered')
+                check(admin.put(f"/api/requests/{assigned}/acceptance/assignee",json={"user_id":user["id"]}),200)
+                for n in range(40):
+                    identifier = db.create_delivery_request(project,user["id"],2000+n,project["delivery_mode"],[],[])
+                    db.update_request(identifier,status="cancelled")
+                def inbox(client):
+                    return {item["id"]:item["action"] for item in check(client.get('/api/mobile/tasks'),200)["inbox"]}
+                assert own not in {t["id"] for t in check(pm.get("/api/mobile/tasks"),200)["tasks"]}
+                assert inbox(pm) == {pending:"supplement",assigned:"accept",own:"accept"}
+                assert inbox(admin) == {blocked:"approve"}
+                assert not check(pm.get('/api/requests/'+assigned),200)['request']['can_manage_request']
+                check(pm.get('/api/requests/'+private),403)
+                check(pm.post('/api/requests/'+blocked+'/continue',json={"prompt":"test"}),403)
+                for identifier,verdict in [(own,"passed"),(assigned,"failed")]:
+                    project_learning.get_acceptance(identifier)
+                    project_learning.submit_feedback(identifier,user,[],overall_status=verdict,
+                        idempotency_key='mobile-test-'+identifier,expected_latest_feedback_id=0)
+                assert inbox(pm) == {pending:"supplement",assigned:"repair"}
+                ledger = check(pm.get('/api/delivery-records?compact=1&status=delivered'),200)
+                assert {t['id'] for t in ledger['items']} == {own,assigned}
         ''')
 
     def test_admin_routes_automatic_and_explicit_tasks_with_shared_status(self):

@@ -4,7 +4,7 @@
 <html lang="zh-CN" data-theme="{{ 'workshop-custom' if appearance_theme.is_custom|default(false) else appearance.theme_id }}" data-appearance-theme="{{ appearance.theme_id }}" data-theme-mode="{{ appearance_theme.mode|default('light') }}" data-font-size="{{ appearance.font_size }}" data-density="{{ appearance.density }}" data-motion="{{ appearance.motion }}" style="{{ appearance_style|default('') }}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#d6e9de">
   <title>AutoDev · 自主研发交付</title>
   <link rel="icon" href="/static/brand/favicon.ico?v={{ app_version }}" sizes="any">
@@ -34,8 +34,9 @@
   <link rel="stylesheet" href="/static/workshop-ui.css?v={{ app_version }}">
   {% include 'motion-head.html' %}
   {% include 'media-head.html' %}
+  {% if phone_view %}{% include 'mobile-module-head.html' %}{% endif %}
 </head>
-<body class="mint-ui mint-workspace" data-view="dashboard" data-app-version="{{ app_version }}">
+<body class="mint-ui mint-workspace{% if phone_view %} mobile-modules{% endif %}" data-view="dashboard" data-app-version="{{ app_version }}"{% if phone_view %} data-phone-view="{{ phone_view }}"{% endif %}>
   <div class="app-shell">
     <aside class="sidebar">
       <div class="sidebar-film" data-film-stage aria-hidden="true"><video data-brand-video="sidebar" muted loop playsinline preload="metadata" tabindex="-1" disablepictureinpicture hidden></video></div>
@@ -78,6 +79,20 @@
     </aside>
 
     <main class="main-stage">
+      {% if phone_view %}
+      <header class="mobile-bar">
+        <a href="/mobile/#all" data-workspace-back aria-label="返回"><svg aria-hidden="true"><use href="/static/mobile-v2/icons.svg#i-back"/></svg></a>
+        <h1 id="mobile-module-title">{{ '任务详情' if phone_view == 'task' else '正在打开…' }}</h1>
+        <a href="/mobile/#home" aria-label="首页"><svg aria-hidden="true"><use href="/static/mobile-v2/icons.svg#i-home"/></svg></a>
+      </header>
+      {% if phone_view in ('workshop','analytics') %}
+      <div class="scenepanel">
+        {% if phone_view == 'workshop' %}<div><h2>设计你的工作台</h2><p>创建、试用和分享个人壁纸。</p></div><i class="diorama d2"></i>
+        {% else %}<div><h2>全局运行概况</h2><a href="/mobile/#capacity">查看执行器与套餐 ›</a></div><i class="diorama d3"></i>{% endif %}
+      </div>
+      {% endif %}
+      {% if phone_view == 'projects' %}<input type="search" id="mobile-project-query" aria-label="查找项目" placeholder="搜索项目或别名">{% endif %}
+      {% endif %}
       <canvas class="motion-horizon" data-ribbon="horizon" aria-hidden="true"></canvas>
       <header class="topbar">
         {% include 'workspace-statistics.html' %}
@@ -324,7 +339,8 @@
   {% if user.role == 'admin' %}<div class="modal-backdrop" id="experience-modal" hidden>
     <section class="modal experience-modal" role="dialog" aria-modal="true" aria-labelledby="experience-detail-title"><button class="modal-close" id="close-experience" aria-label="关闭项目经验">×</button><div id="experience-detail-content"></div></section>
   </div>{% endif %}
-  <script>window.__USER__ = {{ user | tojson }};</script>
+  <script{% if script_nonce %} nonce="{{ script_nonce }}"{% endif %}>window.__USER__ = {{ user | tojson }};</script>
+  {% if not phone_view %}
   <script src="/static/grok-character/geometry-data.js?v={{ app_version }}"></script>
   <script src="/static/grok-character/src/math.js?v={{ app_version }}"></script>
   <script src="/static/grok-character/src/tables.js?v={{ app_version }}"></script>
@@ -355,10 +371,13 @@
       sidebarCharacter.destroy();
     }, {once: true});
   </script>
-  <script>window.__APPEARANCE__={{ appearance|tojson }};window.__THEME__={{ appearance_theme|default({})|tojson }};</script>
+  {% endif %}
+  <script{% if script_nonce %} nonce="{{ script_nonce }}"{% endif %}>window.__APPEARANCE__={{ appearance|tojson }};window.__THEME__={{ appearance_theme|default({})|tojson }};</script>
   <script type="module" src="/static/appearance-ui.js?v={{ app_version }}"></script>
+  {% if not phone_view %}
   <script type="module" src="/static/orb-scene.js?v={{ app_version }}"></script>
   <script src="/static/brand-media.js?v={{ app_version }}"></script>
+  {% endif %}
   <script src="/static/task-workflow.js?v={{ app_version }}"></script>
   <script src="/static/task-dialog.js?v={{ app_version }}"></script>
   <script src="/static/task-actions.js?v={{ app_version }}"></script>
@@ -371,10 +390,11 @@
   <script src="/static/workspace-statistics.js?v={{ app_version }}"></script>
   <script src="/static/app.js?v={{ app_version }}"></script>
   <script defer src="/static/personal-pat.js?v={{ app_version }}"></script>
-  {% if user.role in ('pm', 'admin') %}<script src="/static/system-release.js?v={{ app_version }}"></script>{% endif %}
+  {% if not phone_view and user.role in ('pm', 'admin') %}<script src="/static/system-release.js?v={{ app_version }}"></script>{% endif %}
   <script src="/static/workshop-core.js?v={{ app_version }}"></script>
   <script src="/static/workshop-ui.js?v={{ app_version }}"></script>
   <script src="/static/learning-ui.js?v={{ app_version }}"></script>
   {% if user.role == 'admin' %}<script src="/static/model-settings.js?v={{ app_version }}"></script>{% endif %}
+  {% if phone_view %}<script src="/static/mobile-modules.js?v={{ app_version }}"></script>{% endif %}
 </body>
 </html>

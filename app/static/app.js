@@ -1,4 +1,5 @@
 const USER = window.__USER__;
+const phoneView = document.body.dataset.phoneView;
 const state = { projects: [], projectGuideSignature:'', users: [], notificationUsers:[], analytics:null, dashboard: {active:[],recent:[],counts:{},runners:[],stats:{}}, recentFilters:{keyword:'',project_key:'',status:''}, records:{items:[],page:1,pageSize:10,total:0,totalPages:1,filters:{keyword:'',task_type:'',project_key:'',status:'',requester_id:'',date_from:'',date_to:''}}, selectedRequest:null, selectedTerminal:false, selectedIntake:null, routingGeneration:0, continuationDrafts:new Map(), orbExperience:{initialized:false,runs:new Map(),pending:[],detailSteps:new Map(),activitySignature:'',activityIndex:0,activityTimer:null}, live:{requestId:null,watcherId:null,cursor:0,generation:0,timer:null} };
 const MODE = {
   routing:['自动识别中','正在读取 TFS 需求并识别项目与交付策略。'],
@@ -154,7 +155,7 @@ async function api(url, options={}) {
   const timeout=controller?setTimeout(()=>controller.abort(),30000):null;
   try {
     const response = await fetch(url,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})},...(controller?{signal:controller.signal}:{})});
-    if (response.status===401) { location.href='/login'; throw new Error('登录已过期'); }
+    if (response.status===401) { if (phoneView) location.reload(); else location.href='/login'; throw new Error('登录已过期'); }
     const data = await response.json().catch(error=>{if(controller?.signal.aborted)throw error;return {}});
     if (!response.ok) throw new Error(data.detail || '请求失败');
     return data;
@@ -179,6 +180,7 @@ function switchView(name){
   document.body.classList.toggle('ledger-lock',name==='requests'||name==='experiences');
   const titles={dashboard:'任务总览',requests:'交付记录','system-releases':'系统发版',projects:'自主项目',analytics:'统计看板',users:'账号管理',experiences:'项目经验',models:'研发设置',workshop:'创意工坊','project-detail':'项目详情'};
   document.querySelector('#view-title').textContent=titles[name];
+  if (phoneView) document.querySelector('#mobile-module-title').textContent=titles[name];
   document.title=`${titles[name]} · AutoDev`;
   document.body.dataset.view=name;
   document.dispatchEvent(new CustomEvent('autodev:view',{detail:name}));
@@ -281,6 +283,12 @@ function refresh({background=false}={}){
   return refreshPromise;
 }
 async function refreshWorkspace(background=false){
+  if (phoneView) {
+    if (background && document.querySelector('dialog[open]')) return;
+    if (!background && phoneView !== 'task') await readWorkspaceView(document.body.dataset.view, true);
+    if (state.selectedRequest && !state.selectedTerminal && !detailPending) await refreshDetail(state.selectedRequest,true);
+    return;
+  }
   state.dashboard=await api('/api/dashboard?compact=1');
   renderDashboard();
   if(!catalogAt||Date.now()-catalogAt>60000)readProjectCatalog().catch(()=>{});
@@ -651,6 +659,7 @@ function renderProjects(){
   const el=document.querySelector('#project-grid');if(!el)return;
   el.innerHTML=state.projects.length?state.projects.map((p,index)=>{const aliases=(p.routing_title_keywords||[]).map(value=>String(value).trim()).filter(Boolean),repositories=Object.entries(p.repository_tfs_paths||{}),gates=projectPolicies(p);return `<article class="project-card alias-project-card"><div class="project-head"><span class="project-symbol tone-${index%4}">${editorialIcon(projectSymbol(p))}</span><div class="project-identity"><h3>${escapeHtml(p.name)}</h3><p title="${escapeHtml(aliases.join('、'))}">别名：${escapeHtml(aliases.join('、')||'暂未配置')}</p></div><span class="project-configured"><i></i>已配置</span></div><div class="project-connections"><div><span>交付方式</span><b>${editorialIcon('cube')}${escapeHtml(MODE[p.delivery_mode]?.[0]||p.delivery_mode)}</b></div><div><span>代码仓库（TFS）· ${repositories.length} 个</span><button type="button" data-project-detail="${escapeHtml(p.project_key)}" title="查看全部仓库路径">${editorialIcon('network')}<span>${escapeHtml(repositories[0]?.[1]||'本机尚未解析到 TFS origin')}</span>${editorialIcon('chevron-right')}</button></div></div><div class="project-quality"><span>质量策略</span>${gates.length?gates.map(label=>`<b>${escapeHtml(label)}</b>`).join(''):'<span class="muted">采用项目默认规则</span>'}</div></article>`}).join(''):'<div class="empty-state catalog-empty"><b>项目目录正在等待本机同步</b><span>请确认本机执行器在线；项目预设同步后会自动出现在这里。</span></div>';
   el.querySelectorAll('[data-project-detail]').forEach(button=>button.onclick=()=>openProjectDetail(button.dataset.projectDetail));
+  document.getElementById('mobile-project-query')?.dispatchEvent(new Event('input'));
 }
 function openProjectDetail(key){
   const project=state.projects.find(item=>item.project_key===key),content=document.querySelector('#project-detail-content');if(!project||!content)return;
@@ -722,6 +731,7 @@ function renderUsers(){
     const emails=(u.emails||[u.email]).map(v=>'<div>'+escapeHtml(v)+'</div>').join('');
     const masks=(u.pats||[]).map(p=>lines('<code>'+escapeHtml(p.masked)+'</code>',date(p.updated_at))).join('')||'<span class="muted">未配置</span>';
     const id=Number(u.id);
+    if (phoneView) return MobileModules.userRow(u, {avatar,name,status,emails,masks,date,self});
     return '<tr><td><div class="account-name">'+avatar+name+'</div></td>'+
       '<td>'+lines(u.role==='admin'?'管理员':'项目经理',status)+'</td>'+
       '<td class="account-emails">'+emails+'</td><td>'+masks+'</td>'+
@@ -1173,10 +1183,14 @@ function renderDetail(d){
   });
   const panels=overview?[['overview','完成轨迹',`<div class="workflow-content">${overview}</div>`],...responsive]:responsive;
   if(d.can_followup)panels.push(['followup','需求追问','<div id="task-followup-mount"></div>']);
-  const initialPanel=isDelivered?(overview?'overview':'delivery'):selected;
+  let initialPanel=isDelivered?(overview?'overview':'delivery'):selected;
+  if (phoneView) {
+    initialPanel = MobileModules.addTimeline(d, panels, phases, brief, selected);
+  }
   document.querySelector('#detail-content').innerHTML=TaskDialog.render(d.id,head,panels,phases,initialPanel,brief);
   TaskDialog.bind();
   TaskActions.bind(d);
+  if (phoneView) MobileModules.bindTask(d);
   document.querySelectorAll('[data-task-switch]').forEach(button=>button.onclick=()=>{
     TaskDialog.select(button.dataset.taskSwitch,true);
     if(button.hasAttribute('data-focus-supplement'))document.querySelector('#supplement-form textarea')?.focus();
@@ -1191,7 +1205,7 @@ function renderDetail(d){
     }
   });
   window.ProjectLearning?.renderContext(d);
-  loadTaskStage(document.querySelector('[data-task-tab][aria-selected="true"]')?.dataset.taskTab);
+  loadTaskStage(document.querySelector('#detail-content .task-tab-panel:not([hidden])')?.dataset.panel);
   bindArtifactPreviews(document.querySelector('#detail-content'));
   bindBusinessLogicActions(d);
   bindMenuLinks(document.querySelector('#detail-content'));
@@ -1213,10 +1227,10 @@ function renderDetail(d){
     }catch(error){toast(error.message);button.disabled=false;}
   });
   document.querySelector('#continuation-prompt')?.addEventListener('input',event=>state.continuationDrafts.set(d.id,event.currentTarget.value));
-  document.querySelector('#continuation-form')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),error=form.querySelector('.continuation-error'),prompt=form.elements.prompt.value.trim();error.hidden=true;button.disabled=true;try{await api(`/api/requests/${d.id}/continue`,{method:'POST',body:JSON.stringify({prompt})});state.continuationDrafts.delete(d.id);toast('已继续执行，将复用原工作区和 DevCore 会话');state.selectedTerminal=false;await refresh();await openDetail(d.id)}catch(e){error.textContent=e.message;error.hidden=false;button.disabled=false}});
+  document.querySelector('#continuation-form')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),error=form.querySelector('.continuation-error'),prompt=form.elements.prompt.value.trim();error.hidden=true;if(phoneView&&!await window.mobileConfirm('继续执行并保留现场？将沿用当前工作区和会话。','确认继续'))return;if(!form.isConnected)return;button.disabled=true;try{await api(`/api/requests/${d.id}/continue`,{method:'POST',body:JSON.stringify({prompt})});state.continuationDrafts.delete(d.id);toast('已继续执行，将复用原工作区和 DevCore 会话');state.selectedTerminal=false;await refresh();await openDetail(d.id)}catch(e){error.textContent=e.message;error.hidden=false;button.disabled=false}});
   document.querySelector('#supplement-form')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),error=form.querySelector('.supplement-error');const answers=[...form.querySelectorAll('.supplement-answer')].map(input=>({id:input.dataset.id,answer:input.value.trim()})).filter(item=>item.answer);error.hidden=true;button.disabled=true;try{await api(`/api/requests/${d.id}/supplement`,{method:'POST',body:JSON.stringify({answers})});toast(`补充信息已提交，任务重新进入${isAnalysisTask(d)?'分析':'研发'}队列`);state.selectedTerminal=false;await refresh();await openDetail(d.id)}catch(e){error.textContent=e.message;error.hidden=false;button.disabled=false}});
 }
-function renderBlockerSummary(d){const summary=d.blocker_summary||{},reason=summary.reason||d.error_message||'研发遇到尚未解决的问题。',decision=summary.decision_required||'';return `<section class="blocker-brief" role="alert"><header><span>${decision?'BLOCKED / DECISION REQUIRED':'RECOVERY / AUTO POLICY'}</span><b>${decision?'任务已暂停，等待你的判断':'普通技术问题无需人工审批'}</b></header><div class="blocker-brief-grid" ${decision?'':'style="grid-template-columns:1fr"'}><article class="blocker-reason"><span>01 / 当前情况</span><p>${escapeHtml(engineText(reason))}</p></article>${decision?`<article class="blocker-decision"><span>02 / 需要你判断</span><p>${escapeHtml(engineText(decision))}</p></article>`:''}</div></section>`}
+function renderBlockerSummary(d){const summary=d.blocker_summary||{},reason=summary.reason||d.error_message||'研发遇到尚未解决的问题。',decision=summary.decision_required||'';return `<section class="blocker-brief" role="alert"><header><span>${decision?'BLOCKED / DECISION REQUIRED':'RECOVERY / AUTO POLICY'}</span><b>${decision||phoneView?'任务已暂停，等待你的判断':'普通技术问题无需人工审批'}</b></header><div class="blocker-brief-grid" ${decision?'':'style="grid-template-columns:1fr"'}><article class="blocker-reason"><span>01 / 当前情况</span><p>${escapeHtml(engineText(reason))}</p></article>${decision?`<article class="blocker-decision"><span>02 / 需要你判断</span><p>${escapeHtml(engineText(decision))}</p></article>`:''}</div></section>`}
 function renderContinuationPanel(d){const draft=state.continuationDrafts.get(d.id)||'';return `<section class="continuation-panel"><div class="continuation-marker"><span>ADMIN RECOVERY</span><b>继续尝试解决当前阻塞</b><p>不会新建任务。系统将采用最新项目门禁，复用当前隔离工作区与 DevCore 会话继续研发。</p></div><form id="continuation-form" class="continuation-form"><label for="continuation-prompt"><b>给 DevCore 的判断依据与补充提示</b><small>可选；可补充业务边界和排查线索，普通技术问题由 DevCore 自主判断。输入内容会在任务自动刷新期间保留，提交后再清除。</small></label><textarea id="continuation-prompt" name="prompt" maxlength="6000" placeholder="例如：请复用当前工作区继续排查，并以构建、测试、路由断言和部署检查作为验收证据。">${escapeHtml(draft)}</textarea><p class="form-error continuation-error" hidden></p><button type="submit" class="btn btn-primary">继续执行并保留现场 ↗</button></form></section>`}
 function renderSupplementPanel(d){const analysis=isAnalysisTask(d),existing=new Map((d.supplement_answers||[]).map(item=>[String(item.id||''),String(item.answer||'')]));const requests=(d.supplement_requests||[]).filter(item=>item&&item.id&&item.question);const fields=requests.map((item,index)=>`<label class="supplement-item"><span class="supplement-index">${String(index+1).padStart(2,'0')}</span><span class="supplement-copy"><b>${escapeHtml(engineText(item.question))}${item.required===false?'<em>可选</em>':'<em>必填</em>'}</b>${item.reason?`<small>为什么需要：${escapeHtml(engineText(item.reason))}</small>`:''}${item.suggested_answer?`<i>填写提示：${escapeHtml(engineText(item.suggested_answer))}</i>`:''}<textarea class="supplement-answer" data-id="${escapeHtml(item.id)}" placeholder="请在这里填写明确的业务口径、数据来源或规则…" ${item.required===false?'':'required'}>${escapeHtml(existing.get(String(item.id))||'')}</textarea></span></label>`).join('');return `<section class="supplement-panel"><div class="supplement-signal"><span>INPUT REQUIRED</span><b>需要补充信息后继续${analysis?'分析':'研发'}</b><p>任务已暂停。提交后会继续原隔离工作区和 DevCore 会话。</p></div><div class="supplement-conclusion"><span>当前${analysis?'分析':'研发'}结论</span><p>${escapeHtml(engineText(d.result_summary||'DevCore 已完成当前分析，请根据下列问题补充信息。'))}</p></div><form id="supplement-form" class="supplement-form">${fields||'<p class="muted">待补充问题正在生成，请稍后刷新。</p>'}<p class="form-error supplement-error" hidden></p><button type="submit" class="btn btn-primary" ${fields?'':'disabled'}>提交补充并继续${analysis?'分析':'研发'} ↗</button></form></section>`}
 async function openDevCoreStream(requestId, workItemId, record = {}) {
@@ -1354,7 +1368,7 @@ function openUser(user = null) {
   modal.dataset.mode = user ? 'edit' : 'create';
   modal.hidden = false;
 }
-async function toggleUser(user){if(!user||user.id===USER.id)return;if(user.active&&!confirm(`确认禁用账号“${user.display_name}”？禁用后该账号会立即退出登录。`))return;try{await api(`/api/users/${user.id}`,{method:'PUT',body:JSON.stringify({username:user.username,display_name:user.display_name,emails:user.emails||[user.email],role:user.role,active:!user.active})});toast(user.active?'账号已禁用':'账号已启用');await refresh()}catch(err){toast(err.message)}}
+async function toggleUser(user){if(!user||user.id===USER.id)return;if(user.active&&!await (window.mobileConfirm || window.confirm)(`确认禁用账号“${user.display_name}”？禁用后该账号会立即退出登录。`))return;try{await api(`/api/users/${user.id}`,{method:'PUT',body:JSON.stringify({username:user.username,display_name:user.display_name,emails:user.emails||[user.email],role:user.role,active:!user.active})});toast(user.active?'账号已禁用':'账号已启用');await refresh()}catch(err){toast(err.message)}}
 function closeModals(){document.querySelectorAll('.modal-backdrop').forEach(x=>x.hidden=true)}
 
 document.querySelectorAll('.nav-item[data-view]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.view));
@@ -1473,7 +1487,7 @@ document.querySelector('#user-form')?.addEventListener('submit', async event => 
 
 const clockFormat=new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'medium',hour12:false});
 setInterval(()=>{if(!document.hidden)document.querySelector('#clock').textContent=clockFormat.format(new Date())},1000);
-refresh().then(()=>measureMenu('dashboard',0)).catch(()=>{});
+if (!phoneView) refresh().then(()=>measureMenu('dashboard',0)).catch(()=>{});
 let workspacePoll=null;
 function scheduleWorkspacePoll(){clearTimeout(workspacePoll);if(document.hidden)return;
   const interval=state.dashboard.active.length||state.selectedRequest&&!state.selectedTerminal?5000:15000;

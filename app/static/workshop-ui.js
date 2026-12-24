@@ -3,7 +3,9 @@ window.CreativeWorkshop = (()=>{
   'use strict';
   const mount=document.querySelector('#workshop-mount');if(!mount)return{};
   const drafts=new WorkshopDrafts();let items=[],themes=[],tab='mine',timer=null,selected=null,viewRevision=null,reading=false;
-  let newDialog=null,newState={key:crypto.randomUUID(),id:null,sending:false};
+  const newKey = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2,'0')).join('');
+  let newDialog=null,newState={key:newKey(),id:null,sending:false};
   const labels={draft:'等待你的想法',design_queued:'等待设计',designing:'imagegen 设计中',design_review:'设计待确认',
     production_queued:'等待制作',producing:'制作中',production_review:'制作待确认',publishing:'正在上线',publish_queued:'等待上线',
     sharing:'正在公开',share_queued:'等待公开',live:'已上线',design_failed:'设计未完成',production_failed:'制作未完成',publish_failed:'上线未完成',share_failed:'公开未完成'};
@@ -84,11 +86,11 @@ window.CreativeWorkshop = (()=>{
     }
     if(design.live_revision_id){
       button('使用已上线壁纸',()=>useTheme('workshop-'+design.id));
-      if(design.can_edit&&!busy(design)&&!design.is_public)button('公开给所有用户',()=>{
-        if(confirm('确认公开最终壁纸和预览图？参考图和设计对话不会公开。公开图片可能被缓存或保存。'))act(design,'share',design.live_revision_id);
+      if(design.can_edit&&!busy(design)&&!design.is_public)button('公开给所有用户',async()=>{
+        if(await (window.mobileConfirm || window.confirm)('确认公开最终壁纸和预览图？参考图和设计对话不会公开。公开图片可能被缓存或保存。'))act(design,'share',design.live_revision_id);
       });
-      if(design.can_edit&&design.is_public)button('发送推荐邮件',()=>{
-        if(confirm('给所有启用推荐邮件的用户发送这张公开壁纸的推荐？同一版本不会重复群发。'))act(design,'recommend',design.live_revision_id);
+      if(design.can_edit&&design.is_public)button('发送推荐邮件',async()=>{
+        if(await (window.mobileConfirm || window.confirm)('给所有启用推荐邮件的用户发送这张公开壁纸的推荐？同一版本不会重复群发。'))act(design,'recommend',design.live_revision_id);
       });
     }
     const hint=document.createElement('small');hint.textContent=history?'正在查看历史版本。仍在使用的版本不会被覆盖。':busy(design)?'后台正在处理这一轮；可以继续输入下一轮意见，内容会保留。':`${design.usage.users} 人使用过 · ${design.usage.current} 人正在使用 · ${design.usage.activations} 次选择。设计和制作可以反复沟通，公开并非默认。`;actions.append(hint);
@@ -155,7 +157,7 @@ window.CreativeWorkshop = (()=>{
     const stage=mount.querySelector('.studio-composer select').value;draft.sending=true;draft.error='';paintDetail(items.find(item=>item.id===id));
     try{const references=[...snapshot.references,...await uploadReferences(id,snapshot.files)];
       const payload={stage,description:snapshot.text,reference_ids:references},signature=JSON.stringify(payload);
-      if(draft.pendingSubmit?.signature!==signature)draft.pendingSubmit={signature,key:crypto.randomUUID()};
+      if(draft.pendingSubmit?.signature!==signature)draft.pendingSubmit={signature,key:newKey()};
       const data=await post(`/api/workshop/designs/${id}/rounds`,{...payload,idempotency_key:draft.pendingSubmit.key});
       draft.pendingSubmit=null;
       drafts.sent(id,snapshot);items[items.findIndex(item=>item.id===id)]=data.design;
@@ -164,11 +166,11 @@ window.CreativeWorkshop = (()=>{
     finally{draft.sending=false;if(selected===id){paintDetail(items.find(item=>item.id===id));refreshDetail(id,drafts.generation);}}
   }
   async function act(design,action,revision){
-    try{const data=await post(`/api/workshop/designs/${design.id}/actions`,{action,revision_id:revision,idempotency_key:crypto.randomUUID()});
+    try{const data=await post(`/api/workshop/designs/${design.id}/actions`,{action,revision_id:revision,idempotency_key:newKey()});
       items[items.findIndex(item=>item.id===design.id)]=data.design;paintDetail(data.design);paintRail();window.AutoDevAppearance?.refresh().catch(()=>{});
     }catch(error){status(error.message,true);toast(error.message);}
   }
-  async function retryJob(design,job){try{const data=await post(`/api/workshop/jobs/${job.id}/retry`,{idempotency_key:crypto.randomUUID()});
+  async function retryJob(design,job){try{const data=await post(`/api/workshop/jobs/${job.id}/retry`,{idempotency_key:newKey()});
       items[items.findIndex(item=>item.id===design.id)]=data.design;paintDetail(data.design);
     }catch(error){toast(error.message);}}
   async function previewRevision(design,revision){themes=(await request('/api/ui/themes')).themes;const trial=themes.find(t=>t.design_id===design.id&&t.revision_id===revision.id);if(trial){window.AutoDevAppearance?.previewTheme(trial);componentReview(trial);toast('正在试用制作版本，未保存；确认后才能正式上线。');}}
@@ -207,7 +209,7 @@ window.CreativeWorkshop = (()=>{
         try{if(!newState.id){hint.textContent='正在保存草稿…';newState.id=(await post('/api/workshop',{name:form.elements.name.value,base_theme_id:form.elements.base.value,idempotency_key:newState.key})).design.id;}
           hint.textContent='正在上传参考图片…';const references=await uploadReferences(newState.id,files);
           const data=await post(`/api/workshop/designs/${newState.id}/rounds`,{stage:'design',description:form.elements.description.value,reference_ids:references,idempotency_key:newState.key+'-round'});
-          items.unshift(data.design);selected=data.design.id;newDialog.close();newDialog.remove();newDialog=null;newState={key:crypto.randomUUID(),id:null,sending:false};tab='mine';paintContent();
+          items.unshift(data.design);selected=data.design.id;newDialog.close();newDialog.remove();newDialog=null;newState={key:newKey(),id:null,sending:false};tab='mine';paintContent();
         }catch(error){hint.textContent=error.message;hint.style.color='var(--skin-danger)';}
         finally{newState.sending=false;button.disabled=false;}
       };

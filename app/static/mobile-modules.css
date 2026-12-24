@@ -1,0 +1,993 @@
+/* Compact layouts for the existing workflow, account, statistics and studio components. */
+html:has(.mobile-modules),
+body.mobile-modules {
+  display: block;
+  min-width: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  --skin-display: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --m-green: #257e65;
+  --m-ink: #082c30;
+  --m-orange: #ff582c;
+  --m-soft: #e7f6ed;
+  --m-gap: clamp(14px, 5vw, 22px);
+  font-family: var(--skin-display);
+}
+.mobile-modules [hidden] {
+  display: none !important;
+}
+.mobile-modules .app-shell {
+  display: block;
+  padding: 0;
+  margin: auto;
+  max-width: 760px;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--skin-surface);
+}
+.mobile-modules .app-shell > .sidebar,
+.mobile-modules .main-stage > .topbar,
+.mobile-modules .main-stage > .motion-horizon,
+.mobile-modules #view-dashboard,
+.mobile-modules .main-stage > .view:not(.active),
+.mobile-modules[data-view="project-detail"] #mobile-project-query {
+  display: none !important;
+}
+body.mobile-modules .app-shell > .main-stage {
+  display: block;
+  position: relative;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  overflow: auto;
+  padding: 0 var(--m-gap) calc(32px + env(safe-area-inset-bottom));
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+.mobile-modules .mobile-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin: 0 calc(-1 * var(--m-gap)) 14px;
+}
+.mobile-modules .app-shell .view.active {
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+  max-height: none;
+  width: 100%;
+  overflow: visible;
+  padding: 0;
+  margin: 0;
+  display: block;
+}
+.mobile-modules :is(.view, .modal, .studio, .mobile-task-body) {
+  overflow-wrap: anywhere;
+}
+.mobile-modules :is(.view, .modal, .studio, .mobile-task-body) * {
+  min-width: 0;
+  max-width: 100%;
+}
+.mobile-modules
+  :is(.view, .modal, .studio, .mobile-task-body)
+  :is(button, input:not([type="checkbox"], [type="radio"]), select, summary) {
+  min-height: 40px;
+}
+.mobile-modules :is(input, select, textarea) {
+  font-size: 16px;
+}
+body.mobile-modules :is(.app-shell, .modal, .detail-drawer, .studio, .studio-create-dialog) .btn {
+  border-radius: 12px;
+  padding: 10px 13px;
+  font-size: 14px;
+  line-height: 1.45;
+  height: auto;
+  white-space: normal;
+  min-height: 44px;
+}
+body.mobile-modules :is(.app-shell, .modal, .detail-drawer, .studio) .btn-primary {
+  background: var(--m-green);
+  color: white;
+  border: none;
+}
+body.mobile-modules :is(#new-user, [data-studio-create]) {
+  background: var(--m-orange) !important;
+  font-size: 19px !important;
+  font-weight: 700 !important;
+  color: white !important;
+}
+.mobile-modules .main-stage .scenepanel h2 {
+  font-size: 18px;
+  color: var(--m-ink);
+}
+.mobile-modules .scenepanel a {
+  font-size: 14px;
+  color: #176448;
+  text-decoration: underline;
+}
+.mobile-modules #mobile-project-query {
+  width: 100%;
+  margin: 0 0 15px;
+  padding: 12px;
+  border: 1px solid var(--skin-line);
+  border-radius: 15px;
+  background: var(--skin-surface-alt);
+  color: var(--skin-ink);
+}
+.mobile-modules
+  :is(
+    #view-projects .project-grid,
+    #view-project-detail .project-detail-top,
+    #view-analytics .analytics-layout,
+    #view-models .model-settings-grid,
+    #view-experiences .experience-list-scroll,
+    .modal .form-grid
+  ) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  height: auto;
+  overflow: visible;
+}
+.mobile-modules #view-project-detail .project-repository-list article {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mobile-modules #view-project-detail .project-repository-list a {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mobile-modules #view-analytics .analytics-kpis,
+.mobile-modules #view-experiences .experience-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.mobile-modules #view-analytics .analytics-layout > * {
+  grid-column: 1;
+  padding: 14px;
+  overflow: auto;
+}
+.mobile-modules #view-analytics .analytics-kpi {
+  padding: 10px;
+  gap: 8px;
+  height: auto;
+}
+.mobile-modules #view-analytics .analytics-kpi b {
+  font-size: 23px;
+}
+.mobile-modules #view-analytics .donut-chart {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.mobile-modules #view-analytics .donut-chart ul {
+  width: 100%;
+  overflow: visible;
+}
+.mobile-modules #view-analytics .status-columns {
+  display: flex;
+  overflow: auto;
+  align-items: flex-end;
+}
+.mobile-modules #view-analytics .status-column {
+  flex: 1 0 58px;
+}
+.mobile-modules #analytics-projects {
+  overflow-x: auto;
+}
+.mobile-modules #analytics-projects > * {
+  min-width: 410px;
+}
+.mobile-modules #view-analytics .trend-legend {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mobile-modules #view-models .model-settings-intro {
+  padding: 18px;
+  min-height: 0;
+}
+.mobile-modules #view-models .model-settings-intro h3 {
+  font-size: 21px;
+}
+.mobile-modules #view-models .model-settings-principle {
+  grid-template-columns: auto 1fr;
+}
+.mobile-modules #view-models #model-settings-form {
+  width: 100%;
+  padding: 18px;
+  margin-top: 14px;
+}
+.mobile-modules #view-models #model-settings-form .ledger-select-menu {
+  max-height: 40dvh;
+  overflow: auto;
+}
+.mobile-modules #view-experiences #experience-filters,
+.mobile-modules #view-users .user-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 12px 0;
+  padding: 0;
+  height: auto;
+  overflow: visible;
+}
+.mobile-modules #view-users #user-search,
+.mobile-modules #experience-filters .record-search,
+.mobile-modules #experience-filters .record-filter-actions {
+  grid-column: 1/-1;
+  width: 100%;
+}
+.mobile-modules #view-users :is(.user-filters select, .user-filters input, .user-filters button) {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+}
+.mobile-modules #view-users .account-registry {
+  height: auto;
+  display: block;
+  overflow: visible;
+  padding: 0;
+}
+.mobile-modules #view-users :is(.section-heading, .user-toolbar, .row-actions) {
+  flex-wrap: wrap;
+  gap: 9px;
+  height: auto;
+  margin: 0 0 8px;
+}
+.mobile-modules #view-users :is(.table-card, table, tbody) {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.mobile-modules #view-users thead {
+  display: none;
+}
+.mobile-modules #view-users .account-registry {
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+.mobile-modules #view-users .section-heading h2 {
+  font-size: 20px;
+}
+.mobile-modules #view-users :is(table, tbody, tbody tr, tbody tr td) {
+  display: block;
+  min-width: 0 !important;
+  max-width: 100%;
+  width: 100% !important;
+  white-space: normal;
+  height: auto;
+  border: none;
+  padding: 0;
+}
+.mobile-modules #view-users .mobile-person {
+  border-bottom: 1px solid var(--skin-line);
+  padding: 10px 0;
+  text-align: left;
+  font-size: 14px;
+}
+.mobile-modules #view-users .edit-user {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 16px;
+  color: var(--skin-ink);
+  text-align: left;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.mobile-modules #view-users .edit-user > span:last-child {
+  margin-left: auto;
+  font-size: 14px;
+}
+.mobile-modules #view-users .mobile-person details {
+  padding-left: 46px;
+}
+.mobile-modules #view-users .mobile-person summary {
+  color: var(--skin-muted);
+  line-height: 40px;
+  cursor: pointer;
+}
+.mobile-modules #view-users .mobile-person details > div {
+  margin: 7px 0;
+  white-space: normal;
+}
+.mobile-modules #view-users .mobile-person .account-stack {
+  display: grid;
+  gap: 2px;
+}
+.mobile-modules #view-users #users-table:not(:has(.mobile-person)) {
+  text-align: center;
+  padding-top: 20px;
+}
+.mobile-modules .modal-backdrop {
+  padding: 10px 8px;
+}
+.mobile-modules .modal-backdrop .modal {
+  width: min(560px, 100%);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 18px;
+  border-radius: 20px;
+}
+.mobile-modules #user-form > * {
+  grid-column: 1/-1;
+}
+.mobile-modules #user-form .toggle-line {
+  white-space: normal;
+}
+.mobile-modules #user-form .email-row {
+  display: flex;
+  gap: 5px;
+}
+.mobile-modules #user-form .email-row input {
+  flex: 1;
+}
+.mobile-modules #experience-list .experience-card {
+  display: block;
+  height: auto;
+  padding: 14px;
+  margin: 0;
+}
+.mobile-modules #experience-list .experience-card > * {
+  margin: 5px 0;
+  flex-wrap: wrap;
+}
+.mobile-modules #experience-pagination {
+  height: auto;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mobile-modules
+  #experience-modal
+  :is(.experience-detail-grid, .learning-facts, .learning-comparison, .learning-rounds) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mobile-modules
+  #view-workshop
+  :is(
+    .studio,
+    .studio-content,
+    .studio-grid,
+    .studio-rail,
+    .studio-artboard,
+    .studio-conversation,
+    .studio-chat,
+    .studio-wallpapers,
+    .studio-history
+  ) {
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  overflow: visible;
+  display: block;
+  padding: 0;
+  border: 0;
+}
+.mobile-modules #view-workshop .studio-toolbar {
+  height: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+}
+.mobile-modules #view-workshop .studio-toolbar > :is(h2, small) {
+  display: none;
+}
+.mobile-modules #view-workshop .studio-tabs {
+  display: flex;
+  overflow: auto;
+  flex-basis: 100%;
+  padding: 4px;
+  border-radius: 14px;
+  gap: 4px;
+}
+.mobile-modules #view-workshop .studio-tabs button {
+  flex: none;
+  white-space: nowrap;
+  padding: 7px 12px;
+  border-radius: 11px;
+}
+.mobile-modules #view-workshop .studio-tabs button[aria-selected="true"] {
+  background: var(--m-green);
+  color: white;
+}
+.mobile-modules
+  #view-workshop
+  :is(.studio-toolbar, .studio-rail, .studio-artboard, .studio-conversation, .studio-wallpaper) {
+  margin-bottom: 14px;
+}
+.mobile-modules #view-workshop .studio-design-list {
+  display: flex;
+  overflow: auto;
+}
+.mobile-modules #view-workshop .studio-design-choice {
+  flex: none;
+  width: 172px;
+}
+.mobile-modules #view-workshop :is(.studio-chat, .studio-history) {
+  max-height: 56dvh;
+  overflow: auto;
+}
+.mobile-modules #view-workshop :is(.studio-art-head, .studio-actions, .studio-steps, .studio-composer > div) {
+  flex-wrap: wrap;
+}
+.mobile-modules #view-workshop .studio-preview {
+  min-height: 170px;
+}
+.mobile-modules #view-workshop .studio-wallpapers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 10px;
+}
+.mobile-modules #view-workshop .studio-wallpaper {
+  padding: 10px;
+}
+.mobile-modules #view-workshop .studio-composer {
+  padding: 10px;
+}
+.mobile-modules [class*="studio-"][role="dialog"],
+.mobile-modules dialog[class*="studio"] {
+  max-height: 92dvh;
+  max-width: 96vw;
+  overflow: auto;
+}
+.mobile-modules :is(.ledger-select-menu, .record-pagination) {
+  max-width: 100%;
+  white-space: normal;
+}
+.mobile-modules #toast {
+  max-width: 90vw;
+  white-space: normal;
+}
+
+/* Full-screen task. Keep template IDs and form mounts shared with the desktop workflow. */
+.mobile-modules #detail-drawer.open {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(100vw, 760px);
+  max-width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  background: var(--skin-surface);
+  transform: none;
+  transition: none;
+  --task-gutter: var(--m-gap);
+}
+.mobile-modules #detail-drawer #detail-content {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.mobile-modules #detail-drawer #close-detail {
+  position: absolute;
+  top: calc(4px + env(safe-area-inset-top));
+  left: 7px;
+  right: auto;
+  background: transparent;
+  border: none;
+  color: var(--skin-ink);
+  width: 44px;
+  height: 44px;
+  font-size: 30px;
+  z-index: 5;
+}
+.mobile-modules #detail-drawer .workflow-detail-head {
+  padding: 0 var(--m-gap) 10px;
+  margin: 0;
+  flex: none;
+  display: block;
+  border: none;
+  background: var(--skin-surface);
+  overflow: visible;
+}
+.mobile-modules #detail-drawer .detail-caption {
+  min-height: 52px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 0 9px;
+  padding: 0 0 0 34px;
+  font-size: 17px;
+  letter-spacing: 0;
+}
+.mobile-modules #detail-drawer .detail-caption > span {
+  font-weight: 700;
+  color: var(--skin-ink);
+}
+.mobile-modules #detail-drawer .detail-caption :is(summary, button) {
+  font-size: 14px;
+  min-height: 38px;
+}
+.mobile-modules #detail-drawer .workflow-actions > div {
+  right: 0;
+  left: auto;
+  min-width: 160px;
+}
+.mobile-modules #detail-drawer .workflow-detail-head h2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  font-size: 21px;
+  margin-bottom: 5px;
+  line-height: 1.4;
+  max-height: 18vh;
+}
+.mobile-modules #detail-drawer .workflow-detail-head h2 span {
+  order: 3;
+  flex-basis: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mobile-modules #detail-drawer .workflow-detail-head h2 :is(a, i) {
+  font-size: 14px;
+}
+.mobile-modules #detail-drawer .detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.mobile-modules #detail-drawer .detail-meta span {
+  flex: none;
+  max-width: 100%;
+  white-space: normal;
+  font-size: 12px;
+  padding: 0;
+  background: none;
+}
+.mobile-stage-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 12px;
+  padding: 7px var(--m-gap);
+  background: var(--skin-surface-alt);
+}
+.mobile-stage-picker select,
+.mobile-track-link {
+  border: 0;
+  background: var(--skin-surface);
+  padding: 8px 12px;
+  border-radius: 12px;
+  min-height: 42px;
+  color: var(--skin-ink);
+  max-width: 58%;
+  font: inherit;
+}
+.mobile-stage-picker select {
+  color: white;
+  background: var(--m-green);
+}
+.mobile-task-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mobile-modules #detail-drawer .mobile-task-body .task-tab-panel:not([hidden]) {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px var(--m-gap) 24px;
+}
+.mobile-task-body .mobile-track-heading {
+  font-size: 19px;
+  margin: 22px 0 6px;
+}
+.mobile-modules .mobile-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+  min-height: 56px;
+  padding: 7px 0;
+  width: 100%;
+  text-align: left;
+  color: var(--skin-ink);
+  border: 0;
+  background: none;
+}
+.mobile-step i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--skin-line);
+  background: var(--skin-surface);
+  display: grid;
+  place-items: center;
+  z-index: 1;
+}
+.mobile-step i svg {
+  width: 16px;
+  height: 16px;
+}
+.mobile-step[data-phase="done"] i {
+  color: white;
+  background: var(--m-green);
+  border: none;
+}
+.mobile-step[data-phase="waiting"] i,
+.mobile-step[data-phase="failed"] i {
+  background: #ffede3;
+  border: 5px solid #ff582c;
+}
+.mobile-step:not(:last-child):before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  height: 100%;
+  left: 10px;
+  border-left: 2px solid var(--skin-line);
+}
+.mobile-step[data-phase="done"]:before {
+  border-color: var(--m-green);
+}
+.mobile-step span {
+  flex: 1;
+}
+.mobile-step b {
+  display: block;
+  font-size: 15px;
+}
+.mobile-step small,
+.mobile-step em {
+  color: var(--skin-muted);
+  font-size: 13px;
+  font-style: normal;
+}
+.mobile-actions {
+  display: flex;
+  gap: 10px;
+  position: sticky;
+  bottom: -24px;
+  padding: 14px 0 16px;
+  background: var(--skin-surface);
+  z-index: 2;
+}
+.mobile-actions button {
+  flex: 1;
+}
+.mobile-modules #detail-drawer .workflow-brief {
+  padding: 14px;
+  display: block;
+  border: none;
+  border-radius: 16px;
+  background: var(--skin-success-soft);
+}
+.mobile-modules #detail-drawer .workflow-brief[data-tone="attention"] {
+  background: var(--skin-warning-soft);
+}
+.mobile-modules
+  #detail-drawer
+  :is(
+    .workflow-brief-facts,
+    .workflow-next-action,
+    .workflow-brief-actions,
+    .workflow-projects,
+    .detail-actions,
+    .acceptance-submit-row,
+    .acceptance-assignee,
+    .workflow-stage-head,
+    .workflow-receipt
+  ) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mobile-modules #detail-drawer :is(.workflow-brief-fact, .workflow-next-action, .workflow-brief-main) {
+  height: auto;
+  white-space: normal;
+  margin-top: 6px;
+}
+.mobile-modules #detail-drawer .workflow-brief-copy p {
+  font-size: 15px;
+  line-height: 1.6;
+  display: block;
+  max-height: none;
+  white-space: normal;
+}
+.mobile-modules
+  #detail-drawer
+  :is(
+    .workflow-content,
+    .blocker-brief-grid,
+    .acceptance-verdict,
+    .workflow-facts,
+    .continuation-panel,
+    .governance-grid,
+    .learning-facts,
+    .analysis-grid,
+    .task-repository-grid
+  ) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.mobile-modules
+  #detail-drawer
+  :is(
+    .blocker-brief,
+    .continuation-panel,
+    .supplement-panel,
+    .workflow-panel,
+    .acceptance-panel,
+    .workflow-content
+  ) {
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.mobile-modules #detail-drawer .workflow-content {
+  padding: 0;
+}
+.mobile-modules #detail-drawer .acceptance-panel {
+  padding: 0;
+  border: none;
+}
+.mobile-modules #detail-drawer .acceptance-verdict button {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 12px;
+  padding: 12px;
+}
+.mobile-modules #detail-drawer [data-verdict="passed"][aria-pressed="true"] {
+  background: #e7f6ed;
+  color: #176448;
+  border-color: #257e65;
+}
+.mobile-modules #detail-drawer [data-verdict="failed"][aria-pressed="true"] {
+  background: #ffede3;
+  color: #b33914;
+  border-color: #ff582c;
+}
+.mobile-modules
+  #detail-drawer
+  :is(
+    .acceptance-submit,
+    .continuation-panel button[type="submit"],
+    .supplement-panel button[type="submit"]
+  ) {
+  font-size: 16px;
+  min-height: 50px;
+  width: 100%;
+}
+.mobile-modules #detail-drawer textarea {
+  font-size: 16px;
+  padding: 12px;
+  width: 100%;
+}
+.mobile-modules #detail-drawer .workflow-artifacts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mobile-modules #detail-drawer .artifact-link {
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mobile-modules #detail-drawer :is(.workflow-content pre, .workflow-content table) {
+  overflow: auto;
+  display: block;
+  white-space: pre-wrap;
+}
+.mobile-modules #devcore-stream-panel {
+  inset: 0;
+  margin: auto;
+  width: min(100%, 720px);
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+}
+.mobile-modules :is(#task-action-confirm, #text-artifact-preview, .artifact-preview-shell) {
+  max-width: 96vw;
+  max-height: 90dvh;
+  overflow: auto;
+}
+@media (max-height: 530px) {
+  .mobile-modules #detail-drawer .workflow-detail-head :is(h2, .detail-meta) {
+    display: none;
+  }
+}
+
+/* Theme decorations must not compete with mobile status colors and primary actions. */
+body.mobile-modules #detail-drawer #close-detail:focus {
+  outline: 0;
+}
+body.mobile-modules #detail-drawer .workflow-detail-head h2 span {
+  font-size: 20px !important;
+  line-height: 1.4;
+}
+body.mobile-modules #detail-drawer .workflow-detail-head .detail-meta {
+  max-height: 58px;
+  overflow: auto;
+}
+body.mobile-modules #detail-drawer .detail-caption {
+  padding-left: 44px;
+}
+body.mobile-modules #detail-drawer .task-tab-panel .btn-primary,
+body.mobile-modules :is(#user-modal, #experience-modal, #view-models, .studio-content) .btn-primary {
+  background: #257e65 !important;
+  color: white !important;
+  border: none !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+.mobile-modules #detail-drawer .task-tab-panel .btn-primary:before,
+.mobile-modules #detail-drawer .task-tab-panel .btn-primary:after {
+  display: none;
+}
+.mobile-modules #detail-drawer .workflow-detail-head .detail-caption summary {
+  display: flex;
+  align-items: center;
+  color: var(--m-green);
+}
+.mobile-modules #detail-drawer .workflow-detail-head .workflow-actions > div {
+  position: fixed;
+  top: calc(52px + env(safe-area-inset-top));
+  right: 12px;
+  left: auto;
+  z-index: 40;
+  max-height: 60dvh;
+  overflow: auto;
+  max-width: 90vw;
+}
+.mobile-modules #detail-drawer .continuation-panel,
+.mobile-modules #detail-drawer .supplement-panel {
+  background: transparent !important;
+  border: none;
+  box-shadow: none !important;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mobile-modules #detail-drawer .continuation-marker {
+  order: -1;
+  padding: 14px;
+  border-radius: 14px;
+  background: #e7f6ed !important;
+  color: #176448 !important;
+}
+.mobile-modules #detail-drawer .continuation-marker span {
+  display: none;
+}
+.mobile-modules #detail-drawer .continuation-marker p,
+.mobile-modules #detail-drawer .continuation-marker b {
+  color: #176448 !important;
+}
+.mobile-modules #detail-drawer #continuation-form {
+  padding: 8px;
+  border: none;
+  background: var(--skin-surface) !important;
+}
+.mobile-modules #detail-drawer .blocker-brief {
+  border: none;
+  border-radius: 14px;
+  background: #ffede3;
+  color: #802d10;
+}
+.mobile-modules #detail-drawer .blocker-brief header {
+  padding: 8px;
+}
+.mobile-modules #detail-drawer .blocker-brief header span {
+  display: none;
+}
+.mobile-modules #detail-drawer .acceptance-submit-row {
+  position: sticky;
+  bottom: -16px;
+  padding: 10px 0;
+  background: var(--skin-surface);
+  z-index: 2;
+}
+.mobile-modules #detail-drawer .task-tab-panel[data-panel="acceptance"] .workflow-stage-head {
+  display: none;
+}
+.mobile-modules #detail-drawer .task-tab-panel .acceptance-panel button[data-verdict] {
+  text-align: left;
+  justify-content: flex-start;
+}
+.mobile-modules #detail-drawer .mobile-step {
+  min-height: 54px;
+  font-size: 15px;
+}
+.mobile-modules #detail-drawer .mobile-step em {
+  max-width: 42%;
+  text-align: right;
+}
+.mobile-modules #detail-drawer .mobile-steps .mobile-step > i {
+  flex-shrink: 0;
+}
+.mobile-modules #detail-drawer .mobile-step .orange-avatar {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+.mobile-modules .model-settings-panel {
+  display: flex !important;
+  flex-direction: column;
+  gap: 12px;
+}
+.mobile-modules #view-models :is(.model-settings-fields, .model-settings-intro) {
+  padding: 16px;
+  border-radius: 18px;
+}
+.mobile-modules #view-models :is(.model-settings-fields, .model-settings-intro) h3 {
+  font-size: 20px;
+}
+.mobile-modules #view-models .model-settings-fields {
+  order: -1;
+}
+.mobile-modules #view-workshop .studio-toolbar {
+  border: none;
+  background: none;
+}
+.mobile-modules #view-workshop .studio-tabs {
+  flex-wrap: nowrap;
+}
+.mobile-modules #view-workshop .studio-tabs button {
+  min-height: 44px;
+}
+.mobile-modules #view-analytics .trend-line-chart {
+  min-width: 555px;
+  height: auto;
+}
+.mobile-modules #view-analytics #analytics-trend {
+  overflow-x: auto;
+}
+.mobile-modules :is(.analytics-kpis, .experience-metrics) {
+  border-radius: 17px;
+}
+.mobile-modules #view-experiences #experience-filters {
+  padding: 10px;
+  border-radius: 16px;
+}
+.mobile-modules #view-experiences .experience-metrics b {
+  font-size: 26px;
+}
+.mobile-modules #task-action-confirm[data-action] #confirm-task-action {
+  background: #257e65 !important;
+  color: white !important;
+}
+.mobile-modules
+  #task-action-confirm:is([data-action="cancel"], [data-action="rollback"])
+  #confirm-task-action {
+  background: #bf3e34 !important;
+}
+.mobile-modules .acceptance-heading:has(.mobile-verdict) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mobile-verdict {
+  display: inline-block;
+  width: 64px;
+  height: 64px;
+  flex: none;
+  background: url(mobile-v2/states.webp) 0 0/200% 200% no-repeat;
+}
+.mobile-verdict.repair {
+  background-position: 100% 100%;
+}

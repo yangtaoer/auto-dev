@@ -235,12 +235,19 @@ window.ProjectLearning = (() => {
       session.element.querySelector('.acceptance-form')?.prepend(notice);
       notice.querySelector('button').onclick=()=>{draft.expected_latest_feedback_id=Number(acceptance.latest_feedback_id)||0;draft.idempotency_key=key();notice.remove();};
     }
+    if (document.body.dataset.phoneView && latestRound) {
+      const result = document.createElement('i');
+      result.className = acceptance.status === 'accepted' ? 'mobile-verdict' : 'mobile-verdict repair';
+      result.setAttribute('aria-hidden', 'true');
+      session.element.querySelector('.acceptance-heading').prepend(result);
+    }
     renderAssignee(session);
     bindRequestLinks(session.element);
     const form=session.element.querySelector('.acceptance-form');
     if(form){
       form.querySelectorAll('[data-verdict]').forEach(button=>button.onclick=()=>{
         draft.verdict=button.dataset.verdict;
+        if (document.body.dataset.phoneView && draft.verdict === 'failed') form.querySelector('.acceptance-optional').open = true;
         form.querySelectorAll('[data-verdict]').forEach(choice=>choice.setAttribute('aria-pressed',String(choice===button)));
         form.querySelector('.acceptance-optional').hidden=draft.verdict!=='failed';
         form.querySelector('.acceptance-error').hidden=true;
@@ -251,7 +258,10 @@ window.ProjectLearning = (() => {
       form.onsubmit=event=>{event.preventDefault();submitFeedback(session);};
     }
     session.element.querySelector('.acceptance-start-repair')?.addEventListener('click',async event=>{
-      const button=event.currentTarget,error=session.element.querySelector('.acceptance-repair-error');button.disabled=true;error.hidden=true;
+      const button = event.currentTarget;
+      if (document.body.dataset.phoneView && !await window.mobileConfirm('按本轮未通过的反馈单独发起返修，保留原交付和验收记录。','继续修复')) return;
+      if (!button.isConnected || button.disabled) return;
+      const error=session.element.querySelector('.acceptance-repair-error');button.disabled=true;error.hidden=true;
       session.repairKey=session.repairKey||key();
       try{const result=await api(`/api/requests/${session.request.id}/acceptance/repair`,{method:'POST',body:JSON.stringify({feedback_id:latestRound.id,idempotency_key:session.repairKey})});toast('返修已进入队列');await refresh();await openDetail(result.request.id);}
       catch(err){error.textContent=err.message;error.hidden=false;button.disabled=false;}
@@ -296,9 +306,10 @@ window.ProjectLearning = (() => {
   const linkParams=new URLSearchParams(location.search);
   const requestedId=linkParams.get('request');
   const intakeId=linkParams.get('intake');
-  if(requestedId&&/^[A-Za-z0-9-]{1,80}$/.test(requestedId)){
+  // The mobile workspace starts after the shared task panels are registered.
+  if(!document.body.dataset.phoneView&&requestedId&&/^[A-Za-z0-9-]{1,80}$/.test(requestedId)){
     openDetail(requestedId).then(()=>{if(linkParams.has('acceptance'))TaskDialog.select('acceptance');}).catch(error=>toast(error.message));
-  }else if(intakeId&&/^[A-Za-z0-9-]{1,80}$/.test(intakeId)){
+  }else if(!document.body.dataset.phoneView&&intakeId&&/^[A-Za-z0-9-]{1,80}$/.test(intakeId)){
     api('/api/intakes/'+intakeId).then(({intake})=>{
       if(intake.result_request_id)return openDetail(intake.result_request_id);
       return openRoutingDetail(intake.id,intake.work_item_id,intake.display_status,intake.task_type);

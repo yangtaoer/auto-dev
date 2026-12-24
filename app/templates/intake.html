@@ -35,7 +35,7 @@
     <div class="qa-stage">
       <header class="qa-top">
         <div class="qa-top-title">
-          <a id="workbench" href="{{home}}" aria-label="返回工作台" title="返回工作台">{{icon('home')}}</a>
+          <a id="workbench" data-workspace-back href="{{home}}" aria-label="返回工作台" title="返回工作台">{{icon('home')}}</a>
           <button id="rail" class="flat" aria-label="切换需求历史" title="需求历史"><svg class="qa-icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M9 3v18 M5.5 10v3"/></svg></button>
           <h1>需求助手</h1>
         </div>
@@ -141,7 +141,7 @@
     </div>
   </div>
   {% if mobile_workspace %}
-    {% include 'mobile-nav.html' %}
+    <script src="/static/mobile-shell.js?v={{app_version}}" defer></script>
     {% include 'personal-pat.html' %}
   {% endif %}
   <dialog id="editor" class="qa-organize" aria-labelledby="editHeading">

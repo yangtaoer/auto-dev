@@ -72,6 +72,13 @@ from app.store import RemoteStore  # noqa: E402
 class WorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        # Discovery may have imported app.config before this module set its test environment.
+        overrides = dict(data_dir=Path(TEST_DATA.name), worker_enabled=False, seed_demo=True,
+                         environment="development", redis_url="", runner_token="test-runner-token",
+                         bootstrap_admin_password="admin123", bootstrap_pm_password="pm123456")
+        for name, value in overrides.items():
+            cls.addClassCleanup(object.__setattr__, settings, name, getattr(settings, name))
+            object.__setattr__(settings, name, value)
         cls.client_context = TestClient(app)
         cls.client = cls.client_context.__enter__()
         response = cls.client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})

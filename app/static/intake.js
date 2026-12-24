@@ -94,7 +94,6 @@
   });
   rail(false);
   if(mobile){
-    $('tab-intake').onclick=e=>{e.preventDefault();rail(false);};
     const viewport=window.visualViewport;
     const fit=()=>{
       const typing=document.activeElement?.matches('textarea,input:not([type=radio],[type=checkbox],[type=file])');
