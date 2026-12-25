@@ -364,7 +364,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(next(step for step in detail["steps"] if step["step_code"] == "develop")["name"], "DevCore 问题分析")
         self.assertTrue(any(event["event_type"] == "analysis.delivered" for event in detail["events"]))
         page = self.client.get("/")
-        self.assertIn('id="open-analysis"', page.text)
+        self.assertNotIn('id="open-analysis"', page.text)
+        self.assertIn('id="open-request"', page.text)
+        self.assertIn('>发起任务</button>', page.text)
+        self.assertIn('id="open-intake" href="/requirements"', page.text)
+        self.assertIn('>提交需求</a>', page.text)
         self.assertIn('id="analysis-mode-note"', page.text)
         self.assertIn('value="analysis"', page.text)
 

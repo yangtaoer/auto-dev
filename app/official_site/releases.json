@@ -1,19 +1,19 @@
 {
-  "version": "1.0-Beta.99",
+  "version": "1.0-Beta.100",
   "packages": {
-    "AutoDev-1.0-Beta.99-Android-debug.apk": {
+    "AutoDev-1.0-Beta.100-Android-debug.apk": {
       "bytes": 98791,
-      "sha256": "5ef3a3980c9e48fc6e50296fb2eac75f7b06865f74769f47113b4755c465e3c1",
+      "sha256": "0ecb2193cf95b93172a8ae06bb4356e22c809f72c1159eeac6068b8f646a8caf",
       "media_type": "application/vnd.android.package-archive"
     },
-    "AutoDev-1.0-Beta.99-HarmonyOS-unsigned.hap": {
-      "bytes": 116158,
-      "sha256": "1ee0f8d69831a9fadbc3fb183d5077dc836b1bf89af346860f9eec7a9fe973ab",
+    "AutoDev-1.0-Beta.100-HarmonyOS-unsigned.hap": {
+      "bytes": 116170,
+      "sha256": "d31a63fae32632c7fadb3c5c3aa42a990e162190c619c5412515e2f5237853e9",
       "media_type": "application/octet-stream"
     },
-    "AutoDev-1.0-Beta.99-iOS-Source.zip": {
-      "bytes": 175530,
-      "sha256": "b7831a574d4bf7d545a0875c28a2c2293b22cc16fd64841cb0b6a007837e7cae",
+    "AutoDev-1.0-Beta.100-iOS-Source.zip": {
+      "bytes": 175527,
+      "sha256": "1e4dfb7802434e02e0d3b4647e75e08faf0eb307cdeea3e97e944826068641cd",
       "media_type": "application/zip"
     }
   },
@@ -631,6 +631,21 @@
     "AutoDev-1.0-Beta.98-iOS-Source.zip": {
       "bytes": 175506,
       "sha256": "3281c6e021b107740698f1ff25f07b82ec117e4b60f6b4a9ae8487bd7fbb0404",
+      "media_type": "application/zip"
+    },
+    "AutoDev-1.0-Beta.99-Android-debug.apk": {
+      "bytes": 98791,
+      "sha256": "5ef3a3980c9e48fc6e50296fb2eac75f7b06865f74769f47113b4755c465e3c1",
+      "media_type": "application/vnd.android.package-archive"
+    },
+    "AutoDev-1.0-Beta.99-HarmonyOS-unsigned.hap": {
+      "bytes": 116158,
+      "sha256": "1ee0f8d69831a9fadbc3fb183d5077dc836b1bf89af346860f9eec7a9fe973ab",
+      "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.99-iOS-Source.zip": {
+      "bytes": 175530,
+      "sha256": "b7831a574d4bf7d545a0875c28a2c2293b22cc16fd64841cb0b6a007837e7cae",
       "media_type": "application/zip"
     }
   }

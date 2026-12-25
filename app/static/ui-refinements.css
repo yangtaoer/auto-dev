@@ -165,7 +165,8 @@
   white-space: nowrap;
 }
 .mint-workspace .top-actions .btn .ui-icon { width: 17px; height: 17px; flex: 0 0 auto; }
-.mint-ui.mint-workspace .topbar .top-actions .analysis-launch {
+.mint-ui.mint-workspace .topbar .top-actions .intake-launch {
+  text-decoration: none;
   min-width: 112px;
   padding-inline: 14px;
   letter-spacing: 0;
@@ -174,7 +175,7 @@
   color: var(--skin-success,#39735a);
   box-shadow: 0 1px 2px color-mix(in srgb,var(--skin-ink,#305d46) 6.27%,transparent);
 }
-.mint-ui.mint-workspace .topbar .top-actions .analysis-launch:hover {
+.mint-ui.mint-workspace .topbar .top-actions .intake-launch:hover {
   border-color: var(--skin-line,#7fad93);
   background: var(--skin-surface-alt,#d7ecdd) !important;
   color: var(--skin-muted,#275d47);
@@ -711,7 +712,7 @@ body:has(#text-artifact-preview[open]) { overflow: hidden; }
   .mint-workspace .top-actions { width: 100%; gap: 7px; }
   .mint-workspace .top-actions .btn { min-height: 35px; padding: 7px 9px; font-size: 10px; }
   .mint-workspace .top-actions .btn .ui-icon { width: 15px; height: 15px; }
-  .mint-ui.mint-workspace .topbar .top-actions .analysis-launch { min-width: 99px; padding-inline: 10px; font-size: 11px; }
+  .mint-ui.mint-workspace .topbar .top-actions .intake-launch { min-width: 99px; padding-inline: 10px; font-size: 11px; }
   .mint-workspace .top-actions #open-request { min-width: 119px; font-size: 11px; }
   .mint-workspace .top-actions .profile { margin-left: auto; padding-left: 6px; }
   .mint-workspace :is(#record-filters, #experience-filters) { gap: 10px; padding: 11px; }

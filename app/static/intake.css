@@ -505,3 +505,38 @@ html[data-density=comfortable] .story .response{margin-block:1.7em}
  .story #resolveBox{width:100%;font-size:.82em}
  .story .editorFooter button{flex:1}
 }
+
+/* The review reader replaces the editor without changing the owner's draft. */
+.story .qa-shell[data-review=open] :is(#rail,#saved,#quickNew,#expandPaper,#mobilePat){display:none}
+.story .qa-review-toggle{white-space:nowrap;font-weight:600;color:var(--story-green)}
+.story .qa-review-toggle[aria-expanded=true]{background:var(--story-mint);border-color:var(--story-green)}
+.story .qa-review button.qa-review-item{display:grid;text-align:left;justify-content:normal;padding:10px 8px;background:none;border-color:transparent}
+.story .qa-review button.qa-review-item[aria-current=true]{background:var(--qa-surface);border-color:var(--qa-line);border-inline-start:3px solid var(--story-green)}
+.story .qa-review-item-status[data-status=created]{color:var(--story-green)}
+.story .qa-review-user-filter select{color:var(--qa-ink);background:var(--qa-surface)}
+.story .qa-review-transcript{grid-template-columns:minmax(0,1fr);line-height:1.65;overflow-wrap:anywhere}
+.story .qa-review-transcript .userText{margin-top:1em}
+.story .qa-review-transcript .response{margin:1.1em 0 .5em}
+.story .reviewQuestion{color:var(--story-green);font-weight:600}
+.story .reviewSummary{display:flex;gap:10px;flex-wrap:wrap;align-items:start;margin-bottom:10px}
+.story .reviewSummary details{flex:1 1 auto;background:var(--qa-surface);border:1px solid var(--qa-line);border-radius:var(--qa-radius);padding:0 14px}
+.story .reviewSummary details[open]{flex-basis:100%;padding-bottom:12px}
+.story .reviewSummary summary{padding:10px 0;cursor:pointer;color:var(--story-green);font-size:.9em;font-weight:650}
+.story .reviewSummary h3{margin:12px 0 4px;font-size:1em}
+.story .reviewSummary :is(p,ol){margin:4px 0;font-size:.94em;white-space:pre-wrap}
+.story .reviewSummary ol{padding-left:1.6em}
+.story .reviewEvent{display:grid;grid-template-columns:auto 1fr auto;gap:12px;padding:8px 0;border-top:1px solid var(--qa-line);font-size:.88em}
+.story .reviewEvent :is(time,span:last-child){color:var(--qa-muted);font-variant-numeric:tabular-nums}
+@media(min-width:821px){.story .qa-review-back{display:none}}
+@media(max-width:1120px){
+  .story .qa-review-toggle{padding-inline:9px;font-size:.85em}
+  .story .qa-review-toggle .qa-icon{display:none}
+  .story .qa-top-controls:has(.qa-review-toggle) #saved{display:none}
+}
+@media(max-width:750px){
+  .story .qa-review-toggle{padding-inline:7px;font-size:13px;min-height:35px}
+  .story .qa-review-thread{padding-bottom:env(safe-area-inset-bottom)}
+  .story .qa-review-context-inner{padding-block:6px}
+  .story .qa-review-context-info h3{font-size:.97em}
+  .story .reviewSummary details{padding-inline:10px}
+}

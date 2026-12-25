@@ -979,7 +979,15 @@
   window.addEventListener('popstate', () => openFromUrl());
   setHistory(false);
   updateAccent();
-  if (reviewPanel) window.initProjectQaReview({request, makeTurn, closePreview, element, button});
+  if (reviewPanel) window.initConversationReview({
+    request, closePreview, element, button, workspace: $('qa-chat'),
+    subject: '问答', endpoint: '/api/project-qa/review/conversations',
+    renderDetail(transcript, {conversation, turns}) {
+      const target = {id: conversation.id, readOnly: true};
+      transcript.replaceChildren(...turns.map(turn => makeTurn(target, turn)));
+      return turns.length;
+    },
+  });
   const initial = new URLSearchParams(location.search);
   if (mobileWorkspace && reviewPanel && initial.get('review') === '1') $('qa-review-toggle').click();
   openFromUrl();

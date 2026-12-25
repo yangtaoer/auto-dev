@@ -39,7 +39,7 @@ html[data-theme] .mint-workspace .nav-item.active .nav-index{color:var(--skin-ac
 html[data-theme] .mint-workspace .sidebar-foot{border-color:var(--skin-line)}
 html[data-theme] .mint-workspace :is(.sidebar-edition,.version-chip,.workspace-name,.eyebrow,.section-summary,.section-heading .section-summary){color:var(--skin-muted)}
 html[data-theme] .mint-workspace .topbar{border-color:var(--skin-line)}
-html[data-theme] .mint-workspace .topbar .top-actions .analysis-launch{color:var(--skin-success)!important}
+html[data-theme] .mint-workspace .topbar .top-actions .intake-launch{color:var(--skin-success)!important}
 html[data-theme] .mint-workspace :is(.platform-version,.project-guide-count,.project-guide-trigger b){background:var(--skin-surface-alt);color:var(--skin-muted);border-color:var(--skin-line)}
 html[data-theme] .mint-workspace .profile{border-color:var(--skin-line)}
 html[data-theme] .mint-workspace .profile :is(b,button){color:var(--skin-ink)}

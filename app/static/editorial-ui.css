@@ -1579,8 +1579,8 @@ select { color-scheme: light; }
 }
 
 /* Problem analysis: a read-only evidence desk inside the operational system. */
-.analysis-launch { border-color: #276b5b !important; color: #1d5e50 !important; background: #dcebe4 !important; }
-.analysis-launch:hover { border-color: var(--editorial-ink) !important; color: var(--editorial-ink) !important; background: #c7dfd4 !important; }
+.intake-launch { border-color: #276b5b !important; color: #1d5e50 !important; background: #dcebe4 !important; }
+.intake-launch:hover { border-color: var(--editorial-ink) !important; color: var(--editorial-ink) !important; background: #c7dfd4 !important; }
 .task-type-selector { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .task-type-choice { position: relative; display: grid; grid-template-columns: 44px minmax(0,1fr) auto; align-items: center; gap: 12px; min-height: 92px; padding: 14px; border: 1px solid #aaa397; background: #fffdf7; cursor: pointer; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
 .task-type-choice input { position: absolute; opacity: 0; pointer-events: none; }

@@ -85,7 +85,7 @@ html{background:var(--skin-surface-alt,#f4f4ec)}
 .workspace-name{color:var(--skin-muted,#799096);font:9px/1.7 Bahnschrift,var(--sans);letter-spacing:.1em}
 .mint-workspace .top-actions{display:flex;gap:13px;flex-shrink:0;align-items:center;min-width:0}
 .mint-workspace .top-actions .btn{font-size:12px;min-height:36px;padding:8px 13px}
-.mint-workspace .analysis-launch{border:0;background:none;padding-inline:0!important}
+.mint-workspace .intake-launch{border:0;background:none;padding-inline:0!important}
 .mint-workspace .profile{padding:0 0 0 13px;display:grid;grid-template-columns:28px auto 22px;gap:6px;border:0;border-left:1px solid var(--skin-line,#b9cbc4);min-width:0}
 .mint-workspace .avatar{width:28px;height:28px;border-radius:50%;background:var(--skin-surface-alt,#dce8e3);color:var(--skin-ink,#173d40);font-size:12px}
 .mint-workspace .profile b{color:var(--skin-ink,#1c4146);font-size:11px;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -510,7 +510,7 @@ html{background:var(--skin-surface-alt,#f4f4ec)}
 .mint-ui .experience-detail-aside .learning-summary{display:flex;flex-wrap:wrap;gap:17px;margin:0 0 13px;padding:18px;background:var(--skin-surface-alt,#eef7ed)}.mint-ui .experience-detail-aside .learning-summary>b{font-size:42px;line-height:1}.mint-ui .experience-detail-aside .learning-summary>span{font-size:13px}.mint-ui .experience-detail-aside .learning-summary button{margin:0;padding:0;font-size:13px}
 .mint-ui .experience-detail-aside .learning-status-form>label>span{font-size:14px;color:var(--skin-muted,#244e59)}.mint-ui .experience-detail-aside .learning-status-form .btn{background:var(--skin-accent,#ff6635);color:white;border:0;justify-self:end;padding:12px 20px}.mint-ui .experience-detail-aside .learning-round{margin:8px 0;border-color:var(--skin-line,#dce8dd)}.mint-ui .experience-detail-aside .learning-round summary{padding:11px;font-size:12px;flex-wrap:wrap;gap:6px}
 @media(max-width:700px){.mint-ui #user-form>label:not(.toggle-line),.mint-ui #user-form>.field-block,.experience-detail-layout{grid-template-columns:1fr}.mint-ui #user-form .add-email{grid-column:1}.mint-ui #user-form .field-label{padding:0}.mint-ui .experience-modal{padding:20px;max-height:96dvh;width:96vw}.mint-ui .experience-detail-heading h2{font-size:24px}}
-.mint-workspace .top-actions .analysis-launch{background:none!important}
+.mint-workspace .top-actions .intake-launch{background:none!important}
 .mint-workspace #record-filters{display:grid;grid-template-columns:minmax(220px,2fr) repeat(4,minmax(120px,1fr));gap:14px 18px;padding:17px 20px;margin:0 0 18px;flex:0 0 auto;border:1px solid var(--skin-line,#d5e0d6);border-radius:6px}
 .mint-workspace #record-filters label{min-width:0;margin:0;gap:6px}
 .mint-workspace #record-filters label>span{font-size:12px!important;color:var(--skin-muted,#67828a)!important}

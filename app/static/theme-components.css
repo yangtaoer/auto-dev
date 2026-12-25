@@ -198,7 +198,7 @@ html[data-theme=workshop-custom] .mint-ui :is(.btn,.appearance-trigger,.ledger-s
 html[data-theme=workshop-custom] .mint-ui :is(.btn-primary,#open-request,.btn-primary#request-submit-button){background:var(--skin-accent);color:var(--skin-primary-ink);border-color:var(--skin-accent);background-image:none}
 html[data-theme=workshop-custom] .mint-ui :is(.btn-primary,#open-request):hover{background:var(--skin-accent-hover);border-color:var(--skin-accent-hover);color:var(--skin-primary-ink)}
 html[data-theme=workshop-custom] .mint-ui .btn-secondary:hover{background:var(--skin-hover);border-color:var(--skin-accent)}
-html[data-theme=workshop-custom] .mint-workspace .topbar .top-actions .analysis-launch{color:var(--skin-button-ink)!important}
+html[data-theme=workshop-custom] .mint-workspace .topbar .top-actions .intake-launch{color:var(--skin-button-ink)!important}
 html[data-theme=workshop-custom] .mint-ui .btn-danger{background:var(--skin-danger-soft);color:var(--skin-danger);border-color:var(--skin-danger)}
 html[data-theme=workshop-custom] .mint-ui .btn-ghost{background:transparent;box-shadow:none;border-color:transparent;color:var(--skin-muted)}
 html[data-theme=workshop-custom] .mint-ui :is(input,textarea,select):not([type=checkbox]):not([type=radio]):not([type=hidden]){background:var(--skin-field-bg);background-image:none;color:var(--skin-field-ink);border:1px solid var(--skin-field-border);border-radius:var(--skin-field-radius);box-shadow:none}

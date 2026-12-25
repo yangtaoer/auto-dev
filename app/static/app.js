@@ -1404,7 +1404,6 @@ function requestAction(){
 function setRequestTaskType(taskType='development'){
   const form=document.querySelector('#request-form'),analysis=taskType==='analysis',radio=form.querySelector(`[name="task_type"][value="${taskType}"]`);
   if(radio)radio.checked=true;
-  document.querySelector('#request-modal-title').textContent=analysis?'发起问题分析':'发起自主研发';
   document.querySelector('#request-modal-eyebrow').textContent=analysis?'问题诊断 / NEW ANALYSIS RUN':'新研发任务 / NEW DEVELOPMENT RUN';
   document.querySelector('#request-modal-description').textContent=analysis?'输入 TFS 用户情景编号，系统会结合代码、TFS 附件、配置、日志和本机开发库形成可复核的问题分析报告。':'已有 TFS 编号可直接发起研发。还没建单时，可先用需求助手整理需求，创建后带回编号。';
   document.querySelector('#request-delivery-block').hidden=analysis;
@@ -1433,8 +1432,7 @@ function openCreatedStory(){
 }
 window.addEventListener('hashchange',openCreatedStory);
 openCreatedStory();
-document.querySelector('#open-request').onclick=()=>openRequestModal('development');
-document.querySelector('#open-analysis').onclick=()=>openRequestModal('analysis');
+document.querySelector('#open-request').onclick=()=>openRequestModal();
 document.querySelectorAll('[name="task_type"]').forEach(input=>input.addEventListener('change',()=>setRequestTaskType(input.value)));
 document.querySelector('#logout').onclick=async()=>{await api('/api/auth/logout',{method:'POST'});location.href='/login'};
 function updateRecentKeyword(event){if(event.isComposing)return;state.recentFilters.keyword=event.currentTarget.value;renderRecentTasks()}

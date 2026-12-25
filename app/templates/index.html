@@ -105,7 +105,9 @@
               <div class="project-guide-list" id="project-guide-list"><div class="project-guide-loading">正在读取项目目录…</div></div>
             </section>
           </div>
-          <span class="clock" id="clock" hidden></span><button class="btn btn-secondary analysis-launch" id="open-analysis"><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#search"></use></svg>问题分析</button><button class="btn btn-primary" id="open-request"><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#plus"></use></svg>发起自主研发</button>
+          <span class="clock" id="clock" hidden></span>
+          <a class="btn btn-secondary intake-launch" id="open-intake" href="/requirements"><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#clipboard"/></svg>提交需求</a>
+          <button class="btn btn-primary" id="open-request" type="button" aria-haspopup="dialog" aria-controls="request-modal" title="自主研发或问题分析"><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#plus"/></svg>发起任务</button>
           <button class="appearance-trigger" id="open-appearance" type="button" title="选择个人主题" aria-label="选择个人主题"><span class="appearance-trigger-icon" aria-hidden="true">◐</span><span id="appearance-current-name">{{ appearance_theme.name|default('薄荷花园') }}</span></button>
           <button class="profile" type="button" id="profile-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="profile-menu">
             <span class="avatar">{{ user.display_name[0] }}</span>
@@ -230,7 +232,7 @@
       <button class="modal-close" data-close aria-label="关闭新任务">×</button>
       <header class="request-form-heading">
         <p class="eyebrow" id="request-modal-eyebrow">新任务 / NEW AUTONOMOUS RUN</p>
-        <h2 id="request-modal-title">发起自主研发</h2>
+        <h2 id="request-modal-title">发起任务</h2>
         <p class="muted" id="request-modal-description">输入 TFS 用户情景编号，系统会自动识别一个或多个项目，并统一完成研发、审核与交付。</p>
       </header>
       <form id="request-form" class="form-grid">

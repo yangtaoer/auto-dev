@@ -1,0 +1,38 @@
+<section class="qa-review" id="qa-review" aria-label="{{ review_subject }}审阅" data-panel="list" hidden>
+  <aside class="qa-review-library" aria-labelledby="qa-review-title">
+    <div class="qa-review-library-head">
+      <h2 id="qa-review-title">{{ review_subject }}审阅</h2>
+      <button class="qa-control qa-icon-only" type="button" id="qa-review-refresh" aria-label="刷新审阅列表" title="刷新审阅列表">{{ icon('refresh') }}</button>
+    </div>
+    <label class="qa-search">
+      {{ icon('search') }}
+      <input type="search" id="qa-review-search" placeholder="{{ review_search }}" aria-label="{{ review_search }}" maxlength="140">
+    </label>
+    <label class="qa-review-user-filter" for="qa-review-user">
+      <span>用户</span>
+      <select class="qa-control" id="qa-review-user"><option value="">全部用户</option></select>
+    </label>
+    <div class="qa-review-library-scroll" id="qa-review-list-scroll">
+      <p class="qa-review-note" id="qa-review-list-status" role="status" hidden></p>
+      <ul class="qa-review-list" id="qa-review-list" aria-label="可审阅的会话"></ul>
+      <button class="qa-control qa-review-more" type="button" id="qa-review-more" hidden>加载更多</button>
+    </div>
+  </aside>
+  <section class="qa-review-reader" aria-label="会话详情">
+    <header class="qa-review-context" id="qa-review-context" hidden>
+      <div class="qa-review-context-inner">
+        <button class="qa-control qa-review-back" type="button" id="qa-review-back">{{ icon('arrow-right') }} 会话列表</button>
+        <span class="qa-review-avatar" id="qa-review-avatar" aria-hidden="true"></span>
+        <div class="qa-review-context-info">
+          <h3 id="qa-review-conversation-title" tabindex="-1"></h3>
+          <p id="qa-review-conversation-meta"></p>
+        </div>
+        <span class="qa-review-readonly">{{ icon('lock') }} 只读</span>
+      </div>
+    </header>
+    <div class="qa-review-thread" id="qa-review-thread" tabindex="0" aria-label="{{ review_subject }}内容">
+      <p class="qa-review-note" id="qa-review-thread-status" role="status">选择一条会话查看{{ review_subject }}详情。</p>
+      <div class="qa-review-transcript" id="qa-review-turns"></div>
+    </div>
+  </section>
+</section>

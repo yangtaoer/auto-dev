@@ -79,7 +79,10 @@
             <div class="meta"><i class="sprig" aria-hidden="true"></i>{{ '管理工作台' if admin else '我的工作台' }}</div>
             <h1 id="home-title" tabindex="-1"></h1>
             <a class="total" href="#inbox"><b class="num" id="pending-count">—</b> 件待{{ '确认' if admin else '处理' }}{{ icon('next') }}</a>
-            <a class="primary hot" href="#submit">{{ icon('plus') }}发起任务</a>
+            <div class="home-actions">
+              <a class="primary hot" href="#submit">{{ icon('plus') }}发起任务</a>
+              <a id="entry-intake" href="/mobile/?view=intake">{{ icon('edit') }}提交需求</a>
+            </div>
             {% if user %}<img src="/static/mobile-v2/{{ 'admin' if admin else 'pm' }}.webp" alt="小橙子">{% endif %}
           </div>
           <div class="shorts">
@@ -87,7 +90,7 @@
             {{ entry('stats','/mobile/?view=analytics',3,'统计看板') }}
             {{ entry('people','/mobile/?view=users',4,'账号管理') }}
             {% else %}
-            {{ entry('intake','/mobile/?view=intake',0,'需求助手') }}
+            {{ entry('recent','#records',9,'交付记录') }}
             {{ entry('qa','/mobile/?view=qa',1,'系统问答') }}
             {% endif %}
             {{ entry('release','/mobile/?view=release',2,'系统发版') }}
@@ -133,6 +136,7 @@
               {{ entry('users','/mobile/?view=users',4,'账号管理','人员 权限') }}
               {{ entry('models','/mobile/?view=models',14,'研发设置','模型 思考深度') }}
               {{ entry('review','/mobile/?view=qa&review=1',15,'问答审阅') }}
+              {{ entry('story-review','/mobile/?view=intake&review=1',0,'需求审阅','需求助手 使用记录 对话') }}
             </div></section>
             {% endif %}
             <section class="set"><h2>个性与账号</h2><div class="grid">

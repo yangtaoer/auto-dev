@@ -384,6 +384,15 @@
     });
     target.append(box);markPending();
   }
+  function documentSections(target,d,previous) {
+    for(const [key,name] of [['background','需求背景'],['scope','适用范围']]){
+      if(!d[key])continue;
+      target.append(node('h3',name),node('p',d[key],previous&&previous[key]!==d[key]?'changed':''));
+    }
+    const list=node('ol');
+    for(const line of d.checks||[])list.append(node('li',line,previous&&!previous.checks?.includes(line)?'changed':''));
+    if(list.children.length)target.append(node('h3','需求与验收'),list);
+  }
   function docView(animate) {
     const target=$('doc'),d=draft.document;
     paperWriter.cancel();
@@ -405,13 +414,7 @@
     if(draft.locked&&!draft.created_item&&!busy())target.append(node('p','创建结果未确认，请联系管理员核对，避免重复创建。','pendingText'));
     if(!d.title)target.append(node('p',busy()?'正在整理第一版草稿…':'可以继续对话，也可以点击编辑直接填写。'));
     else target.append(node('h2',d.title));
-    for (const [key,name] of [['background','需求背景'],['scope','适用范围']]){
-      if(!d[key])continue;
-      target.append(node('h3',name),node('p',d[key],changed&&lastDoc?.[key]!==d[key]?'changed':''));
-    }
-    const list=node('ol');
-    for(const line of d.checks||[])list.append(node('li',line,changed&&!lastDoc?.checks?.includes(line)?'changed':''));
-    if(list.children.length)target.append(node('h3','需求与验收'),list);
+    documentSections(target,d,changed?(lastDoc||{}):null);
     if(pending.length)pendingList(target);
     if(d.title&&draft.blockers.length&&!pending.length)target.append(node('div',draft.blockers.join('，'),'pendingText'));
     if(!pending.length)$('draftTab').textContent='需求草稿';
@@ -559,6 +562,19 @@
     };
     tick();waitClock=setInterval(tick,1000);
   }
+  function userMessage(m) {
+    const bubble=node('div',m.text,'userText');
+    if(m.answers?.length){
+      const detail=node('details',null,'batchAnswers');
+      detail.append(node('summary','查看确认明细'));
+      m.answers.forEach(({question,answer},index)=>{
+        detail.append(node('b',(index+1)+'. '+question),node('p',answer));
+      });
+      bubble.append(detail);
+    }
+    if(m.files?.length)bubble.append(node('div','附件　'+m.files.join('、')));
+    return bubble;
+  }
   function conversation(follow=true,stage='',animate=false) {
     const list=$('dialogue');
     const top=list.scrollTop;
@@ -569,17 +585,7 @@
     let answer;
     draft?.messages.forEach((m,i)=>{
       if(m.role==='user'){
-        const b=node('div',m.text,'userText');
-        if(m.answers?.length){
-          const detail=node('details',null,'batchAnswers');
-          detail.append(node('summary','查看确认明细'));
-          m.answers.forEach(({question,answer},index)=>{
-            detail.append(node('b',(index+1)+'. '+question),node('p',answer));
-          });
-          b.append(detail);
-        }
-        if(m.files?.length)b.append(node('div','附件　'+m.files.join('、')));
-        list.append(b);return;
+        list.append(userMessage(m));return;
       }
       const wrapper=node('div',null,'response'),el=node('div');
       wrapper.append(node('span',null,'orange-avatar'),el);
@@ -949,6 +955,64 @@
     submit('create','',{review_id:r.id,confirmed:true,allow_duplicate:!!$('allowDuplicate')?.checked,
           as_new:!!$('asNew')?.checked,fields});
   };
+  // Keep the administrator's own draft, pending answers and event stream separate.
+  function reviewDetail(target,{conversation,document:doc,messages,pending,activity},timeLabel) {
+    const kinds={ask:'梳理需求',research:'深入核实',import:'导入 TFS',review:'提交前核对',create:'创建 TFS'};
+    const states={queued:'排队中',running:'处理中',failed:'未完成',completed:'已完成'};
+    const summary=node('div',null,'reviewSummary');
+    if(doc.title||pending.length){
+      const paper=node('details');
+      paper.append(node('summary',conversation.created_item?'已提交的需求':'当前需求草稿'));
+      if(doc.title)paper.append(node('h3',doc.title));
+      documentSections(paper,doc);
+      if(pending.length){
+        const list=node('ol');
+        for(const question of pending)list.append(node('li',question));
+        paper.append(node('h3','待确认事项'),list);
+      }
+      paper.open=!messages.length;
+      summary.append(paper);
+    }
+    if(activity.length){
+      const log=node('details');
+      log.append(node('summary','使用记录（'+activity.length+'）'));
+      for(const job of activity){
+        const event=node('div',null,'reviewEvent');
+        event.append(node('time',timeLabel(job.created_at)),node('span',kinds[job.kind]||job.kind),
+          node('span',states[job.status]||job.status));
+        log.append(event);
+      }
+      log.open=!messages.length;
+      summary.append(log);
+    }
+    target.replaceChildren(summary);
+    if(conversation.imported_id)target.append(node('p','导入自 TFS #'+conversation.imported_id,'qa-review-note'));
+    if(!messages.length)target.append(node('p','这条需求暂无已保存的对话。','qa-review-note'));
+    let turns=0;
+    messages.forEach((m,i)=>{
+      if(m.role==='user'){
+        target.append(userMessage(m));
+        return;
+      }
+      turns++;
+      const response=node('div',null,'response'),body=node('div');
+      body.append(node('strong','DevCore'),node('p',m.text));
+      const next=messages[i+1];
+      const question=next?.answer_to||m.question;
+      if(question&&!next?.answers?.length)body.append(node('p',question,'reviewQuestion'));
+      response.append(node('span',null,'orange-avatar'),body);
+      target.append(response);
+    });
+    return turns;
+  }
+  if($('qa-review')){
+    window.initConversationReview({
+      request,button,element:(tag,cls,text)=>node(tag,text,cls),workspace:$('work'),
+      subject:'需求',endpoint:api+'/review/conversations',renderDetail:reviewDetail,
+      labels:{created:'已创建',draft:'草稿',locked:'待核对',pending:'待确认',queued:'排队中',running:'处理中'},
+    });
+    if(new URLSearchParams(location.search).get('review')==='1')$('qa-review-toggle').click();
+  }
   index().then(()=>openDraft(new URL(location.href).searchParams.get('draft'),true)).catch(error);
   setInterval(()=>{if(!document.hidden&&!busy())index().catch(()=>{});},30000);
 })();

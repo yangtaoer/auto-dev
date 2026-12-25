@@ -98,6 +98,173 @@ class StoryTests(unittest.TestCase):
         )
         return self.draft()
 
+    def test_admin_story_review_is_separate_read_only_and_redacted(self):
+        endpoint = "/api/stories/review/conversations"
+        item = self.populate()
+        detail = endpoint + "/" + item["id"]
+        for url in ("/requirements", "/mobile/?view=intake"):
+            self.assertNotIn('id="qa-review-toggle"', self.client.get(url).text)
+        self.assertEqual(self.client.get(endpoint).status_code, 403)
+        self.assertEqual(self.client.get(detail).status_code, 403)
+        messages = item["messages"] + [
+            {
+                "role": "user",
+                "text": "已确认 2 项需求",
+                "files": ["统计规则.txt"],
+                "answers": [
+                    {"question": "需要去重吗？", "answer": "按业务编号去重"},
+                    {"question": "导出范围？", "answer": "所有页"},
+                ],
+            },
+            {
+                "role": "assistant",
+                "text": "已补充跨页合并",
+                "question": {"text": "需要分组吗？"},
+                "internal": "private metadata",
+            },
+        ]
+        doc = {**item["document"], "background": "已有月报，密码：private-password"}
+        with db.transaction() as conn:
+            conn.execute(
+                """UPDATE story_drafts SET messages=?,document=?,pending=?,review=?,sources=?,
+                            created_item=713579,locked=1 WHERE id=?""",
+                (
+                    intake.dump(messages),
+                    intake.dump(doc),
+                    intake.dump(["需要分组吗？"]),
+                    '{"identity":"private identity"}',
+                    '[{"fact":"private evidence"}]',
+                    item["id"],
+                ),
+            )
+            conn.execute(
+                """UPDATE story_jobs SET payload=?,token=?,partial=? WHERE draft_id=?""",
+                (
+                    '{"text":"private job"}',
+                    "private token",
+                    "private partial",
+                    item["id"],
+                ),
+            )
+        before = self.draft()
+        self.client.cookies.clear()  # The mobile route refreshed the PM's scoped session.
+        self.login(self.admin)
+        for url in ("/requirements", "/mobile/?view=intake"):
+            page = self.client.get(url)
+            self.assertIn('id="qa-review-toggle"', page.text)
+            self.assertIn("需求审阅", page.text)
+        self.assertIn('id="entry-story-review"', self.client.get("/mobile/").text)
+        self.assertEqual(self.client.get("/api/stories").json()["drafts"], [])
+        self.assertEqual(self.client.get(self.path).status_code, 404)
+        listing = self.client.get(endpoint)
+        self.assertIn("no-store", listing.headers["cache-control"])
+        result = listing.json()
+        self.assertEqual(result["owners"][0]["conversation_count"], 1)
+        self.assertEqual(result["conversations"][0]["latest_status"], "created")
+        self.assertNotIn("messages", result["conversations"][0])
+        self.assertEqual(
+            result["conversations"][0]["project_name"], self.project["name"]
+        )
+        for term in (
+            "跨页合并",
+            "按业务编号去重",
+            self.pm["username"].upper(),
+            "#713579",
+        ):
+            rows = self.client.get(
+                endpoint, params={"search": term, "owner_id": self.pm["id"]}
+            )
+            self.assertEqual(
+                [d["id"] for d in rows.json()["conversations"]], [item["id"]]
+            )
+        self.assertFalse(
+            self.client.get(endpoint, params={"owner_id": self.admin["id"]}).json()[
+                "conversations"
+            ]
+        )
+        response = self.client.get(detail)
+        self.assertIn("no-store", response.headers["cache-control"])
+        reviewed = response.json()
+        self.assertEqual(reviewed["messages"][2]["answers"], messages[2]["answers"])
+        self.assertEqual(reviewed["messages"][2]["files"], ["统计规则.txt"])
+        self.assertEqual(reviewed["messages"][3]["question"], "需要分组吗？")
+        self.assertEqual(reviewed["activity"][0]["kind"], "ask")
+        self.assertEqual(reviewed["document"]["checks"], DOC["checks"])
+        self.assertNotIn("private", response.text)
+        self.assertEqual(self.client.patch(detail, json={}).status_code, 405)
+        self.assertEqual(
+            self.client.patch(
+                self.path, json={"revision": before["revision"], "document": DOC}
+            ).status_code,
+            404,
+        )
+        self.assertEqual(self.client.post(self.path + "/stop").status_code, 404)
+        self.assertEqual(
+            self.client.post(
+                self.path + "/jobs",
+                json={
+                    "kind": "ask",
+                    "id": str(uuid4()),
+                    "revision": before["revision"],
+                    "text": "修改",
+                },
+            ).status_code,
+            404,
+        )
+        self.client.cookies.clear()
+        self.login(self.pm)
+        self.assertEqual(self.draft(), before)
+
+    def test_admin_story_review_filters_shells_own_drafts_and_pages_by_owner(self):
+        from app.services import intake_review
+
+        endpoint = "/api/stories/review/conversations"
+        ids = [str(uuid4()) for _ in range(3)]
+        with db.transaction() as conn:
+            for i, identifier in enumerate(ids):
+                owner = self.admin if i == 0 else self.pm
+                now = db.utc_now()
+                conn.execute(
+                    """INSERT INTO story_drafts
+                    (id,owner_id,project_key,title,document,created_at,updated_at)
+                    VALUES (?,?,?,?,?,?,?)""",
+                    (
+                        identifier,
+                        owner["id"],
+                        self.project["project_key"],
+                        "手动保存" + str(i),
+                        intake.dump(DOC),
+                        now,
+                        now,
+                    ),
+                )
+        self.login(self.admin)
+        self.assertEqual(self.client.get(endpoint + "/" + ids[0]).status_code, 404)
+        self.assertEqual(
+            self.client.get(endpoint + "/" + self.path.split("/")[-1]).status_code, 404
+        )
+        with patch.object(intake_review, "PAGE_SIZE", 1):
+            first = self.client.get(endpoint).json()
+            second = self.client.get(endpoint, params={"offset": 1}).json()
+        self.assertTrue(first["has_more"])
+        self.assertFalse(second["has_more"])
+        self.assertEqual(
+            {first["conversations"][0]["id"], second["conversations"][0]["id"]},
+            set(ids[1:]),
+        )
+        self.assertEqual(
+            self.client.get(endpoint, params={"offset": -1}).status_code, 422
+        )
+        self.assertEqual(
+            self.client.get(endpoint, params={"search": "无匹配记录"}).json()[
+                "conversations"
+            ],
+            [],
+        )
+        self.client.cookies.clear()
+        self.assertEqual(self.client.get(endpoint).status_code, 401)
+        self.assertEqual(self.client.get(endpoint + "/" + ids[1]).status_code, 401)
+
     def test_reload_exposes_only_the_owners_redacted_pending_answer(self):
         queued = self.submit(text="月报新增合计，密码：不要回显").json()["job"]
         self.assertEqual(queued["text"], "月报新增合计，密码〔已隐藏〕")

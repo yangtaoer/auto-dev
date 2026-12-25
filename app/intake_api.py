@@ -15,6 +15,7 @@ from fastapi import (
     Depends,
     File,
     HTTPException,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -27,9 +28,10 @@ from starlette.concurrency import run_in_threadpool
 
 from .config import settings
 from .db import get_session_user, row, rows, transaction, utc_now
-from .main import current_user, learning_call, runner_auth, templates
+from .main import admin_user, current_user, learning_call, runner_auth, templates
 from .services import (
     intake as domain,
+    intake_review,
     project_qa_material as material,
     ui_media,
     ui_preferences,
@@ -178,6 +180,26 @@ def index(actor: Actor):
             (actor["id"],),
         ),
     }
+
+
+@router.get("/api/stories/review/conversations")
+def review_conversations(
+    response: Response,
+    actor: Annotated[dict, Depends(admin_user)],
+    owner_id: Annotated[int | None, Query(gt=0)] = None,
+    search: Annotated[str, Query(max_length=140)] = "",
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    response.headers.update(PRIVATE)
+    return intake_review.conversations(actor["id"], owner_id, search, offset)
+
+
+@router.get("/api/stories/review/conversations/{identifier}")
+def review_conversation(
+    identifier: UUID, response: Response, actor: Annotated[dict, Depends(admin_user)]
+):
+    response.headers.update(PRIVATE)
+    return learning_call(intake_review.detail, actor["id"], str(identifier))
 
 
 class Identify(BaseModel, extra="forbid"):

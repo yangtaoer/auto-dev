@@ -816,13 +816,40 @@ input[type="radio"] {
   margin-left: -2px;
 }
 .phone .hero .primary {
-  padding: 0 20px;
+  max-width: none;
+  width: auto;
+  padding: 0 12px;
   gap: 6px;
   min-height: 48px;
   border-radius: 15px;
-  margin-top: 6px;
-  font-size: 19px;
+  margin-top: 0;
+  font-size: 17px;
   font-weight: 700;
+}
+.phone .home-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+.phone .hero img {
+  height: 132px;
+}
+.phone .home-actions #entry-intake {
+  gap: 6px;
+  border-radius: 15px;
+  border: 1px solid #bcd9ca;
+  color: var(--teal);
+  background: #f1faf4;
+  font-size: 17px;
+  font-weight: 700;
+}
+.phone .home-actions #entry-intake:active {
+  background: #dcefe3;
+}
+.phone .home-actions svg {
+  width: 19px;
+  height: 19px;
 }
 .primary,
 .circle {

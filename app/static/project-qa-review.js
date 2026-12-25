@@ -1,7 +1,10 @@
 (() => {
   'use strict';
 
-  window.initProjectQaReview = ({request, makeTurn, closePreview, element, button}) => {
+  window.initConversationReview = ({
+    request, element, button, workspace, endpoint, subject, renderDetail,
+    closePreview = () => {}, labels = {},
+  }) => {
     const $ = id => document.getElementById(id);
     const panel = $('qa-review');
     const toggle = $('qa-review-toggle');
@@ -14,14 +17,13 @@
     const reader = $('qa-review-thread');
     const transcript = $('qa-review-turns');
     const compact = matchMedia('(max-width: 820px)');
-    const endpoint = '/api/project-qa/review/conversations';
     const date = new Intl.DateTimeFormat('zh-CN', {
       month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
       hourCycle: 'h23', timeZone: 'Asia/Shanghai',
     });
     const statusLabel = {
       completed: '已回答', queued: '等待回答', running: '回答中', stopping: '正在停止',
-      stopped: '已停止', failed: '未完成',
+      stopped: '已停止', failed: '未完成', ...labels,
     };
     let items = [];
     let offset = 0;
@@ -56,7 +58,7 @@
       panel.dataset.panel = 'list';
       context.hidden = true;
       transcript.replaceChildren();
-      note('qa-review-thread-status', '选择一条会话查看问答详情。');
+      note('qa-review-thread-status', `选择一条会话查看${subject}详情。`);
       highlight();
     }
 
@@ -66,7 +68,8 @@
       const started = timeLabel(item.created_at);
       $('qa-review-conversation-meta').textContent = [
         `${item.owner_name} @${item.owner_username}`, item.project_name,
-        started && `发起 ${started}`, turnCount ? `${turnCount} 轮问答` : '',
+        started && `发起 ${started}`, turnCount ? `${turnCount} 轮对话` : '',
+        item.created_item ? `TFS #${item.created_item}` : '',
       ].filter(Boolean).join(' · ');
     }
 
@@ -79,16 +82,15 @@
       describe(item);
       highlight();
       transcript.replaceChildren();
-      note('qa-review-thread-status', '正在读取问答…');
+      note('qa-review-thread-status', `正在读取${subject}…`);
       reader.scrollTop = 0;
       if (focus && compact.matches) title.focus({preventScroll: true});
       try {
-        const {conversation, turns} = await request(endpoint + '/' + item.id);
+        const data = await request(endpoint + '/' + item.id);
         if (panel.hidden || version !== detailRequest) return;
-        describe(conversation, turns.length);
-        const target = {id: item.id, readOnly: true};
-        transcript.replaceChildren(...turns.map(turn => makeTurn(target, turn)));
-        note('qa-review-thread-status', turns.length ? '' : '还没有可审阅的问答。');
+        const count = renderDetail(transcript, data, timeLabel);
+        describe(data.conversation, count);
+        note('qa-review-thread-status', transcript.childElementCount ? '' : `还没有可审阅的${subject}。`);
       } catch (error) {
         if (version === detailRequest) note('qa-review-thread-status', error.message);
       }
@@ -113,6 +115,7 @@
       const state = element('span', 'qa-review-item-status', statusLabel[item.latest_status] || '');
       state.dataset.status = item.latest_status;
       facts.append(state);
+      if (item.created_item) facts.append(element('span', '', '#' + item.created_item));
       if (item.project_name) facts.append(element('span', 'qa-review-project', item.project_name));
       text.append(facts);
       row.append(avatar, text);
@@ -154,7 +157,7 @@
         more.hidden = !data.has_more;
         highlight();
         note('qa-review-list-status', items.length ? ''
-          : (data.owners.length ? '没有匹配的会话。' : '暂无其他用户提交的问答。'));
+          : (data.owners.length ? '没有匹配的会话。' : `暂无其他用户的${subject}记录。`));
       } catch (error) {
         if (version === listRequest) note('qa-review-list-status', error.message);
       } finally {
@@ -177,10 +180,10 @@
       const open = panel.hidden;
       closePreview(false);
       panel.hidden = !open;
-      $('qa-chat').hidden = open;
-      $('qa-shell').dataset.review = open ? 'open' : 'closed';
+      workspace.hidden = open;
+      panel.closest('.qa-shell').dataset.review = open ? 'open' : 'closed';
       toggle.setAttribute('aria-expanded', String(open));
-      $('qa-review-toggle-label').textContent = open ? '我的问答' : '问答审阅';
+      $('qa-review-toggle-label').textContent = open ? '我的' + subject : subject + '审阅';
       if (open) {
         if (!compact.matches) search.focus();
         else $('qa-review-refresh').focus({preventScroll: true});
