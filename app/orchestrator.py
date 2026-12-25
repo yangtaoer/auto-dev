@@ -49,6 +49,7 @@ from .services.analysis_sync import report_ready
 from .services.command_logs import bounded_log, progress_text
 from .services.pipeline_release import TfsPipelineReleaseError, TfsPipelineReleaseService
 from .services.process_env import git_authenticated_env, sanitized_process_env
+from .services.project_learning import work_item_criteria
 from .project_catalog import load_project_presets, resolve_projects_for_work_item
 from .services.development_risks import development_risks, critical_risk
 from .services.quality_gates import (
@@ -519,11 +520,12 @@ class Worker:
                 error_message="",
                 progress=15,
             )
+            criteria, acceptance_source = work_item_criteria(work_item)
             acceptance_context = self.store.ensure_acceptance(
                 request_id,
-                work_item.get("description") or work_item["title"],
+                criteria,
                 revision=work_item.get("revision"),
-                source="requirement_description_v2",
+                source=acceptance_source,
             )
             sonar_history = acceptance_context.pop("sonar_history", [])
             if not analysis_task and not project.get("simulation_mode"):

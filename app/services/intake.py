@@ -67,16 +67,13 @@ def render_description(doc, *, rich=False):
     for key, label in [("background", "需求背景"), ("scope", "适用范围")]:
         if doc.get(key):
             lines.extend([label, doc[key]])
-    lines.append("需求与验收")
-    checks = doc.get("checks", [])
     if rich:
-        return (
-            "".join(f"<p>{html.escape(line)}</p>" for line in lines)
-            + "<ol>"
-            + "".join(f"<li>{html.escape(x)}</li>" for x in checks)
-            + "</ol>"
-        )
-    return "\n".join(lines + [f"{i}. {v}" for i, v in enumerate(checks, 1)])
+        return "".join(f"<p>{html.escape(line)}</p>" for line in lines)
+    return "\n".join(lines)
+
+
+def render_acceptance(checks):
+    return "<ol>" + "".join(f"<li>{html.escape(x)}</li>" for x in checks) + "</ol>"
 
 
 def blockers(doc, pending):
@@ -97,9 +94,7 @@ def blockers(doc, pending):
         issues.append("请填写能观察到结果的验收标准")
     if pending or re.search(r"待确认|待补充|尚未明确|TBD", dump(doc), re.I):
         issues.append("仍有未确认的业务问题")
-    if checks and len(description_criteria(render_description(doc, rich=True))) != len(
-        checks
-    ):
+    if checks and len(description_criteria(render_acceptance(checks))) != len(checks):
         issues.append("请核对验收项拆分")
     return issues
 

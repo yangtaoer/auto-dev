@@ -789,11 +789,22 @@ class StoryUnitTests(unittest.TestCase):
 
     def test_escaping_validation_and_redaction(self):
         doc = intake.document(
-            {**DOC, "checks": ["1. 隐藏 <script> 脚本", "2. 1.5 秒内显示结果"]}, "月报"
+            {
+                **DOC,
+                "background": "隐藏 <script> & 标记",
+                "checks": ["1. 隐藏 <script> 脚本", "2. 1.5 秒内显示结果"],
+            },
+            "月报",
         )
-        rich = intake.render_description(doc, rich=True)
-        self.assertNotIn("<script>", rich)
-        self.assertEqual(len(intake.description_criteria(rich)), 2)
+        self.assertEqual(
+            intake.render_description(doc), "需求背景\n隐藏 <script> & 标记\n适用范围\n月报，跨页"
+        )
+        self.assertIn("隐藏 &lt;script&gt; &amp; 标记", intake.render_description(doc, rich=True))
+        checks = intake.render_acceptance(doc["checks"])
+        self.assertNotIn("<script>", checks)
+        self.assertEqual(intake.description_criteria(checks), doc["checks"])
+        self.assertEqual(intake.blockers(doc, []), [])
+        self.assertTrue(intake.blockers({**DOC, "checks": []}, []))
         self.assertTrue(intake.blockers({**DOC, "checks": ["测试无误"]}, []))
         self.assertNotIn("123456", intake.public_text("密码：123456"))
         with patch.dict(os.environ, {"AUTODEV_INTAKE_API_KEY": "demo"}):
@@ -902,9 +913,13 @@ class StoryUnitTests(unittest.TestCase):
                 "url": "https://example.org/_apis/wit/workItems/33",
             },
         )
-        self.assertIn("两项", patchdata["/fields/System.Description"])
-        self.assertIn(
-            "两项", patchdata["/fields/Microsoft.VSTS.Common.AcceptanceCriteria"]
+        self.assertEqual(
+            patchdata["/fields/System.Description"],
+            "<p>需求背景</p><p>按班组分列的任务可能重复</p><p>适用范围</p><p>月报，跨页</p>",
+        )
+        self.assertEqual(
+            patchdata["/fields/Microsoft.VSTS.Common.AcceptanceCriteria"],
+            "<ol><li>编号 A、A、B 汇总为两项</li><li>导出与筛选后的总数保持一致</li></ol>",
         )
         t.query.return_value = [{"id": 456}]
         self.assertEqual(t.create_confirmed(job)["id"], 456)

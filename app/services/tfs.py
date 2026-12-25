@@ -20,6 +20,7 @@ from ..config import settings
 from .process_env import sanitized_process_env
 
 
+STORY_TAG_PREFIX = "AutoDev-Story-"
 DELIVERY_ARTIFACTS_FIELD = "Custom.0bb5cb34-6fb8-4a13-9508-166612ddb2b8"
 ACTUAL_DELIVERY_VERSION_FIELD = "Custom.adf4ae15-611e-4565-9f47-a9f24561efa9"
 LICENSE_PROVINCE_FIELD = "Custom.e10bed6e-1009-4289-9f71-462a10698ab5"
@@ -148,6 +149,9 @@ class TfsClient:
             "iteration_path": fields.get("System.IterationPath", ""),
             "description": fields.get("System.Description", ""),
             "acceptance_criteria": fields.get("Microsoft.VSTS.Common.AcceptanceCriteria", ""),
+            "is_autodev_story": any(
+                tag.strip().startswith(STORY_TAG_PREFIX) for tag in (fields.get("System.Tags") or "").split(";")
+            ),
             "actual_delivery_version": fields.get(ACTUAL_DELIVERY_VERSION_FIELD, ""),
             "delivery_artifacts": fields.get(DELIVERY_ARTIFACTS_FIELD, ""),
             "relations": item.get("relations", []),

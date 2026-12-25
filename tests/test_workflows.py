@@ -200,6 +200,35 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(proof["tests"], ["登录回归通过"])
         self.assertEqual(proof["files"], ["src/Login.vue"])
 
+    def test_only_new_autodev_stories_freeze_the_separate_checklist(self) -> None:
+        from app.services import intake, project_learning
+        project_id = self.create_project("intake-acceptance", "local_package")
+        doc = intake.document({
+            "title": "展示审核时间", "background": "列表缺少审核时间", "scope": "拟定中视图",
+            "checks": ["显示最近一次通过的时间", "保留原有操作 & 权限"],
+        }, "测试")
+        description = intake.render_description(doc, rich=True)
+        tag = "测试; AutoDev-Story-c1c54728-b2bc-4ea3-bcc1-9ca1eb0185a0"
+        old_list = "<ol><li>保留原有描述中的分点</li></ol>"
+        tfs = TfsClient("https://example.org", pat="test")
+        for wid, tags, body, expected in (
+            (910141, tag, description, doc["checks"]),
+            (910142, tag, old_list, ["保留原有描述中的分点"]),
+            (910143, "测试", description, project_learning.description_criteria(description)),
+        ):
+            with self.subTest(wid=wid):
+                fields = {
+                    "System.Title": doc["title"], "System.Tags": tags, "System.Description": body,
+                    "Microsoft.VSTS.Common.AcceptanceCriteria": intake.render_acceptance(doc["checks"]),
+                }
+                with patch.object(tfs, "_request", return_value={"id": wid, "rev": 7, "fields": fields}):
+                    item = tfs.get_work_item(wid)
+                with patch.object(worker, "_validate", return_value=item):
+                    detail = self.submit_and_process(project_id, wid)
+                self.assertNotIn(doc["checks"][0], detail["requirement_summary"])
+                items = project_learning.get_acceptance(detail["id"])["items"]
+                self.assertEqual([row["criterion"] for row in items], expected)
+
     def test_workspace_read_cache_uses_revisions_and_falls_back_to_the_database(self) -> None:
         from redis.exceptions import ConnectionError
         from app.services.read_cache import ReadCache

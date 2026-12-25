@@ -20,6 +20,7 @@ from ..domain import PIPELINE_STEPS
 
 HUMAN_STATUSES = {"passed", "failed", "unverified"}
 DESCRIPTION_SOURCE = "requirement_description_v2"
+STORY_CHECKS_SOURCE = "autodev_story_checks"
 
 
 def _json(value: Any) -> str:
@@ -87,6 +88,19 @@ def _criteria(criteria: Any) -> list[str]:
     if len(result) > 100:
         raise ValueError("验收项超过 100 项，请先按需求范围拆分任务，不能静默遗漏验收项")
     return result
+
+
+def work_item_criteria(item: dict[str, Any]) -> tuple[str, str]:
+    """Use the separate list only for AutoDev stories without a list in the description."""
+    description = item.get("description") or ""
+    checks = item.get("acceptance_criteria") or ""
+    if (
+        item.get("is_autodev_story")
+        and re.search(r"<li\b", checks, re.I)
+        and not re.search(r"<li\b", description, re.I)
+    ):
+        return checks, STORY_CHECKS_SOURCE
+    return description or item["title"], DESCRIPTION_SOURCE
 
 
 _NUMBERED_POINT = r"(?:\d+[、．）)]|\d+\.(?!\d)\s*|[一二三四五六七八九十]+[、．）)]|[（(](?:\d+|[一二三四五六七八九十]+)[）)])"
@@ -175,7 +189,10 @@ def _ensure(conn: sqlite3.Connection, request: dict[str, Any], criteria: Any, re
             return
         criteria, source = description, DESCRIPTION_SOURCE
         conn.execute("DELETE FROM acceptance_items WHERE request_id=?", (request["id"],))
-    values = description_criteria(criteria) if source == DESCRIPTION_SOURCE and isinstance(criteria, str) else _criteria(criteria)
+    if source in {DESCRIPTION_SOURCE, STORY_CHECKS_SOURCE} and isinstance(criteria, str):
+        values = description_criteria(criteria)
+    else:
+        values = _criteria(criteria)
     if not values:
         values = description_criteria(request.get("requirement_summary") or request.get("title") or "验证本次需求是否完成")
         source = DESCRIPTION_SOURCE
@@ -256,7 +273,7 @@ def _acceptance(conn: sqlite3.Connection, request: dict[str, Any]) -> dict[str, 
                 matching = [entry for entry in ledger if _criterion_text(entry.get("criterion")) == scope]
                 if len(matching) == 1:
                     dev = matching[0]
-        if dev is None and item["source"] != DESCRIPTION_SOURCE:
+        if dev is None and item["source"] not in {DESCRIPTION_SOURCE, STORY_CHECKS_SOURCE}:
             dev = next((entry for entry in ledger if _canonical_id(entry.get("id")) == item["id"]), {})
         dev = dev or {}
         item["development_status"] = dev.get("status", "unreported")

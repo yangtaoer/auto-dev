@@ -9,11 +9,11 @@ import re
 from urllib.parse import quote
 
 from ..project_catalog import matching_project_terms
-from .intake import blockers, document, public_text, render_description
+from .intake import blockers, document, public_text, render_acceptance, render_description
 from .intake_brain import IntakeError
 from .intake_knowledge import keywords
 from .intake_parents import StoryParents
-from .tfs import TfsClient, TfsError
+from .tfs import STORY_TAG_PREFIX, TfsClient, TfsError
 
 
 class UnconfirmedWrite(IntakeError):
@@ -346,7 +346,7 @@ class StoryTfs:
                 raise ValueError()
         except ValueError:
             raise IntakeError("请检查起止日期，目标日期不得早于开始日期")
-        tag = "AutoDev-Story-" + draft["id"]
+        tag = STORY_TAG_PREFIX + draft["id"]
         previous = self.query("[System.Tags] CONTAINS '" + tag + "'")
         if previous:
             wid = previous[0]["id"]
@@ -358,9 +358,7 @@ class StoryTfs:
             "System.Title": doc["title"],
             "System.Description": render_description(doc, rich=True),
             "System.Tags": tag,
-            "Microsoft.VSTS.Common.AcceptanceCriteria": "<ol>"
-            + "".join("<li>" + html.escape(x) + "</li>" for x in doc["checks"])
-            + "</ol>",
+            "Microsoft.VSTS.Common.AcceptanceCriteria": render_acceptance(doc["checks"]),
         }
         for key, value in fields.items():
             values[mapping[key]] = (
