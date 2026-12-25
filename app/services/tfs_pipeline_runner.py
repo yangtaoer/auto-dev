@@ -20,8 +20,10 @@ from urllib.request import Request, urlopen
 
 sys.path.append(str(Path.home() / ".codex/skills/tfs-run-pipeline/scripts"))
 try:
+    from .tfs_query import TfsQueryInterrupted, read_with_retry
     from .tfs_release_integrity import ReleaseIntegrity, apply_workflows, build_matches
 except ImportError:
+    from tfs_query import TfsQueryInterrupted, read_with_retry
     from tfs_release_integrity import ReleaseIntegrity, apply_workflows, build_matches
 
 
@@ -105,9 +107,10 @@ def delivery_workflow(project: dict, definition_id: int) -> list[dict]:
 
 
 class TfsBuildClient:
-    def __init__(self, base_url: str, tfs_project: str, pat: str) -> None:
+    def __init__(self, base_url: str, tfs_project: str, pat: str, *, deadline: float | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.tfs_project = tfs_project
+        self.deadline = deadline
         encoded = base64.b64encode(f":{pat}".encode("utf-8")).decode("ascii")
         self.headers = {"Authorization": f"Basic {encoded}"}
 
@@ -119,16 +122,18 @@ class TfsBuildClient:
         return f"{self.base_url}/{project}/_apis/build/{suffix}?{query_string}"
 
     def request_json(
-        self, method: str, url: str, payload: dict[str, Any] | None = None
+        self, method: str, url: str, payload: dict[str, Any] | None = None,
+        *, deadline: float | None = None,
     ) -> dict[str, Any]:
         headers = dict(self.headers)
         data = None
         if payload is not None:
             headers["Content-Type"] = "application/json"
             data = json.dumps(payload).encode("utf-8")
-        request = Request(url, data=data, headers=headers, method=method)
-        try:
-            with urlopen(request, timeout=30) as response:
+
+        def send(timeout):
+            request = Request(url, data=data, headers=headers, method=method)
+            with urlopen(request, timeout=timeout) as response:
                 raw = response.read().decode("utf-8", errors="replace")
                 try:
                     return json.loads(raw)
@@ -136,9 +141,22 @@ class TfsBuildClient:
                     if "/logs/" in url:
                         return {"value": raw.splitlines()}
                     raise
+
+        try:
+            if self.deadline is not None:
+                deadline = min(deadline, self.deadline) if deadline is not None else self.deadline
+            if method == "GET":
+                return read_with_retry(self.tfs_project, url, send, deadline)
+            # A lost queue response is not permission to repeat a write.
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("发版已超时，未提交新的构建。")
+            return send(30)
         except HTTPError as error:
-            body = error.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"TFS returned HTTP {error.code}: {body[:500]}") from error
+            with error:
+                if error.code in {401, 403}:
+                    raise RuntimeError(f"TFS 提交构建时认证或授权失败（HTTP {error.code}），未自动重发。") from None
+                body = error.read(500).decode("utf-8", errors="replace")
+            raise RuntimeError(f"TFS returned HTTP {error.code}: {body}") from error
         except URLError as error:
             raise RuntimeError(f"cannot reach TFS: {error.reason}") from error
 
@@ -167,8 +185,11 @@ class TfsBuildClient:
             payload["parameters"] = json.dumps(parameters)
         return self.request_json("POST", self.api_url("builds"), payload)
 
-    def get_build(self, build_id: int) -> dict[str, Any]:
-        return self.request_json("GET", self.api_url(f"builds/{build_id}"))
+    def get_build(self, build_id: int, *, deadline: float | None = None) -> dict[str, Any]:
+        build = self.request_json("GET", self.api_url(f"builds/{build_id}"), deadline=deadline)
+        if build.get("id") != build_id:
+            raise RuntimeError(f"TFS 返回的构建编号与 Build #{build_id} 不一致，已停止发版。")
+        return build
 
     def get_artifacts(self, build_id: int) -> list[dict[str, Any]]:
         response = self.request_json("GET", self.api_url(f"builds/{build_id}/artifacts"))
@@ -344,13 +365,39 @@ def build_links(base_url: str, tfs_project: str, build_id: int) -> dict[str, str
     }
 
 
+def build_reference(base_url, plan, build_id):
+    """Retain queue receipts even if we lose access before reading the result."""
+    return {
+        "buildId": build_id,
+        "result": "unconfirmed",
+        "resultsUrl": build_links(base_url, plan["tfsProject"], build_id)["resultsUrl"],
+        **{k: plan[k] for k in ("tfsProject", "pipelineName", "definitionId", "purpose") if k in plan},
+    }
+
+
+def interrupted_query(base_url, error, builds):
+    target = next((b for b in builds if b["buildId"] == error.build_id
+                   and b["tfsProject"] == error.project), {})
+    if error.build_id and not target:
+        target = build_reference(base_url, {"tfsProject": error.project}, error.build_id)
+        builds = [*builds, target]
+    return {
+        **target,
+        "result": "unconfirmed",
+        "action": "query-interrupted",
+        "message": str(error),
+        "queryFailure": {"operation": error.operation, "httpStatus": error.status, "retries": error.retries},
+        "builds": builds,
+    }
+
+
 def wait_for_build(
     client: TfsBuildClient, build_id: int, poll_seconds: int, timeout_seconds: int
 ) -> dict[str, Any]:
     deadline = time.monotonic() + timeout_seconds
     previous = None
     while True:
-        build = client.get_build(build_id)
+        build = client.get_build(build_id, deadline=deadline)
         state = (build.get("status"), build.get("result"))
         if state != previous:
             print(
@@ -361,9 +408,10 @@ def wait_for_build(
             previous = state
         if build.get("status") == "completed":
             return build
-        if time.monotonic() >= deadline:
-            raise TimeoutError(f"timed out waiting for build {build_id}")
-        time.sleep(poll_seconds)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"TFS Build #{build_id} 等待超时，构建结果尚未确认。")
+        time.sleep(min(poll_seconds, remaining))
 
 
 def workflow_payload(plans: list[dict[str, Any]]) -> dict[str, Any]:
@@ -549,6 +597,7 @@ def main() -> int:
     parser.add_argument("--delivery-definition-id", type=int, help="Select one delivery and keep its catalogued prerequisites")
     parser.add_argument("--package-stage", action="store_true", help="Return verified builds before AutoDev's deployment step")
     args = parser.parse_args()
+    tracked = []
 
     try:
         catalog = load_json(Path(args.catalog))
@@ -668,13 +717,14 @@ def main() -> int:
         pat = os.environ.get("TFS_PAT", "")
         if not pat:
             raise RuntimeError("TFS_PAT is required for live pipeline operations")
+        deadline = time.monotonic() + args.timeout_seconds
         clients: dict[str, TfsBuildClient] = {}
         checks: dict[int, dict[str, Any]] = {}
         active_builds: dict[int, dict[str, Any] | None] = {}
         for plan in plans:
             tfs_project = str(plan["tfsProject"])
             client = clients.setdefault(
-                tfs_project, TfsBuildClient(args.base_url, tfs_project, pat)
+                tfs_project, TfsBuildClient(args.base_url, tfs_project, pat, deadline=deadline)
             )
             check, active_build = live_check(client, plan, args.force_new)
             definition_id = int(plan["definitionId"])
@@ -690,7 +740,7 @@ def main() -> int:
             else:
                 all_plans = plans
             for plan in all_plans:
-                clients.setdefault(plan["tfsProject"], TfsBuildClient(args.base_url, plan["tfsProject"], pat))
+                clients.setdefault(plan["tfsProject"], TfsBuildClient(args.base_url, plan["tfsProject"], pat, deadline=deadline))
             required = load_json(Path(args.required_commits)) if args.required_commits else {}
             integrity = ReleaseIntegrity(project, all_plans, clients, Path(args.artifact_cache), required)
             if args.confirm_run or args.check_definition:
@@ -727,10 +777,11 @@ def main() -> int:
             queue_action = "monitor-existing" if args.build_id else "latest-successful"
             print(f"monitoring build {build.get('id')}", file=sys.stderr, flush=True)
             build_id = int(build["id"])
+            tracked.append(build_reference(args.base_url, plan, build_id))
             completed = wait_for_build(
                 client, build_id, args.poll_seconds, args.timeout_seconds
             )
-            artifacts = client.get_artifacts(build_id)
+            artifacts = client.get_artifacts(build_id) if completed.get("result") == "succeeded" else []
             result = completed_build_result(
                 plan, args.base_url, queue_action, completed, artifacts
             )
@@ -759,17 +810,19 @@ def main() -> int:
                     build, queue_action = guarded_build(client, plan, active_builds[definition_id], integrity, args)
                 else:
                     build, queue_action = queue_or_reuse_build(client, plan, active_builds[definition_id])
-                queued.append((plan, client, build, queue_action))
+                receipt = build_reference(args.base_url, plan, int(build["id"]))
+                tracked.append(receipt)
+                queued.append((plan, client, receipt, queue_action))
 
             stage_results: list[dict[str, Any]] = []
-            for plan, client, build, queue_action in queued:
-                build_id = int(build["id"])
+            for plan, client, receipt, queue_action in queued:
+                build_id = receipt["buildId"]
                 completed = wait_for_build(
                     client, build_id, args.poll_seconds, args.timeout_seconds
                 )
                 if args.expected_plan_sha256 and plan["purpose"] == "delivery" and completed.get("result") == "succeeded":
                     print(f"产物校验：正在校验 Build #{build_id}", file=sys.stderr, flush=True)
-                artifacts = client.get_artifacts(build_id)
+                artifacts = client.get_artifacts(build_id) if completed.get("result") == "succeeded" else []
                 result = completed_build_result(plan, args.base_url, queue_action, completed, artifacts)
                 if integrity and result["result"] == "succeeded":
                     if plan["purpose"] == "dependency":
@@ -779,6 +832,7 @@ def main() -> int:
                         result["releaseIntegrity"] = integrity.verify_delivery(client, plan, completed, Path(args.artifact_cache))
                         result["releaseIntegrityRequired"] = True
                 stage_results.append(result)
+                receipt["result"] = result["result"]
             stage_outputs.append({"stage": stage_number, "builds": stage_results})
 
             exit_codes = [build_result_exit_code(result) for result in stage_results]
@@ -822,6 +876,10 @@ def main() -> int:
         }
         emit_result(payload, args)
         return 5 if deployment_failed else 0
+    except TfsQueryInterrupted as error:
+        emit_result(interrupted_query(args.base_url, error, tracked), args)
+        print(f"ERROR: {error}", file=sys.stderr, flush=True)
+        return 1
     except (ValueError, RuntimeError, TimeoutError, KeyError, OSError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1

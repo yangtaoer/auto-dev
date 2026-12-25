@@ -202,6 +202,11 @@ class TfsPipelineReleaseService:
         if completed.returncode:
             result = self._delivery_result(payload) if payload else {}
             diagnostics = decode_output(completed.stderr).strip()
+            if result.get("action") == "query-interrupted":
+                # Re-running --confirm-run here could enqueue builds a second time.
+                raise TfsPipelineReleaseError(
+                    result["message"], result=result, diagnostics=diagnostics
+                )
             deployment = result.get("deployment14") or {}
             deployment_failure = deployment.get("eligible") and deployment.get("status") not in {"deployed", "already-current"}
             if result.get("result") != "succeeded" and not deployment_failure and not self._is_transient_failure(diagnostics):
@@ -224,7 +229,8 @@ class TfsPipelineReleaseService:
                 result["builds"] = [build for stage in payload.get("stages", []) for build in stage["builds"]]
             raise TfsPipelineReleaseError(
                 f"自动发版失败：{build_label}；{reason}",
-                transient=not deployment_failure and self._is_transient_failure(diagnostics),
+                transient=bool(result.get("buildId") and result.get("result") == "failed"
+                               and not deployment_failure and self._is_transient_failure(diagnostics)),
                 result=result,
                 diagnostics=diagnostics,
             )

@@ -67,6 +67,13 @@ def plan(detail: dict, *, include_queued=False) -> dict | None:
 
 
 def failed_release_metadata(result: dict) -> dict:
+    if result.get("queryFailure"):
+        fields = ("buildId", "definitionId", "pipelineName", "tfsProject", "resultsUrl", "result")
+        return {
+            **{key: result.get(key) for key in fields},
+            "queryFailure": result["queryFailure"],
+            "builds": [{key: build.get(key) for key in fields} for build in result.get("builds", [])],
+        }
     fields = ("buildId", "result", "resultsUrl", "buildStartedAt", "buildFinishedAt",
               "definitionId", "expectedArtifactFound")
     deployment = result.get("deployment14") or {}

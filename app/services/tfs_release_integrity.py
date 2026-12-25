@@ -12,11 +12,15 @@ import io
 import json
 from pathlib import Path
 import re
-import sys
 from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 import zipfile
+
+if __package__:
+    from .tfs_query import TfsQueryInterrupted
+else:
+    from tfs_query import TfsQueryInterrupted
 
 
 PARAMETER = "AUTODEV_EXPECTED_MODULES"
@@ -232,6 +236,9 @@ class ReleaseIntegrity:
                     full = client.get_build(int(candidate["id"]))
                     self.receipt(client, plan, full)
                     return full
+                except TfsQueryInterrupted:
+                    # A failed read cannot justify a replacement dependency build.
+                    raise
                 except (RuntimeError, ValueError, OSError, KeyError):
                     # Missing historical logs or replaced SNAPSHOTs are not proof of publication.
                     continue

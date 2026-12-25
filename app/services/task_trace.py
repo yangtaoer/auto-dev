@@ -102,7 +102,7 @@ def for_request(request_id: str) -> dict:
             "result": result.get("result") or ("failed" if kind == "release.failed" else ""),
             "results_url": safe_url(result.get("resultsUrl")),
         }
-        outputs = release_event_outputs(event)
+        outputs = result.get("builds", []) if result.get("queryFailure") else release_event_outputs(event)
         if len(outputs) > 1:
             release["deliveries"] = [
                 {"build_id": item.get("buildId"), "pipeline_name": item.get("pipelineName"),

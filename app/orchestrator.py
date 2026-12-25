@@ -170,15 +170,17 @@ class Worker:
         def publish(line: str) -> None:
             nonlocal last_message, last_at
             kind = "deployment.output" if line.startswith("部署验证") else event_type
+            transition = False
             if event_type == "release.output" and kind == event_type:
                 match = re.match(r"build (\d+): status=(\w+) result=(\w+)", line)
+                transition = bool(match) or line.startswith(("TFS 查询重试", "TFS 查询恢复"))
                 if match:
                     build, status, result = match.groups()
                     state = {"notStarted": "等待 TFS 构建代理", "inProgress": "正在构建",
                              "completed": {"succeeded": "构建成功", "failed": "构建失败"}.get(result, result)}.get(status, status)
                     line = f"TFS Build #{build} {state}"
             moment = time.monotonic()
-            if not line or line == last_message or (kind == event_type and moment - last_at < 3):
+            if not line or line == last_message or (not transition and kind == event_type and moment - last_at < 3):
                 return
             try:
                 self.store.add_event(request_id, kind, line)
@@ -2602,7 +2604,8 @@ class Worker:
                 self.store.release_finish(request_id, decision["batch_id"], {"error": str(exc)[:2000]}, failed=True)
                 if isinstance(exc, TfsPipelineReleaseError) and exc.result:
                     from .services.stage_recovery import failed_release_metadata
-                    self.store.add_event(request_id, "release.failed", "发版流程未完成", level="error",
+                    reason = str(exc) if exc.result.get("queryFailure") else "发版流程未完成"
+                    self.store.add_event(request_id, "release.failed", reason, level="error",
                                          metadata=failed_release_metadata(exc.result))
                 raise
             self.store.release_finish(request_id, decision["batch_id"], result)

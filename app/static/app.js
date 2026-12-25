@@ -1168,7 +1168,7 @@ function renderDetail(d){
   const merge=`${prLinks}${taskReceipt(events['pr.merged'])}${validationFailed?taskReceipt(events['pr.validation_failed']):''}${renderSonarRepairs(d.sonar_repairs)}${taskDisclosure('合并记录与目标分支',taskRepositoryList(repositories.filter(repo=>repo.merge_commit),'merge'),'merge-commits')}${taskDisclosure('PR 合并截图',mergeScreenshots(d.artifacts||[]),'merge-screenshots')}${simulate}`;
   const builds=(release.deliveries||[release]).filter(item=>item.build_id);
   const build=builds.map(item=>`<div class="workflow-receipt"><b>${item.pipeline_name?`${escapeHtml(item.pipeline_name)} · `:''}Build #${escapeHtml(item.build_id)}</b>
-    <span>${item.result==='succeeded'?'构建成功':item.result==='failed'?'构建失败':''}</span>
+    <span>${item.result==='succeeded'?'构建成功':item.result==='failed'?'构建失败':item.result==='unconfirmed'?'结果待核对':''}</span>
     ${item.results_url?`<a class="workflow-link" href="${escapeHtml(item.results_url)}" target="_blank" rel="noopener">查看构建 ↗</a>`:''}</div>`).join('')
     ||taskReceipt(events['build.completed']||events['release.started']);
   const deployment=deploymentServices;

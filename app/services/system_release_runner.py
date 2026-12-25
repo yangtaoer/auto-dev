@@ -16,6 +16,7 @@ from .pipeline_release import TfsPipelineReleaseError, TfsPipelineReleaseService
 from .system_release import INTERRUPTED, LEASE_SECONDS
 from .system_release_catalog import package_inventory
 from .system_release_packages import build_local, download_tfs, upload_packages
+from .tfs_query import TfsQueryInterrupted
 
 
 logger = logging.getLogger("autodev.system_release")
@@ -91,7 +92,10 @@ def execute(store, job: dict, stop_event) -> None:
     except (InterruptedError, subprocess.TimeoutExpired):
         store.update_system_release(job, status="interrupted", error=INTERRUPTED)
     except TfsPipelineReleaseError as exc:
-        store.update_system_release(job, status="failed", error=progress_text(str(exc), 1600), result=exc.result)
+        status = "interrupted" if exc.result.get("queryFailure") else "failed"
+        store.update_system_release(job, status=status, error=progress_text(str(exc), 1600), result=exc.result)
+    except TfsQueryInterrupted as exc:
+        store.update_system_release(job, status="interrupted", error=progress_text(str(exc), 1600))
     except (RuntimeError, OSError, ValueError) as exc:
         store.update_system_release(job, status="failed", error=progress_text(str(exc), 1600))
     except Exception:
@@ -155,6 +159,9 @@ def package_and_deploy(store, job: dict, report, progress, checkpoint) -> dict:
         result["deployment"] = {"status": "deployed", "message": "测试环境部署成功。"}
     except (InterruptedError, subprocess.TimeoutExpired):
         result["deployment"] = {"status": "unknown", "message": "部署结果待核对，交付包已上传。"}
+    except TfsPipelineReleaseError as exc:
+        status = "unknown" if exc.result.get("queryFailure") else "failed"
+        result["deployment"] = {"status": status, "message": progress_text(str(exc), 650)}
     except Exception as exc:
         result["deployment"] = {"status": "failed", "message": progress_text(str(exc), 650)}
     return result
