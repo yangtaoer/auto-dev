@@ -64,6 +64,7 @@ def send_next(mailer: Mailer, recipients: list[str]) -> bool:
 
 def _dispatch(stop: Event, mailer: Mailer, recipients: list[str]) -> None:
     from .system_release import expire_claims
+    from . import daily_scheduler
 
     next_expiry_check = 0.0
     while not stop.is_set():
@@ -75,7 +76,8 @@ def _dispatch(stop: Event, mailer: Mailer, recipients: list[str]) -> None:
             started = bool(recipients) and send_next(mailer, recipients)
             released = system_release_mail.send_next(mailer)
             reviewed = pr_permission_mail.send_next(mailer)
-            if started or released or reviewed:
+            daily_sent = daily_scheduler.send_next(mailer)
+            if started or released or reviewed or daily_sent:
                 continue
         except Exception:
             logger.exception("读取或记录任务邮件失败")

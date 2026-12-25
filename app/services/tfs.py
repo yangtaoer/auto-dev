@@ -150,7 +150,9 @@ class TfsClient:
             "description": fields.get("System.Description", ""),
             "acceptance_criteria": fields.get("Microsoft.VSTS.Common.AcceptanceCriteria", ""),
             "is_autodev_story": any(
-                tag.strip().startswith(STORY_TAG_PREFIX) for tag in (fields.get("System.Tags") or "").split(";")
+                tag.strip().startswith(STORY_TAG_PREFIX) or (
+                    fields.get("System.WorkItemType") == "用户情景" and tag.strip().startswith("AutoDev-Daily-"))
+                for tag in (fields.get("System.Tags") or "").split(";")
             ),
             "actual_delivery_version": fields.get(ACTUAL_DELIVERY_VERSION_FIELD, ""),
             "delivery_artifacts": fields.get(DELIVERY_ARTIFACTS_FIELD, ""),

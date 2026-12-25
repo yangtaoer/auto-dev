@@ -1,0 +1,137 @@
+{% macro di(id) %}<svg aria-hidden="true"><use href="/static/editorial-icons.svg#{{id}}"/></svg>{% endmacro %}
+{% macro role_options() %}{% for role in ['研发','项目经理','运维'] %}<option>{{role}}</option>{% endfor %}{% endmacro %}
+{% macro kinds(name) %}<div class="dy-seg" role="group" aria-label="工作项类型">
+  {% for kind in ['任务','用户情景'] %}<label><input type="radio" name="{{name}}" value="{{kind}}" {% if loop.first %}checked{% endif %}><span>{{kind}}</span></label>{% endfor %}
+</div>{% endmacro %}
+{% macro parent(id, label) %}<div class="dy-parent"><label for="{{id}}">{{label}}</label>
+  <div class="dy-row"><input type="text" id="{{id}}" placeholder="输入编号或标题" autocomplete="off"><button type="button" data-find="{{id[3:]}}">{{di('search')}}查找</button></div>
+  <div id="{{id}}-choices" class="dy-results"></div></div>{% endmacro %}
+<section id="view-daily" class="view" aria-label="TFS 每日填报">
+  <div class="dy-wrap">
+    <header class="dy-top">
+      <h2>TFS 每日填报</h2>
+      <span id="dy-mode"></span>
+      <button id="dy-templates">{{di('layers')}}我的模板</button>
+      <button id="dy-settings">{{di('gear')}}填报设置</button>
+    </header>
+    <div id="dy-notice" role="status" hidden></div>
+    <div id="dy-main" hidden>
+      <div class="dy-tools">
+        <div class="dy-tabs"><button data-dtab="today" aria-pressed="true">今日填写</button><button data-dtab="history">填报记录</button></div>
+        <div class="dy-row" id="dy-day-tools">
+          <label class="dy-inline">{{di('user')}}工作身份<select id="dy-role">{{role_options()}}</select></label>
+          <input id="dy-day" type="date" aria-label="填报日期"><button id="dy-today">今天</button>
+        </div>
+        <input id="dy-month" type="month" aria-label="查询月份" hidden>
+      </div>
+      <div id="dy-today-panel">
+        <div class="dy-pane">
+          <section class="dy-input">
+            <div class="dy-caption"><h3>{{di('clipboard')}}今日工作内容</h3><small id="dy-saved" role="status"></small></div>
+            <textarea id="dy-raw" rows="5" maxlength="12000" aria-label="今日工作内容" placeholder="写下今天做了什么，或者粘贴工作记录…"></textarea>
+            <div class="dy-caption"><label class="dy-check" id="dy-use-label"><input type="checkbox" id="dy-use">使用个人模板</label>
+              <button id="dy-organize" class="dy-outline">✧ 整理工作内容</button></div>
+            <h3>{{di('layers')}}本次填报</h3>
+            <div class="dy-grid">
+              <label>所属项目<select id="dy-project"></select></label>
+              <div><span class="dy-label">工作项类型</span>{{kinds('dy-kind')}}</div>
+              <label data-task>工时（小时）<input type="number" min="0.1" max="24" step="0.5" value="8" id="dy-hours"></label>
+              <label data-task>TFS 活动<input id="dy-activity" list="dy-activities" maxlength="50"></label>
+              <div class="dy-wide">{{parent('dy-parent','父级用户情景')}}</div>
+              <label data-task class="dy-check dy-wide"><input type="checkbox" id="dy-close">创建后关闭本次任务</label>
+            </div>
+          </section>
+          <section class="dy-preview">
+            <div class="dy-caption"><h3>✧ 整理结果</h3><span class="dy-state" id="dy-state"></span><button id="dy-edit">编辑</button></div>
+            <article id="dy-document"></article>
+            <div id="dy-editing" hidden>
+              <label>标题<input id="dy-title" maxlength="245"></label>
+              <label>正文<textarea id="dy-body" rows="11" maxlength="16000"></textarea></label>
+              <label id="dy-check-label">验收条件（每行一项）<textarea id="dy-checks" rows="5"></textarea></label>
+            </div>
+            <div id="dy-receipt" role="status"></div>
+          </section>
+        </div>
+        <footer class="dy-footer" id="dy-actions"><span>{{di('lock')}}手动填报需本人确认</span><button id="dy-save">保存草稿</button>
+          <button id="dy-review" class="dy-primary">核对并创建 {{di('arrow-right')}}</button>
+          <button id="dy-reconcile" hidden>核对结果</button><button id="dy-reclose" hidden>仅重试关闭</button>
+        </footer>
+      </div>
+      <section id="dy-history" hidden>
+        <div class="dy-tools"><input type="search" id="dy-search" placeholder="搜索标题或 TFS 编号" aria-label="搜索记录">
+          <select id="dy-filter-kind" aria-label="类型筛选"><option value="">全部类型</option><option>任务</option><option>用户情景</option></select>
+          <select id="dy-filter-state" aria-label="状态筛选"><option value="">全部状态</option></select>
+          <button id="dy-backfill">{{di('plus')}}手动补填</button></div>
+        <div id="dy-records"></div>
+      </section>
+    </div>
+    <section id="dy-prefs" hidden>
+      <div class="dy-caption"><button data-dback>← 返回</button><h3>填报设置</h3><small>仅对我生效</small></div>
+      <div class="dy-identities"><strong>我的工作身份</strong>
+        <div class="dy-seg">{% for role in ['研发','项目经理','运维'] %}<label><input type="radio" name="dy-pref-role" value="{{role}}"><span>{{role}}</span></label>{% endfor %}</div></div>
+      <small id="dy-role-hint"></small>
+      <div class="dy-pane">
+        <section class="dy-config">
+          <h3>{{di('clock')}}自动填报</h3>
+          <div class="dy-caption"><strong id="dy-enabled"></strong><button id="dy-pause" hidden>暂停自动填报</button></div>
+          <p>确认启用一次，之后按模板自动创建，每次完成后发送邮件，无需每天确认。</p>
+          <div id="dy-format-status"></div>
+          <button id="dy-setup-template" class="dy-outline">设置格式与数据来源</button>
+          <label class="dy-time">触发时间（北京时间）<input type="time" value="17:30" id="dy-time"></label>
+          <div class="dy-days"><label class="dy-check"><input type="checkbox" id="dy-weekends" checked>跳过周六、周日</label>
+            <label class="dy-check"><input type="checkbox" id="dy-holidays" checked>跳过法定节假日</label>
+            <label class="dy-check"><input type="checkbox" id="dy-makeup">调休补班日仍触发</label></div>
+          <div class="dy-calendar" id="dy-calendar"></div><small id="dy-next"></small>
+          <div id="dy-email"></div>
+        </section>
+        <section class="dy-config">
+          <h3>{{di('layers')}}TFS 默认值</h3>
+          <label>所属项目<select id="dy-pref-project"></select></label>
+          <div><span class="dy-label">默认创建类型</span>{{kinds('dy-pref-kind')}}</div>
+          {{parent('dy-task-parent','任务的默认父级 · 用户情景')}}
+          {{parent('dy-story-parent','用户情景的默认父级 · 特性')}}
+          <div class="dy-grid" id="dy-task-settings">
+            <label>默认工时（小时）<input id="dy-pref-hours" type="number" value="8" min="0.1" max="24" step="0.5"></label>
+            <label>TFS 活动<input id="dy-pref-activity" list="dy-activities" maxlength="50"></label>
+            <label class="dy-check dy-wide"><input type="checkbox" id="dy-pref-close">创建后关闭本次任务</label>
+          </div>
+          <button id="dy-pat" data-pat-open>{{di('lock')}}个人 TFS 令牌</button>
+        </section>
+      </div>
+      <footer class="dy-footer"><span id="dy-pref-warning"></span><button id="dy-store">保存设置</button>
+        <button id="dy-plan" class="dy-primary">预览并启用自动填报</button></footer>
+    </section>
+    <section id="dy-template" hidden>
+      <div class="dy-caption"><button data-dback>← 返回</button><h3>我的日报模板</h3><small>确认后才保存</small></div>
+      <div class="dy-tools"><select id="dy-template-role" aria-label="模板身份">{{role_options()}}</select>
+        <select id="dy-template-kind" aria-label="模板类型"><option>任务</option><option>用户情景</option></select>
+        <button id="dy-reset-format">使用内置格式</button></div>
+      <div class="dy-pane">
+        <section class="dy-config">
+          <h3>✧ 对话设计模板</h3>
+          <p>贴入原有日报或告诉 AI 想要的栏目、格式和内容来源。可以多次调整，也可以直接编辑模板。</p>
+          <div id="dy-chat" aria-live="polite"></div>
+          <textarea id="dy-instruction" rows="5" maxlength="4000" aria-label="模板描述" placeholder="例如，分为今日进展和明日计划。进展取本人当天平台记录，无数据时写日常跟进。计划使用固定文案：持续跟进项目。"></textarea>
+          <div class="dy-row"><button id="dy-example">填入示例</button><button id="dy-parse" class="dy-outline">AI 解析模板</button></div>
+          <small>固定文案按原文使用。动态栏目没有数据时使用备用文案，留空则暂停当次创建并通知本人。</small>
+        </section>
+        <section class="dy-config">
+          <h3>{{di('clipboard')}}格式与数据来源</h3>
+          <label>标题格式<input id="dy-format-title" maxlength="150"></label>
+          <small>可用变量　{日期}　{项目}　{姓名}　{身份}　{摘要}</small>
+          <label>排版<select id="dy-style"><option value="numbered">1、栏目：内容</option><option value="brackets">1、栏目（内容）</option><option value="blocks">栏目与内容分行</option><option value="lines">只显示正文</option></select></label>
+          <div id="dy-sections"></div>
+          <button id="dy-add-section">{{di('plus')}}增加栏目</button>
+          <label>整理要求<textarea id="dy-tone" rows="2" maxlength="800" placeholder="例如，用简明的项目周会用语，保留风险和下一步。"></textarea></label>
+        </section>
+      </div>
+      <footer class="dy-footer"><span>按工作身份和工作项类型分别保存</span><button id="dy-template-preview" class="dy-primary">预览并确认模板</button></footer>
+    </section>
+    <datalist id="dy-activities">{% for label in ['开发','需求','部署','其他','设计','数据库设计','文档','原型设计','正在测试'] %}<option value="{{label}}"></option>{% endfor %}</datalist>
+  </div>
+  <dialog id="dy-dialog" aria-labelledby="dy-dialog-title">
+    <div class="dy-caption"><h3 id="dy-dialog-title"></h3><button id="dy-dismiss" aria-label="关闭">×</button></div>
+    <div id="dy-dialog-body"></div><div role="alert" id="dy-dialog-error"></div>
+    <footer class="dy-footer"><button id="dy-cancel">取消</button><button class="dy-primary" id="dy-yes">确认</button></footer>
+  </dialog>
+</section>

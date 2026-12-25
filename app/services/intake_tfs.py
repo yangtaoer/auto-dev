@@ -233,6 +233,11 @@ class StoryTfs:
         identity = self.identity()
         parent = StoryParents(self).ensure(details=epic_fields)
         today = datetime.now(timezone(timedelta(hours=8))).date()
+        review = self.story_fields(parent, today)
+        return {**review, "feature": parent, "identity": identity, "duplicates": self.duplicates(doc)}
+
+    def story_fields(self, parent, today, owner=None):
+        """Resolve fields without provisioning parents or writing to TFS."""
         nodes = list(
             paths(
                 self.read("classificationnodes/iterations", **{"$depth": 6}), self.team
@@ -293,7 +298,7 @@ class StoryTfs:
             "产品名称": product,
             "所属产品线": "调度产品线",
             "负责开发部门": "地区部",
-            "需求交付负责人": self.project.get("intake_owner") or "杨涛(四川)",
+            "需求交付负责人": owner or self.project.get("intake_owner") or "杨涛(四川)",
             **{k: "否" for k in binary},
         }
         mapping = self.mapping()
@@ -307,10 +312,7 @@ class StoryTfs:
                 "迭代路径": list(reversed(dates)),
                 **{k: ["否", "是"] for k in binary},
             },
-            "duplicates": self.duplicates(doc),
             "dates": dates,
-            "feature": parent,
-            "identity": identity,
         }
 
     def create_confirmed(self, job):

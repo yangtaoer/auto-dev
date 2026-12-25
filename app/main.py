@@ -87,7 +87,8 @@ async def lifespan(_: FastAPI):
     if settings.worker_enabled:
         worker.start()
     try:
-        with task_start_mail.dispatching():
+        from .services import daily_scheduler
+        with task_start_mail.dispatching(), daily_scheduler.dispatching():
             yield
     finally:
         worker.stop()
@@ -95,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.101",
+    version="1.0-Beta.102",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -3263,7 +3264,7 @@ app.mount("/official", StaticFiles(directory=OFFICIAL_SITE, html=True), name="of
 
 
 MOBILE_ADMIN_VIEWS = {"projects", "experiences", "analytics", "users", "models"}
-MOBILE_SHARED_VIEWS = {"task", "workshop"}
+MOBILE_SHARED_VIEWS = {"task", "workshop", "daily"}
 
 
 def mobile_workspace_headers(nonce: str) -> dict[str, str]:
@@ -3474,6 +3475,8 @@ from .project_qa_api import router as project_qa_router
 app.include_router(project_qa_router)
 from .intake_api import router as intake_router
 app.include_router(intake_router)
+from .daily_api import router as daily_router
+app.include_router(daily_router)
 from .system_release_api import router as system_release_router
 app.include_router(system_release_router)
 

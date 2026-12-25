@@ -90,10 +90,11 @@
             {{ entry('stats','/mobile/?view=analytics',3,'统计看板') }}
             {{ entry('people','/mobile/?view=users',4,'账号管理') }}
             {% else %}
-            {{ entry('recent','#records',9,'交付记录') }}
+            {{ entry('daily','/mobile/?view=daily',0,'每日填报') }}
             {{ entry('qa','/mobile/?view=qa',1,'系统问答') }}
             {% endif %}
-            {{ entry('release','/mobile/?view=release',2,'系统发版') }}
+            {% if admin %}{{ entry('daily','/mobile/?view=daily',0,'每日填报') }}
+            {% else %}{{ entry('release','/mobile/?view=release',2,'系统发版') }}{% endif %}
             {{ entry('all','#all',5,'全部功能') }}
           </div>
           <p id="home-message" class="message" role="status" hidden></p>
@@ -121,6 +122,7 @@
               {{ entry('develop','#submit',6,'发起研发','提交 自主研发 TFS') }}
               {{ entry('analysis','#submit/analysis',7,'问题分析','诊断 报告') }}
               {{ entry('requirements','/mobile/?view=intake',0,'需求助手','TFS 草稿') }}
+              {{ entry('reports','/mobile/?view=daily',0,'每日填报','日报 模板 每日任务 自动填写') }}
               {{ entry('tasks','#board',8,'任务总览') }}
               {{ entry('history','#records',9,'交付记录','历史 文件') }}
               {{ entry('publish','/mobile/?view=release',2,'系统发版','部署 打包') }}

@@ -1,19 +1,19 @@
 {
-  "version": "1.0-Beta.101",
+  "version": "1.0-Beta.102",
   "packages": {
-    "AutoDev-1.0-Beta.101-Android-debug.apk": {
+    "AutoDev-1.0-Beta.102-Android-debug.apk": {
       "bytes": 98791,
-      "sha256": "8665f8a5b4439683a70ffad70f568fef4bce407d2cb8c387fbfb4de5bf06bd97",
+      "sha256": "5a2ded70b490a5a8c1012f628c0ed1032ae83f39018d15412b21a0ac0acf1ebb",
       "media_type": "application/vnd.android.package-archive"
     },
-    "AutoDev-1.0-Beta.101-HarmonyOS-unsigned.hap": {
+    "AutoDev-1.0-Beta.102-HarmonyOS-unsigned.hap": {
       "bytes": 116170,
-      "sha256": "25c4c17ef42675051a63b93a6ec0ac8a60c76df1b5054c174d2ea39045cdcc16",
+      "sha256": "89f6c78c85493556f74abb5f697935eee69e4cff807bd9d5cf244c052aa4db3d",
       "media_type": "application/octet-stream"
     },
-    "AutoDev-1.0-Beta.101-iOS-Source.zip": {
-      "bytes": 175528,
-      "sha256": "41352d0f54d6a13056d1b8a82a5508c1dbe2a3de3c4530242867cd3215d3b92b",
+    "AutoDev-1.0-Beta.102-iOS-Source.zip": {
+      "bytes": 175529,
+      "sha256": "c4e45488be598c33a3895d221cd45368c258984b3a713444af8d746d3009a73b",
       "media_type": "application/zip"
     }
   },
@@ -661,6 +661,21 @@
     "AutoDev-1.0-Beta.100-iOS-Source.zip": {
       "bytes": 175527,
       "sha256": "1e4dfb7802434e02e0d3b4647e75e08faf0eb307cdeea3e97e944826068641cd",
+      "media_type": "application/zip"
+    },
+    "AutoDev-1.0-Beta.101-Android-debug.apk": {
+      "bytes": 98791,
+      "sha256": "8665f8a5b4439683a70ffad70f568fef4bce407d2cb8c387fbfb4de5bf06bd97",
+      "media_type": "application/vnd.android.package-archive"
+    },
+    "AutoDev-1.0-Beta.101-HarmonyOS-unsigned.hap": {
+      "bytes": 116170,
+      "sha256": "25c4c17ef42675051a63b93a6ec0ac8a60c76df1b5054c174d2ea39045cdcc16",
+      "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.101-iOS-Source.zip": {
+      "bytes": 175528,
+      "sha256": "41352d0f54d6a13056d1b8a82a5508c1dbe2a3de3c4530242867cd3215d3b92b",
       "media_type": "application/zip"
     }
   }

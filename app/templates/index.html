@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="/static/system-release.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/personal-pat.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/workspace-statistics.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/daily.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/themes.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/theme-components.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/workshop-ui.css?v={{ app_version }}">
@@ -48,15 +49,16 @@
         <button class="nav-item" data-view="requests"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#clipboard"/></svg><span class="nav-index">02</span><span>交付记录</span></button>
         {% if user.role in ('pm', 'admin') %}<button class="nav-item" data-view="system-releases"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg><span class="nav-index" aria-hidden="true">03</span><span>系统发版</span></button>{% endif %}
         <a class="nav-item qa-nav-link" href="/requirements"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#book"/></svg><span class="nav-index" aria-hidden="true">04</span><span>需求助手</span></a>
-        <a class="nav-item qa-nav-link" href="/project-qa"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#message"/></svg><span class="nav-index" aria-hidden="true">05</span><span>系统问答</span></a>
+        <button class="nav-item" data-view="daily"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#clock"/></svg><span class="nav-index" aria-hidden="true">05</span><span>每日填报</span></button>
+        <a class="nav-item qa-nav-link" href="/project-qa"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#message"/></svg><span class="nav-index" aria-hidden="true">06</span><span>系统问答</span></a>
         {% if user.role == 'admin' %}</div></details><details class="sidebar-nav-group"><summary>项目运营</summary><div>
-        <button class="nav-item" data-view="projects"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg><span class="nav-index">06</span><span>自主项目</span></button>
-        <button class="nav-item" data-view="experiences"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#book"/></svg><span class="nav-index">07</span><span>项目经验</span></button>
-        <button class="nav-item" data-view="analytics"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#chart"/></svg><span class="nav-index">08</span><span>统计看板</span></button>
+        <button class="nav-item" data-view="projects"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"/></svg><span class="nav-index">07</span><span>自主项目</span></button>
+        <button class="nav-item" data-view="experiences"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#book"/></svg><span class="nav-index">08</span><span>项目经验</span></button>
+        <button class="nav-item" data-view="analytics"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#chart"/></svg><span class="nav-index">09</span><span>统计看板</span></button>
         </div></details><details class="sidebar-nav-group"><summary>平台管理</summary><div>
-        <button class="nav-item" data-view="users"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#user"/></svg><span class="nav-index">09</span><span>账号管理</span></button>
-        <button class="nav-item" data-view="models"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg><span class="nav-index">10</span><span>研发设置</span></button>{% endif %}
-        <button class="nav-item" data-view="workshop"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg><span class="nav-index">{{ '11' if user.role=='admin' else '06' }}</span><span>创意工坊</span></button>
+        <button class="nav-item" data-view="users"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#user"/></svg><span class="nav-index">10</span><span>账号管理</span></button>
+        <button class="nav-item" data-view="models"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg><span class="nav-index">11</span><span>研发设置</span></button>{% endif %}
+        <button class="nav-item" data-view="workshop"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg><span class="nav-index">{{ '12' if user.role=='admin' else '07' }}</span><span>创意工坊</span></button>
         {% if user.role == 'admin' %}</div></details>{% endif %}
       </nav>
       <div class="sidebar-character-stage" data-scene="editorial">
@@ -156,6 +158,7 @@
         <nav class="record-pagination" id="record-pagination" aria-label="交付记录分页"></nav>
       </section>
 
+      {% include 'daily.html' %}
       {% if user.role in ('pm', 'admin') %}{% include 'system-release.html' %}{% endif %}
 
       {% if user.role == 'admin' %}<section class="view" id="view-projects">
@@ -391,6 +394,7 @@
   <script src="/static/deployment-links.js?v={{ app_version }}"></script>
   <script src="/static/workspace-statistics.js?v={{ app_version }}"></script>
   <script src="/static/app.js?v={{ app_version }}"></script>
+  <script defer src="/static/daily.js?v={{ app_version }}"></script>
   <script defer src="/static/personal-pat.js?v={{ app_version }}"></script>
   {% if not phone_view and user.role in ('pm', 'admin') %}<script src="/static/system-release.js?v={{ app_version }}"></script>{% endif %}
   <script src="/static/workshop-core.js?v={{ app_version }}"></script>

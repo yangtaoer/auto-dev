@@ -2284,7 +2284,9 @@ else:
         self.assertIn("interactive: true", page.text)
         self.assertIn('data-filter-select="task_type"', page.text)
         self.assertIn('data-filter-date="date_from"', page.text)
-        self.assertNotIn('type="date"', page.text)
+        record_filters = page.text.split('id="record-filters"', 1)[1].split('</form>', 1)[0]
+        self.assertNotIn('type="date"', record_filters)
+        self.assertIn('id="dy-day" type="date"', page.text)
         self.assertEqual(page.text.count('name="delivery_options"'), 1)
         self.assertIn('value="auto_release" checked', page.text)
         self.assertNotIn('value="merge_screenshot" checked', page.text)
