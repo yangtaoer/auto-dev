@@ -1,11 +1,17 @@
+import { Horizon } from "motion.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Label, Studio, Pill, Symbol, Orange, Badge, Input, Stat, Nav, FieldData, RowData } from "design.slint";
+import { UpgradeSheet } from "upgrades.slint";
 import { Sheet } from "forms.slint";
 import { Login } from "login.slint";
 import { Garden, Metrics, Tile } from "chrome.slint";
 import { ActiveBoard, Records, Steps } from "tasks.slint";
 
 export component Desk inherits Window {
+    in property <float> clock;
+    in property <bool> play-motion;
+    in property <image> film;
+    in property <bool> film-ready;
     in property <string> caption;
     in property <string> prefix;
     title: root.secondary ? root.prefix + root.heading : root.caption;
@@ -19,6 +25,13 @@ export component Desk inherits Window {
     in property <bool> offline;
     in property <bool> busy;
     in property <string> version;
+    in property <bool> new-version;
+    in property <string> update-heading;
+    in property <string> update-details;
+    in property <string> update-button;
+    in property <string> update-error;
+    in property <int> update-percent;
+    in-out property <bool> update-open;
     in property <string> account;
     in property <string> role;
     in property <string> heading;
@@ -64,6 +77,9 @@ export component Desk inherits Window {
     in property <int> state-tone;
     in property <[RowData]> cards;
     in property <[RowData]> steps;
+    // Start in the active-work view, then let the user reveal history in place.
+    private property <bool> expand-records: false;
+    private property <bool> history-open: root.expand-records || root.search != "" || root.cards.length == 0;
     private property <bool> narrow: root.width < 1060px;
     private property <bool> use-summary: dashboard && tabs.length == 1 && stats.length > 0;
     private property <length> pad: root.narrow ? 18px : 28px;
@@ -72,14 +88,15 @@ export component Desk inherits Window {
     private property <bool> idle: dashboard && cards.length == 0 && search == "" && !busy;
     private property <bool> no-result: rows.length + steps.length + cards.length == 0;
 
-    if root.signed-in: Image {
-        x: root.rail-width; width: root.available; height: min(root.height * 0.235,240px); y: root.height - self.height;
-        source: @image-url("horizon.svg"); image-fit: fill;
+    if root.signed-in: Horizon {
+        clock: root.clock;
+        x: root.rail-width; width: root.available; height: min(root.height * 0.265,230px); y: root.height - self.height;
     }
     if root.signed-in && !root.secondary: Garden {
         x: 0; width: root.rail-width; height: root.height; items: root.nav; selected: root.selected;
         account: root.account; initial: root.initial; role: root.role;
-        available: root.height; accent: root.rail;
+        available: root.height; accent: root.rail; activity:root.cards; clock:root.clock;
+        task(index) => { root.pick(index); }
         navigate(i) => { root.navigate(i); }
         logout => { root.tool("logout"); }
     }
@@ -93,7 +110,7 @@ export component Desk inherits Window {
             HorizontalLayout {
                 spacing: 7px; padding-top: 12px; padding-bottom: 11px;
                 if root.use-summary: Metrics { items: root.stats; compact: true;
-                    y: root.narrow ? 4px : 7px; width: min(500px, root.available * 0.54); }
+                    y: root.narrow ? 4px : 7px; width: min(400px, root.available * 0.368); }
                 if !root.use-summary: HorizontalLayout {
                     spacing: 5px; alignment: start;
                     for name[i] in root.tabs: Rectangle {
@@ -113,18 +130,27 @@ export component Desk inherits Window {
                     }
                 }
                 Rectangle { horizontal-stretch: 1; }
-                if !root.narrow: HorizontalLayout { spacing: 6px; alignment: center;
+                if root.use-summary && root.buttons.length >= 3 && root.available > 970px: Pill {
+                    label: root.buttons[2]; quiet:true; glyph:"\u{e7b8}"; height:36px; clicked=>{root.run(2);}
+                }
+                if root.use-summary && root.buttons.length > 0 && root.available > 690px: Pill {
+                    label:"提交需求"; glyph:"\u{e70f}"; height:36px; clicked=>{root.run(0);}
+                }
+                if root.use-summary && !root.secondary: Pill {
+                    label:"发起任务"; glyph:"\u{e710}"; primary:true; disabled:root.offline; height:36px; clicked=>{root.tool("new");}
+                }
+                if !root.narrow && !root.use-summary: HorizontalLayout { spacing: 6px; alignment: center;
                     Rectangle { y: 18px; width: 7px; height: 7px; border-radius: 4px; background: root.offline ? #bd6e2c : #228260; }
                     Label { text: root.offline ? "离线" : "已连接"; color: root.offline ? #a65229 : Studio.green;
                         font-size: 12px; width: 45px; }
                     Rectangle { y: 12px; width: 1px; height: 18px; background: #c9dbcf; }
                 }
                 if !root.secondary: Pill { label: "新窗口"; glyph: "\u{e8a7}"; height: 35px; quiet: true;
-                    icon-only: root.narrow; clicked => { root.tool("detach"); } }
+                    icon-only: root.narrow || root.use-summary; clicked => { root.tool("detach"); } }
                 Pill { label: "下载"; glyph: "\u{e896}"; height: 35px; quiet: true;
-                    icon-only: root.narrow; clicked => { root.tool("downloads"); } }
+                    icon-only: root.narrow || root.use-summary; clicked => { root.tool("downloads"); } }
                 Pill { label: "设置"; glyph: "\u{e713}"; height: 35px; quiet: true;
-                    icon-only: root.narrow; clicked => { root.tool("settings"); } }
+                    icon-only: root.narrow || root.use-summary; clicked => { root.tool("settings"); } }
             }
         }
         if root.offline: Rectangle {
@@ -133,8 +159,32 @@ export component Desk inherits Window {
                 font-size: 13px; color: #874615; horizontal-alignment: center; }
         }
         HorizontalLayout {
-            height: root.narrow ? 77px : 88px; spacing: 10px; padding-top: root.narrow ? 14px : 20px;
-            VerticalLayout { spacing: 4px; horizontal-stretch: 1; alignment: start;
+            height: root.dashboard ? 74px : (root.narrow ? 70px : 78px); padding-top: 15px; spacing: 9px;
+            if root.dashboard: Rectangle {
+                height: 43px; border-radius: 11px; horizontal-stretch: 1;
+                background: toggle.has-hover ? #eaf4ed : #fffefbf2;
+                border-width: 1px; border-color: Studio.line;
+                HorizontalLayout { padding-left: 14px; padding-right: 15px; spacing: 10px;
+                    Label { text: "最近任务"; font-weight: 700; font-size: 16px; }
+                    if root.available>810px: Label { text: root.rows.length+" 项"; font-size: 12px; color: Studio.muted; }
+                    if root.available>955px && root.use-summary: Label {
+                        text: root.subtitle; color: Studio.muted; font-size:12px; horizontal-alignment: right;
+                        horizontal-stretch:1;
+                    }
+                    if root.cards.length>0 && root.search=="": Label {
+                        text: root.history-open ? "收起" : "展开"; font-size:12px; color: Studio.green;
+                        horizontal-alignment:right; width: 36px;
+                    }
+                    if root.cards.length>0 && root.search=="": Symbol {
+                        text: root.history-open ? "\u{e70e}" : "\u{e70d}"; font-size: 12px; width: 13px; color: Studio.green;
+                    }
+                }
+                accessible-role: button; accessible-label: "最近任务";
+                accessible-action-default => { root.expand-records=!root.expand-records; root.top(); }
+                toggle := TouchArea { enabled:root.cards.length>0 && root.search==""; mouse-cursor: pointer;
+                    clicked => {root.expand-records=!root.expand-records; root.top();} }
+            }
+            if !root.dashboard: VerticalLayout { spacing: 4px; horizontal-stretch: 1; alignment: start;
                 HorizontalLayout { spacing: 11px;
                     Label { text: root.heading; font-size: root.narrow ? 22px : 26px; font-weight: 700; }
                     if root.detail && !root.narrow && root.state-label != "": Badge { y: 5px; label: root.state-label; tone: root.state-tone; }
@@ -143,36 +193,21 @@ export component Desk inherits Window {
             }
             keyword := Input {
                 hint: root.narrow ? "查找" : "查找当前内容    Ctrl+F"; icon: "\u{e721}";
-                width: root.narrow ? 102px : 201px; height: 38px;
+                width: root.narrow ? 110px : 201px; height: root.dashboard ? 43px : 38px;
                 text <=> root.search; edited(v) => { root.filter(v); }
             }
-            Pill { label: "刷新"; glyph: "\u{e72c}"; height: 38px;
+            Pill { label: "刷新"; glyph: "\u{e72c}"; height: root.dashboard ? 43px : 38px;
                 icon-only: true; disabled: root.busy; clicked => { root.tool("refresh"); } }
-            if !root.secondary: Pill {
+            if !root.secondary && !root.use-summary: Pill {
                 label: "发起任务"; primary: true; glyph: "\u{e710}"; height: 38px; disabled: root.offline;
                 clicked => { root.tool("new"); }
             }
         }
-        if root.stats.length > 0 && !root.use-summary: Metrics { items: root.stats; }
-        if root.buttons.length > 0 || (root.dashboard && !root.no-result): Rectangle {
-            height: 53px;
-            HorizontalLayout {
-                spacing: 8px;
-                if root.dashboard && root.cards.length > 0: HorizontalLayout {
-                    spacing: 9px; height: 37px; alignment: start;
-                    Label { text: "正在跟进"; font-size: 17px; font-weight: 700; }
-                    Label { text: root.cards.length + " 项"; color: Studio.muted; font-size: 12px; }
-                }
-                bar := ScrollView {
-                    height: 43px; vertical-scrollbar-policy: always-off; horizontal-stretch: 1;
-                    HorizontalLayout { alignment: root.dashboard && !root.idle ? end : start; spacing: 7px;
-                        min-width: bar.visible-width;
-                        for btn[i] in root.buttons: Pill { label: btn; primary: i == 0 && !root.dashboard;
-                            quiet: root.dashboard; height: 34px;
-                            glyph: !root.dashboard || root.narrow ? "" : i == 0 ? "\u{e70f}" : i == 1 ? "\u{e9f9}" : i == 2 ? "\u{e8b7}" : "\u{e7f4}";
-                            clicked => { root.run(i); } }
-                    }
-                }
+        if root.stats.length > 0 && !root.dashboard: Metrics { items: root.stats; }
+        if !root.dashboard && root.buttons.length > 0: bar := ScrollView {
+            height: 47px; vertical-scrollbar-policy: always-off;
+            HorizontalLayout { alignment: start; spacing: 7px;
+                for btn[i] in root.buttons: Pill { label: btn; primary: i == 0; height: 34px; clicked => { root.run(i); } }
             }
         }
         Rectangle {
@@ -186,7 +221,7 @@ export component Desk inherits Window {
                 horizontal-scrollbar-policy: always-off;
                 VerticalLayout {
                     width: list.visible-width - 10px; x: 3px; alignment: start;
-                    if root.idle: Rectangle {
+                    if root.idle && root.rows.length==0: Rectangle {
                         height: root.narrow ? 132px : 165px; background: #e3f3dc;
                         clip: true; border-radius: 16px; border-width: 1px; border-color: #caddc6;
                         Image {
@@ -206,12 +241,25 @@ export component Desk inherits Window {
                                 wrap: word-wrap; font-size: 13px; color: #3c6258; }
                         }
                     }
-                    if root.cards.length > 0: ActiveBoard { cards: root.cards; pick(i) => { root.pick(i); } }
-                    if (root.dashboard || root.ledger) && root.rows.length > 0: VerticalLayout {
-                        Label { height: 50px; text: root.dashboard ? "近期交付记录" : "全部交付记录";
-                            font-size: 17px; font-weight: 700; }
+                    if root.dashboard && !root.no-result: HorizontalLayout {
+                        height: 48px; spacing: 8px;
+                        Label { text: root.cards.length > 0 && !root.history-open ? "正在运行的任务" : "近期交付记录"; font-size: 18px; font-weight: 700;
+                            horizontal-stretch: 0; }
+                        Label { text: root.cards.length > 0 && !root.history-open ? root.cards.length + " 个任务" : "";
+                            font-size: 13px; color: Studio.muted; horizontal-stretch:1; }
+                        if root.buttons.length > 2 && (root.available <= 970px || !root.use-summary): Pill {
+                            label: root.buttons[2]; quiet:true; clicked=>{root.run(2);}
+                        }
+                        if root.buttons.length > 3: Pill { label: root.buttons[3]; quiet:true; clicked=>{root.run(3);} }
+                        if root.buttons.length > 1: Pill { label: "全部记录"; quiet:true; clicked=>{root.run(1);} }
+                    }
+                    if ((root.dashboard && root.history-open) || root.ledger) && root.rows.length > 0: VerticalLayout {
                         Records { items: root.rows; pick(i) => { root.pick(i); } }
                     }
+                    if root.cards.length > 0 && root.history-open && root.rows.length>0: Label {
+                        height: 53px; font-size: 18px; font-weight: 700; text: "正在运行的任务";
+                    }
+                    if root.cards.length > 0: ActiveBoard { clock:root.clock; cards: root.cards; pick(i) => { root.pick(i); } }
                     if !root.dashboard && !root.ledger: HorizontalLayout {
                         spacing: 15px; alignment: stretch;
                         if root.steps.length > 0: Rectangle {
@@ -228,17 +276,18 @@ export component Desk inherits Window {
             }
         }
         HorizontalLayout { height: 35px;
-            Label { text: root.busy ? "正在同步…" : root.offline ? "离线只读" : "AutoDev  ·  Windows";
+            Label { text: root.busy ? "正在同步…" : root.offline ? "离线只读" : root.dashboard && root.available <= 900px ? root.subtitle : "AutoDev  ·  Windows";
                 color: #587269; font-size: 11px; }
-            Label { text: root.version; color: #587269; horizontal-alignment: right; font-size: 11px; }
+            Label { text: root.new-version ? "" : root.version; color: #587269; horizontal-alignment: right; font-size: 11px; }
         }
     }
     login-pane := Login {
+        film:root.film; film-ready:root.film-ready; clock:root.clock; play-motion:root.play-motion;
         visible: !root.signed-in; busy: root.busy; message: root.message; version: root.version;
         login(name, pass, save) => { root.login(name, pass, save); }
     }
     if root.dialog-title != "": Sheet {
-        fields <=> root.fields; action: root.commit-label; title: root.dialog-title; note: root.dialog-note;
+        motion:root.play-motion; fields <=> root.fields; action: root.commit-label; title: root.dialog-title; note: root.dialog-note;
         sending: root.sending; danger: root.destructive;
         submit => { root.submit(); }
         cancel => { root.tool("cancel"); }
@@ -262,5 +311,17 @@ export component Desk inherits Window {
                 TouchArea { mouse-cursor: pointer; clicked => { root.tool("dismiss"); } }
             }
         }
+    }
+
+    if root.new-version: Rectangle {
+        x: root.width - 131px; y: root.height - 34px; width: 121px; height: 31px;
+        Pill { label: root.update-percent == 100 ? "重启升级" : root.update-percent >= 0 ? "更新 " + root.update-percent + "%" : "发现新版本";
+            glyph: "\u{e895}"; primary: true; clicked => { root.tool("updates"); } }
+    }
+    if root.update-open: UpgradeSheet {
+        heading: root.update-heading; body: root.update-details; button: root.update-button;
+        error: root.update-error; percent: root.update-percent; version: root.version;
+        act => {root.tool("update-action");}
+        close => {root.tool("updates-close");}
     }
 }

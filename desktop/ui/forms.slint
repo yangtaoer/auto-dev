@@ -94,11 +94,17 @@ export component Sheet inherits Rectangle {
     callback cancel();
     private property <bool> task: fields.length > 1 && fields[0].group == "ticket";
     private property <bool> short: self.height < 670px;
+    in property <bool> motion;
+    private property <float> reveal: 0;
+    init => { reveal = 1; }
+    animate reveal {duration: root.motion ? 200ms : 0ms; easing: ease-out;}
+    opacity: 0.4 + 0.6*reveal;
     background: #13373260;
     TouchArea { }
     Rectangle {
         background: Studio.paper; border-radius: 21px; border-color: #fff; border-width: 1px;
         drop-shadow-color: #16392d3d; drop-shadow-offset-y: 16px; drop-shadow-blur: 42px;
+        y: (parent.height - self.height)/2 + 16px*(1 - root.reveal);
         width: min(root.task ? 888px : 610px,root.width - 48px);
         height: min(root.height - 32px, root.task ? 604px : max(226px, form.preferred-height + 204px));
         Rectangle {

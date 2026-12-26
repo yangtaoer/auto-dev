@@ -96,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.106",
+    version="1.0-Beta.107",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -3236,7 +3236,7 @@ def official_package_path(filename: str) -> Path:
 
 
 @app.get("/official/downloads/{filename}", include_in_schema=False)
-def official_app_download(filename: str) -> Response:
+def official_app_download(filename: str, range_header: Annotated[str | None, Header(alias="Range")] = None) -> Response:
     release = OFFICIAL_PACKAGES.get(filename)
     if release is None:
         raise HTTPException(status_code=404, detail="安装包不存在")
@@ -3248,12 +3248,37 @@ def official_app_download(filename: str) -> Response:
         raise HTTPException(status_code=404, detail="安装包暂不可用") from exc
     if len(content) != release["bytes"] or sha256(content).hexdigest() != release["sha256"]:
         raise HTTPException(status_code=503, detail="安装包校验失败")
-    return Response(
-        content,
-        media_type=release["media_type"],
-        headers={"Content-Disposition": f'attachment; filename="{filename}"',
-                 "Cache-Control": "public, max-age=3600"},
-    )
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"',
+               "Cache-Control": "public, max-age=3600"}
+    # Signed Windows updates reuse the unchanged film. Serve only a single bounded
+    # byte interval, and only after the original package passed full verification.
+    if filename.endswith("-Windows-x64-Setup.exe"):
+        headers["Accept-Ranges"] = "bytes"
+        if range_header:
+            total = len(content)
+            match = re.fullmatch(r"bytes=([0-9]{1,12})-([0-9]{0,12})", range_header)
+            if not match or not (0 <= (start := int(match[1])) <= (end := int(match[2] or total - 1)) < total):
+                return Response(status_code=416, headers={"Content-Range": f"bytes */{total}"})
+            headers["Content-Range"] = f"bytes {start}-{end}/{total}"
+            return Response(content[start:end+1], status_code=206, media_type=release["media_type"], headers=headers)
+    return Response(content, media_type=release["media_type"], headers=headers)
+
+
+@app.get("/api/desktop/update", include_in_schema=False)
+def desktop_update() -> dict:
+    update = _official_catalog.get("windows_update")
+    if not update or update.get("version") != _official_catalog["version"]:
+        return {"update": None}
+    name = f"AutoDev-{update['version']}-Windows-x64-Setup.exe"
+    package = _official_catalog["packages"].get(name)
+    if not package or any(update.get(k) != package[k] for k in ("sha256", "bytes")):
+        return {"update": None}
+    try:
+        if official_package_path(name).stat().st_size != package["bytes"]:
+            return {"update": None}
+    except OSError:
+        return {"update": None}
+    return {"update": update}
 
 
 @app.get("/api/mobile/update", include_in_schema=False)

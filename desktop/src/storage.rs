@@ -153,6 +153,7 @@ fn protect(bytes: &[u8], scope: &str, encrypt: bool) -> Option<Vec<u8>> {
 #[serde(default)]
 pub struct Preferences {
     pub popup: bool,
+    pub reduced_motion: bool,
     pub voice: bool,
     pub tray: bool,
     pub color: String,
@@ -161,6 +162,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             popup: true,
+            reduced_motion: false,
             voice: false,
             tray: false,
             color: "#133e36".into(),

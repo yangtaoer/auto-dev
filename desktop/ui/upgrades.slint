@@ -1,0 +1,49 @@
+import { Label, Pill, Symbol, Studio, Orange } from "design.slint";
+
+export component UpgradeSheet inherits Rectangle {
+    in property <string> heading;
+    in property <string> body;
+    in property <string> button;
+    in property <int> percent;
+    in property <string> version;
+    in property <string> error;
+    callback close();
+    callback act();
+    background: #0b302e65;
+    TouchArea {}
+    Rectangle {
+        width: 466px; height: 334px; border-radius: 20px; border-width: 1px; border-color: #ffffff;
+        background: @linear-gradient(155deg,#fffef9 25%,#eff8ee);
+        drop-shadow-color: #142f2e4d; drop-shadow-blur: 52px; drop-shadow-offset-y: 16px;
+        VerticalLayout {
+            padding: 27px; spacing: 11px;
+            HorizontalLayout {
+                height: 48px; spacing: 10px;
+                Orange { width: 45px; height: 45px; expression: root.percent == 100 ? 8 : 0; }
+                VerticalLayout { alignment: center;
+                    Label { text: "AutoDev   /   在线升级"; font-weight: 700; font-size: 16px; }
+                    Label { text: root.version; font-size: 12px; color: Studio.muted; }
+                }
+                Pill { label: "关闭升级窗口"; glyph: "\u{e711}"; icon-only: true; quiet: true; clicked => { root.close(); } }
+            }
+            Label { text: root.heading; font-size: 22px; font-weight: 700; height: 36px; }
+            Label { text: root.body; font-size: 14px; wrap: word-wrap; color: #425e56; }
+            if root.percent >= 0: Rectangle {
+                height: 6px; border-radius: 3px; background: #dbe6dd;
+                Rectangle {
+                    x: 0; width: parent.width * root.percent / 100; border-radius: 3px;
+                    background: @linear-gradient(90deg, #0d8f75, #6acba1);
+                    animate width {duration: 160ms; easing: ease-out;}
+                }
+            }
+            Label { text: root.error; font-size: 12px; height: 33px; wrap: word-wrap; color: #ac3828; }
+            HorizontalLayout { height: 38px; alignment: end; spacing: 10px;
+                Pill { label: root.percent < 0 ? "关闭" : "稍后"; clicked => { root.close(); } }
+                if root.button != "": Pill {
+                    label: root.button; primary: root.percent == 100 || root.percent < 0;
+                    clicked => { root.act(); }
+                }
+            }
+        }
+    }
+}

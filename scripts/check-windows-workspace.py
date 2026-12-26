@@ -117,6 +117,27 @@ class UI:
                 node.ControlTypeName, node.Name[:60], node.BoundingRectangle, flush=True
             )
 
+    def check_motion(self, label):
+        # Inspect the app's own client area. A caret alone must not count as animation.
+        snapshots = []
+        for _ in range(6):
+            shot = ImageGrab.grab(window=self.handle)
+            snapshots.append(shot)
+            time.sleep(0.16)
+        width, height = snapshots[0].size
+        regions = (
+            [(0, 0, width // 2, height)]
+            if label == "login"
+            else [
+                (0, height // 2, 200, height - 85),
+                (230, height - 152, width, height - 40),
+            ]
+        )
+        for box in regions:
+            fingerprints = {frame.crop(box).tobytes() for frame in snapshots}
+            assert len(fingerprints) >= 3, (label, box, "animation not advancing")
+        print(label, "native motion advancing in", len(regions), "regions", flush=True)
+
     def shot(self, name):
         if self.folder:
             time.sleep(0.4)
@@ -239,6 +260,8 @@ def test(root, exe, out):
         db.add_artifact(task, "package", "fixture.zip", str(source))
         with launch(root, exe, out) as ui:
             ui.shot("login")
+            if args.motion:
+                ui.check_motion("login")
 
             ui.enter(0, "pm")
             ui.enter(1, pm)
@@ -247,6 +270,8 @@ def test(root, exe, out):
             ui.expect("调整工单查询和导出字段")
             assert not ui.has("账号管理")
             ui.shot("home")
+            if args.motion:
+                ui.check_motion("dashboard")
             if out:
                 ImageGrab.grab(window=ui.handle).save(
                     out / "windows-workspace.webp", quality=96, method=6
@@ -397,6 +422,8 @@ def test(root, exe, out):
             ui.press_last("查看")
             ui.expect("验收与反馈")
         with launch(root, exe, out) as ui:
+            ui.expect("正在运行的任务")
+            ui.click("最近任务")
             ui.expect("调整工单查询和导出字段")
             assert not ui.has("账号管理")
             ui.click("交付记录")
@@ -404,6 +431,7 @@ def test(root, exe, out):
             print("Stored credential restart OK", flush=True)
     with launch(root, exe, out) as ui:
         ui.expect("离线只读")
+        ui.click("最近任务")
         ui.expect("调整工单查询和导出字段")
         ui.shot("offline")
         ui.click("#2048")
@@ -482,6 +510,11 @@ if __name__ == "__main__":
     parser.add_argument("exe", type=Path)
     parser.add_argument("--screenshots", type=Path)
     parser.add_argument("--preview-voice", action="store_true")
+    parser.add_argument(
+        "--motion",
+        action="store_true",
+        help="Check frame changes on a PC with Windows animations enabled",
+    )
     args = parser.parse_args()
     if args.screenshots:
         args.screenshots.mkdir(parents=True, exist_ok=True)

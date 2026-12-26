@@ -1,6 +1,10 @@
 import { Label, Symbol, Studio, Pill, Input, Tick, Orange } from "design.slint";
 
 export component Login inherits Rectangle {
+    in property <image> film;
+    in property <bool> film-ready;
+    in property <float> clock;
+    in property <bool> play-motion;
     in property <string> version;
     in property <bool> busy;
     in property <string> message;
@@ -10,7 +14,7 @@ export component Login inherits Rectangle {
     background: Studio.paper;
     private property <bool> blink: false;
     Timer {
-        running: root.visible && !root.busy;
+        running: root.visible && root.play-motion && !root.busy;
         interval: root.blink ? 145ms : 4600ms;
         triggered => { root.blink = !root.blink; }
     }
@@ -20,8 +24,8 @@ export component Login inherits Rectangle {
             clip: true;
             background: #9f4327;
             Image {
-                source: @image-url("delivery-line.jpg");
-                source-clip-width: 1256; source-clip-height: 1080;
+                source: root.film-ready ? root.film : @image-url("delivery-line.jpg");
+                source-clip-width: root.film-ready ? 942 : 1256; source-clip-height: root.film-ready ? 810 : 1080;
                 width: parent.width; height: parent.height; image-fit: cover;
             }
             Rectangle { background: @linear-gradient(180deg, #441c0c0f 0%, #260e0300 56%, #36170b80 100%); }
@@ -40,7 +44,7 @@ export component Login inherits Rectangle {
             }
         }
         Rectangle {
-            width: clamp(root.width * 0.375, 378px, 588px);
+            width: clamp(root.width * 0.35, 378px, 588px);
             VerticalLayout {
                 width: min(370px, parent.width - (root.width > 960px ? 100px : 64px));
                 alignment: center;
@@ -53,10 +57,12 @@ export component Login inherits Rectangle {
                         image-fit: contain; y: root.small ? 16px : 55px;
                     }
                     Orange {
-                        y: (root.small ? -8px : 0px) - (hover.has-hover || root.busy ? 10px : 0px);
+                        x: (parent.width - self.width)/2 + (root.small ? 26px : 44px)*sin(root.clock * 1.65rad);
+                        y: (root.small ? -8px : 0px) - (hover.has-hover || root.busy ? 10px : 0px)
+                            - (root.small ? 6px : 14px)*abs(cos(root.clock * 1.65rad));
                         width: root.small ? 30px : 54px; height: self.width;
                         expression: hover.has-hover ? 8 : root.busy ? 5 : root.blink ? 2 : 0;
-                        animate y { duration: 240ms; easing: ease-out; }
+
                     }
                     Label {
                         text: "AutoDev"; font-family: "Segoe UI"; font-weight: 700;

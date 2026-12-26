@@ -1,8 +1,13 @@
 import { Nav, Stat, Studio, Label, Symbol, Badge, Pill, RowData } from "design.slint";
+import { Companion } from "motion.slint";
 import { ScrollView } from "std-widgets.slint";
 
 export component Garden inherits Rectangle {
     in property <[Nav]> items;
+    in property <[RowData]> activity;
+    in property <float> clock;
+    callback task(int);
+    private property <int> cursor: mod(floor(clock / 7),max(1,activity.length));
     in property <int> selected;
     in property <string> account;
     in property <string> initial;
@@ -12,7 +17,8 @@ export component Garden inherits Rectangle {
     callback navigate(int);
     callback logout();
     private property <bool> dense: items.length > 8 || available < 720px;
-    private property <length> artwork: clamp(available - (items.length > 8 ? 649px : 530px),0px,177px);
+    private property <length> artwork: clamp(available - (items.length > 8 ? 605px : (dense ? 455px : 518px)),0px,278px);
+    private property <bool> has-task: activity.length > 0 && artwork > 208px;
     background: #dbede2;
     Image { source: @image-url("../../app/static/themes/backgrounds/mint-garden.png"); width: parent.width; height: parent.height; image-fit: cover; }
     Rectangle { background: root.accent == #133e36 ? @linear-gradient(180deg,#effae95c,#f3fcf542,#def0e01c) :
@@ -20,7 +26,7 @@ export component Garden inherits Rectangle {
     Rectangle { x: parent.width - 1px; width: 1px; background: #15473d13; }
     VerticalLayout {
         x: 0; width: root.width; height: root.height;
-        padding-left: 14px; padding-right: 14px; padding-top: 12px; padding-bottom: 14px;
+        padding-left: 15px; padding-right: 15px; padding-top: 13px; padding-bottom: 10px;
         Rectangle {
             height: root.dense ? 83px : 105px;
             Image { source: @image-url("../../app/static/brand/autodev-sidebar-mark.png"); width: root.dense ? 87px : 107px; y: 6px;
@@ -32,14 +38,14 @@ export component Garden inherits Rectangle {
         nav-list := ScrollView {
             horizontal-scrollbar-policy: always-off;
             VerticalLayout {
-                width: nav-list.visible-width - 3px; spacing: root.dense ? 2px : 5px; alignment: start;
+                width: nav-list.visible-width - 3px; spacing: root.dense ? 1px : 4px; alignment: start;
                 for item[i] in root.items: VerticalLayout {
                     if item.group != "" && i > 0: Rectangle {
-                        height: root.dense ? 18px : 24px;
+                        height: root.dense ? 13px : 12px;
                         Rectangle { width: parent.width - 22px; height: 1px; background: #0e50401f; }
                     }
                     Rectangle {
-                        height: root.dense ? 35px : 44px; border-radius: 12px;
+                        height: root.dense ? 34px : 43px; border-radius: 14px;
                         background: root.selected == i ? @linear-gradient(104deg,#fffefc,#fcfff4c4) :
                             hit.has-hover ? #ffffff93 : transparent;
                         border-width: 1px; border-color: root.selected == i ? #ffffffc4 : transparent;
@@ -52,7 +58,7 @@ export component Garden inherits Rectangle {
                         HorizontalLayout {
                             padding-left: 13px; padding-right: 11px; spacing: 10px;
                             Symbol { width: 21px; font-size: 17px; text: item.icon; color: root.selected == i ? Studio.ember : #214c47; }
-                            Label { text: item.title; font-weight: root.selected == i ? 700 : 500;
+                            Label { text: item.title; font-weight: root.selected == i ? 700 : 600;
                                 color: root.selected == i ? Studio.ember : Studio.ink; font-size: root.dense ? 14px : 15px; }
                             Label { text: (i < 9 ? "0" : "") + (i+1); color: root.selected == i ? Studio.ember : #58736e;
                                 font-family: "Bahnschrift"; font-size: 11px; horizontal-alignment: right; width: 17px; }
@@ -62,13 +68,28 @@ export component Garden inherits Rectangle {
                 }
             }
         }
-        if root.artwork > 60px: Rectangle {
+        if root.artwork > 65px: Rectangle {
             height: root.artwork;
-            Image { source: root.items.length > 8 ? @image-url("../../app/static/mobile-v2/admin.webp") :
-                    @image-url("../../app/static/mobile-v2/pm.webp");
-                image-fit: contain; height: parent.height - 7px; width: parent.width;
-                y: buddy.has-hover ? -4px : 1px; animate y {duration: 225ms; easing: ease-out;} }
-            buddy := TouchArea { }
+            Companion {
+                x: -14px; width: parent.width + 28px;
+                height: min(215px,root.artwork - (root.has-task ? 73px : 0px));
+                y: root.artwork - self.height - (root.has-task ? 73px : 0px);
+                clock:root.clock; working:root.activity.length>0;
+                quiet:root.activity.length>0 && root.activity[root.cursor].tone == 3;
+            }
+            if root.has-task: Rectangle {
+                height: 69px; y: parent.height - 76px;
+                background: #fffef6e9; border-width: 1px; border-color: #ffffff; border-radius: 11px;
+                VerticalLayout { padding: 10px; spacing: 3px;
+                    HorizontalLayout { height: 18px;
+                        Label { text: root.activity[root.cursor].ticket; font-weight: 700; font-size: 13px; }
+                        Label { text: (root.cursor + 1) + " / " + root.activity.length; horizontal-alignment: right; color: Studio.muted; font-size: 11px; }
+                    }
+                    Label { text: root.activity[root.cursor].subject; font-size: 12px; }
+                    Label { text: root.activity[root.cursor].badge; font-weight: 600; font-size: 11px; color: Studio.tone(root.activity[root.cursor].tone); }
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.task(root.activity[root.cursor].slot); } }
+            }
         }
         Rectangle {
             height: 61px; border-radius: 14px; background: #fffef3db; border-width: 1px; border-color: #ffffffe0;
@@ -122,7 +143,7 @@ export component Tile inherits Rectangle {
     private property <bool> section: root.item.kind == "section";
     private property <bool> brief: root.item.kind == "brief";
     private property <bool> long: root.item.kind == "text" || brief;
-    private property <bool> exit: settings && index == 6;
+    private property <bool> exit: settings && item.title == "退出登录";
     min-height: section ? 38px : long ? max(74px, flow.preferred-height + 27px) :
         item.note != "" ? 91px : item.sub == "" ? 54px : 77px;
     background: section ? transparent : hit.has-hover && root.item.clickable ? #f2faf1 :

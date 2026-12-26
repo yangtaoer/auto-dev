@@ -111,6 +111,32 @@ with TestClient(main.app) as client:
             (target / apk).write_bytes(b"wrong")
             assert client.get("/official/downloads/" + apk).status_code == 503
             (target / apk).unlink()
+    # A signed update must refer to this exact local installer. Test the two
+    # requests used by clients reusing their installed animation segment.
+    update_url = "/api/desktop/update"
+    missing = client.get(update_url)
+    assert missing.status_code == 200 and missing.json()["update"] is None
+    assert missing.headers["cache-control"] == "no-store"
+    installer = b"MZ-start-film-end"
+    record = {"bytes": len(installer), "sha256": sha256(installer).hexdigest(),
+              "media_type": "application/octet-stream"}
+    manifest = {"version": main.app.version,"signature": "fixture",**record}
+    path = target / windows
+    path.write_bytes(installer)
+    with patch.dict(main.OFFICIAL_PACKAGES, {windows:record}), patch.dict(main._official_catalog,
+            {"windows_update":manifest, "packages":{windows:record}}):
+        assert client.get(update_url).json()["update"] == manifest
+        url = "/official/downloads/" + windows
+        first = client.get(url, headers={"Range": "bytes=0-8"})
+        second = client.get(url, headers={"Range": "bytes=13-"})
+        assert first.status_code == second.status_code == 206
+        assert first.headers["content-range"] == "bytes 0-8/17"
+        assert first.content + b"film" + second.content == installer
+        for bad_range in ("bytes=4-2", "bytes=0-17", "bytes=0-1,3-5", "bytes=-2", "bytes=bad"):
+            assert client.get(url,headers={"Range":bad_range}).status_code == 416
+        path.write_bytes(b"X" + installer[1:])
+        assert client.get(url, headers={"Range": "bytes=13-"}).status_code == 503
+    path.unlink()
     for filename, metadata in catalog.items():
         url = "/official/downloads/" + filename
         content = filename.encode()

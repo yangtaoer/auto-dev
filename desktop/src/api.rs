@@ -6,9 +6,9 @@ use std::{path::PathBuf, time::Duration};
 use tokio::io::AsyncWriteExt;
 
 #[cfg(not(feature = "local-fixture"))]
-const ORIGIN: &str = "https://auto.yangtaoer.com.cn";
+pub(crate) const ORIGIN: &str = "https://auto.yangtaoer.com.cn";
 #[cfg(feature = "local-fixture")]
-const ORIGIN: &str = "http://127.0.0.1:28941";
+pub(crate) const ORIGIN: &str = "http://127.0.0.1:28941";
 
 #[derive(Debug)]
 pub enum Error {

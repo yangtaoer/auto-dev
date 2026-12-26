@@ -4,14 +4,14 @@ mod alerts;
 mod api;
 mod assistants;
 mod daily;
+mod motion;
 mod shell;
 mod storage;
 mod tasks;
+mod update;
 mod view;
 mod workshop;
 
-// Enable the WebP codec on Slint’s image dependency.
-use image as _;
 slint::include_modules!();
 use alerts::{Role, Speaker, Watch};
 use api::{Api, Error};
@@ -98,6 +98,7 @@ fn routes(admin: bool) -> Vec<(Nav, Page)> {
 struct Surface {
     ui: Desk,
     hooked: bool,
+    clock: motion::Clock,
     tabs: Vec<Page>,
     index: usize,
     panel: Panel,
@@ -188,6 +189,7 @@ impl Surface {
             Self {
                 ui,
                 hooked: false,
+                clock: motion::Clock::default(),
                 tabs: vec![],
                 index: 0,
                 panel: Panel::new("", ""),
@@ -350,6 +352,7 @@ struct Download {
 }
 
 struct App {
+    updater: update::Center,
     runtime: Runtime,
     tx: Sender<Action>,
     windows: HashMap<Id, Surface>,
@@ -431,6 +434,7 @@ impl App {
     fn init_surface(&self, id: Id) {
         let w = &self.windows[&id];
         w.identity(self.session.as_ref().unwrap());
+        self.updater.paint(&w.ui);
         w.ui.set_offline(self.offline);
         w.ui.set_rail(color(&self.prefs.color));
     }
@@ -766,6 +770,29 @@ impl App {
         let Some(w) = self.windows.get_mut(&id) else {
             return;
         };
+        if key == "updates" && w.form.is_none() {
+            self.updater.paint(&w.ui);
+            w.ui.set_update_error("".into());
+            w.ui.set_update_open(true);
+            return;
+        }
+        if w.ui.get_update_open() {
+            if matches!(key, "cancel" | "updates-close") {
+                w.ui.set_update_open(false)
+            }
+            if key == "update-action" {
+                let blocked = self.windows.values().any(|window| {
+                    window.form.is_some() || window.next.is_some() || window.ui.get_busy()
+                }) || self.downloads.iter().any(|d| !d.done);
+                self.windows[&id].ui.set_update_error("".into());
+                match self.updater.act(&self.runtime, blocked) {
+                    Ok(true) => self.exit(),
+                    Err(e) => self.windows[&id].ui.set_update_error(e.into()),
+                    _ => {}
+                }
+            }
+            return;
+        }
         if !w.ui.get_signed_in() {
             return;
         }
@@ -860,7 +887,15 @@ impl App {
         }
     }
     fn tick(&mut self) {
+        if self.updater.tick(&self.runtime) {
+            for w in self.windows.values() {
+                self.updater.paint(&w.ui);
+            }
+        }
+        let frame_time = Instant::now();
         for (&id, w) in &mut self.windows {
+            w.clock
+                .advance(&w.ui, frame_time, self.prefs.reduced_motion);
             if !w.hooked
                 && let Some(hwnd) = shell::handle(w.ui.window())
             {
@@ -1290,7 +1325,11 @@ impl App {
     }
     fn interactive(&self, id: Id) -> bool {
         self.windows.get(&id).is_some_and(|w| {
-            w.ui.get_signed_in() && w.form.is_none() && w.next.is_none() && !w.ui.get_show_image()
+            w.ui.get_signed_in()
+                && !w.ui.get_update_open()
+                && w.form.is_none()
+                && w.next.is_none()
+                && !w.ui.get_show_image()
         })
     }
 }
@@ -1377,6 +1416,7 @@ fn run() -> Result<(), String> {
     let (main, window) = Surface::new(&tx, false, &placement)?;
     let tray = None;
     let mut app = App {
+        updater: update::Center::new(&data),
         runtime,
         tx,
         windows: HashMap::from([(main, window)]),
@@ -1418,7 +1458,7 @@ fn run() -> Result<(), String> {
     let timer = slint::Timer::default();
     timer.start(
         slint::TimerMode::Repeated,
-        Duration::from_millis(90),
+        Duration::from_millis(20),
         move || {
             for evt in rx.try_iter().take(64) {
                 app.handle(evt);

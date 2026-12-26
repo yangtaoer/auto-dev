@@ -2,6 +2,14 @@
 
 从 [官网下载 Windows x64 安装程序](https://auto.yangtaoer.com.cn/official/#windows)。支持 Windows 10 / 11 x64，当前用户安装。首次登录需联网，升级前请从托盘退出旧客户端。安装程序未做 Authenticode 签名，官网提供 SHA-256，可用 PowerShell 的 Get-FileHash 进行核对。
 
+## 安装与在线升级
+
+安装向导提供目录选择页，可浏览或输入当前用户可写的专用目录。支持中文和空格。Beta.106 及更早版本没有在线升级入口，先从托盘退出旧版，再从官网下载并安装一次新版。
+
+- 客户端启动时和运行期间每 6 小时检查一次。也可在「设置 → 在线升级」重新检查，选择「下载更新」。下载过程中可继续使用、取消或关闭弹窗，重启前请保存工作。点击「重启并安装」后升级当前目录并重新打开工作台，不改变用户配置目录。
+- 更新请求不携带会话。客户端使用内置公钥验证版本、文件大小、SHA-256 和可复用片段的签名。登录影片匹配时只下载前后两段，服务器不支持分段或本地影片不同则下载完整包。运行前再次检查文件摘要，拒绝版本回退或损坏的文件。应用内签名与 Windows Authenticode 是两种不同的检查。
+- 安装程序先在目标卷暂存三个文件，保留原文件至新程序窗口启动。文件占用会触发还原，不能还原时会提示保留的临时目录。安装目录内的其他文件不会被递归删除。
+
 ## 使用
 
 - 使用现有管理员或项目经理账号。Beta.104 从原来的浏览器内核迁移到原生界面，首次打开需要重新登录。为避免访问旧的浏览器凭据，程序不会迁移旧版 Cookie。
@@ -20,6 +28,10 @@
 | Ctrl + J / Ctrl + , | 下载中心 / 桌面设置 |
 | Esc | 关闭弹窗或预览 |
 
+## 动效
+
+登录短片来自产品自带的 10 秒素材，以 24 帧/秒在工作线程解码，受限队列只预取少量帧。登录后释放影片资源。侧栏使用仓库自有 3D 场景预渲染的 144 帧透明素材，运行时由 Slint 控制表情、任务轮换、点击反馈、阶段提示及双层贝塞尔波纹。可在「设置 → 任务通知与托盘」减少动态效果，Windows 关闭动画或最小化窗口时也会停止连续绘制。影片缺失时回退到静态海报。
+
 ## 实现和验证
 
 - `ui/workspace.slint` 在编译时生成原生控件，使用 Slint 的 winit 桌面后端和软件渲染。主程序不依赖 WebView2，不读取控制台 HTML。外部 TFS、仓库和官网链接交由系统浏览器打开。服务器保留 Beta.103 的兼容资源。独立的 local-runner 仍负责执行器进程。
@@ -35,7 +47,7 @@ cargo clippy --manifest-path desktop/Cargo.toml --locked --release --all-targets
 cargo test --manifest-path desktop/Cargo.toml --locked --release public_https_is_reachable -- --ignored
 ```
 
-测试专用的 `local-fixture` 仅连本机 127.0.0.1:28941，使用独立的凭据目标和临时数据库。关闭其他工作台实例后再运行。Python 需服务端依赖、Pillow 和 uiautomation。可加 `--preview-voice` 试听。
+测试专用的 `local-fixture` 仅连本机 127.0.0.1:28941，使用独立的凭据目标和临时数据库。请先关闭其他 QA 测试实例，正式版本使用独立窗口标识。Python 需服务端依赖、Pillow 和 uiautomation。可加 `--preview-voice` 试听。
 
 ```powershell
 cargo build --manifest-path desktop/Cargo.toml --locked --release --features local-fixture
@@ -43,4 +55,13 @@ $target = (cargo metadata --manifest-path desktop/Cargo.toml --no-deps --format-
 python scripts/check-windows-workspace.py "$target/release/autodev-workspace.exe"
 ```
 
-发布时执行 `./desktop/build.ps1 -MakeNSIS makensis.exe`，脚本重新构建正式客户端并拒绝包含测试地址的二进制。四个版本化客户端包放入 dist 后执行 `python scripts/sync-client-releases.py` 更新官网和摘要，再执行仓库测试和发布流程。只提交代码、站点素材、锁文件及下载清单。
+发布时执行 `./desktop/build.ps1 -MakeNSIS makensis.exe -SignUpdate`，脚本重新构建正式客户端并拒绝包含测试地址的二进制。四个版本化客户端包放入 dist 后执行 `python scripts/sync-client-releases.py` 更新官网和摘要，再执行仓库测试和发布流程。只提交代码、站点素材、锁文件及下载清单。
+
+
+### 发布工作站
+
+构建还需要 FFmpeg、PowerShell 7 和 Python cryptography。正式版本使用本机用户的 Windows CNG 签名密钥，私钥不进入仓库或部署包。desktop/update-key.b64 是匹配已发客户端的公开验证密钥。sign-update.ps1 的 Initialize 只用于首次建立信任，不可用于日常重新生成密钥。迁移发布环境需提前规划密钥交接，丢失原私钥将需要手动安装带新公钥的受信版本。每次重建安装程序后重新签名并同步清单，签名不匹配的包不可发布。
+
+使用 encode-motion.ps1 将媒体写到待测程序旁的 login.mjpg。运行 scripts/check-windows-workspace.py 时可加 --motion 验证窗口帧变化。只有在角色源模型改变时才需要用 Playwright 和 scripts/render-windows-companion.py 重绘透明图集。
+
+升级回归使用两个不同版本的 local-fixture 构建，以 NSIS 的 /DFIXTURE 参数打包，使用 desktop/register-update.py 的 --fixture 参数签署测试清单。它们使用专用注册表键、窗口名、签名域与本机临时数据。先将旧测试版安装到自选目录，再运行 python scripts/check-windows-update.py <已安装的测试版主程序> <新测试安装包> <截图目录>。测试使用本机回环服务验证损坏数据拒绝、两段下载、重启和登录恢复。

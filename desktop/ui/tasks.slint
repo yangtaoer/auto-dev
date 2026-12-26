@@ -1,6 +1,8 @@
+import { TaskOrange } from "motion.slint";
 import { Label, Studio, Symbol, Badge, RowData, Orange } from "design.slint";
 
 component Trail inherits Rectangle {
+    in property <float> clock;
     in property <int> phase;
     in property <bool> analysis;
     in property <bool> paused;
@@ -10,12 +12,12 @@ component Trail inherits Rectangle {
     height: 40px;
     Rectangle { y: 10px; x: root.gap/2; width: root.width - root.gap; height: 1px; background: #ccdbd4; }
     if phase > 0: Rectangle {
-        y: 10px; x: root.gap/2; width: root.phase * root.gap; height: 1px; background: #59b499;
+        y: 10px; x: root.gap/2; width: root.phase * root.gap; height: 1px; background: #59b499; animate width { duration: 380ms; easing: ease-out; }
     }
     for stage[i] in stages: Rectangle {
         width: root.gap; x: root.gap * i;
         if i == root.phase: Rectangle {
-            width: 22px; height: self.width; y: 0px; border-radius: 11px;
+            width: 22px + 5px*sin(root.clock*190deg); height: self.width; y: 11px - self.height/2; border-radius: self.width/2;
             background: root.marker.transparentize(0.8);
         }
         Rectangle {
@@ -31,6 +33,7 @@ component Trail inherits Rectangle {
 }
 
 component Ticket inherits Rectangle {
+    in property <float> clock;
     in property <RowData> item;
     callback picked();
     accessible-role: button; accessible-label: item.title + " " + item.sub + " " + item.badge;
@@ -39,6 +42,8 @@ component Ticket inherits Rectangle {
     border-radius: 17px; border-width: 1px;
     border-color: hit.has-hover ? #7bb299 : #cbded3;
     background: Studio.paper;
+    opacity: hit.pressed ? 0.82 : 1;
+    animate opacity { duration: 140ms; }
     drop-shadow-blur: hit.has-hover ? 14px : 7px;
     drop-shadow-color: hit.has-hover ? #2147311d : #234f3610;
     drop-shadow-offset-y: 4px;
@@ -47,7 +52,7 @@ component Ticket inherits Rectangle {
         clip: true; border-radius: 16px;
         x: 1px; y: 1px; width: root.width - 2px; height: root.height - 2px;
         Rectangle {
-            y: 0; height: 91px;
+            y: 0; height: 89px;
             background: root.paused ? @linear-gradient(105deg,#fffaf0,#fff0d5) :
                 @linear-gradient(105deg,#f1f8ef,#d4f1e4);
             Image { width: parent.width; height: parent.height; source: @image-url("dots.svg"); image-fit: cover; }
@@ -61,22 +66,12 @@ component Ticket inherits Rectangle {
                 }
                 Label { text: root.item.subject; font-weight: 700; font-size: 17px; wrap: word-wrap; max-height: 44px; }
             }
-            Rectangle {
-                width: 78px; height: 12px; x: parent.width - 95px; y: 70px;
-                background: @radial-gradient(circle,#376e4944 0%,#376e4900 75%); border-radius: 6px;
-            }
-            Image {
-                width: 82px; height: 82px; x: parent.width - 96px;
-                y: hit.has-hover ? 0px : 4px;
-                source: root.paused ? @image-url("../../app/static/mobile-v2/watch.webp") :
-                        hit.has-hover ? @image-url("../../app/static/mobile-v2/cheer.webp") :
-                        @image-url("../../app/static/mobile-v2/read.webp");
-                image-fit: contain; animate y {duration: 200ms; easing: ease-out;}
-            }
+            TaskOrange { width: 88px; height: 87px; x: parent.width - 96px;
+                y: 2px; clock:root.clock; seed:root.item.slot; hovering:hit.has-hover; paused:root.paused; }
             Rectangle { y: parent.height - 1px; height: 1px; background: #264d3c15; }
         }
         VerticalLayout {
-            y: 91px; height: parent.height - 91px; padding: 16px; padding-top: 12px; padding-bottom: 9px;
+            y: 89px; height: parent.height - 89px; padding: 16px; padding-top: 12px; padding-bottom: 9px;
             spacing: 6px;
             HorizontalLayout { spacing: 8px; height: 26px;
                 Badge { label: root.item.badge; tone: root.item.tone; }
@@ -85,27 +80,38 @@ component Ticket inherits Rectangle {
                     color: Studio.muted; horizontal-alignment: right; }
             }
             HorizontalLayout { spacing: 10px;
-                Label { text: root.item.note; color: #365551; font-size: 13px; wrap: word-wrap; max-height: 38px; }
+                VerticalLayout { spacing: 3px; alignment: center;
+                    Label { text: "最新进展"; font-size:12px; font-weight:700; }
+                    HorizontalLayout { spacing: 7px;
+                        if !root.paused: HorizontalLayout { spacing: 2px; width: 17px; height: 15px;
+                            for n in 3: Rectangle { width: 4px; height: 4px; border-radius: 2px;
+                                y: 6px + sin(root.clock*280deg - n*48deg)*2px;
+                                background: Studio.orange; opacity: 0.62 + 0.32*cos(root.clock*220deg - n*45deg); }
+                        }
+                        Label { text: root.item.note; color: #365551; font-size: 13px; wrap: word-wrap; max-height: 38px; }
+                    }
+                }
                 if root.item.progress >= 0: Label { text: root.item.progress + "%"; font-family: "Bahnschrift";
                     width: 46px; font-size: 16px; font-weight: 600; color: root.paused ? #8b5820 : Studio.green; horizontal-alignment: right; }
             }
             Rectangle { background: Studio.line; height: 1px; }
-            Trail { phase: root.item.phase; analysis: root.item.analysis; paused: root.paused; }
+            Trail { clock:root.clock; phase: root.item.phase; analysis: root.item.analysis; paused: root.paused; }
         }
     }
     hit := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
 }
 
 export component ActiveBoard inherits Rectangle {
+    in property <float> clock;
     in property <[RowData]> cards;
     callback pick(int);
-    private property <int> cols: self.width >= 1240px && cards.length >= 3 ? 3 : self.width >= 695px && cards.length >= 2 ? 2 : 1;
+    private property <int> cols: self.width >= 1160px ? 3 : self.width >= 698px ? 2 : 1;
     private property <length> gap: 16px;
-    private property <length> cw: (self.width - (cols - 1) * gap) / cols;
-    private property <length> ch: 247px;
+    private property <length> cw: min(500px,(self.width - (cols - 1) * gap) / cols);
+    private property <length> ch: 266px;
     height: ceil(cards.length / cols) * (ch + gap);
     for task[i] in cards: Ticket {
-        item: task;
+        item: task; clock:root.clock;
         width: root.cw; height: root.ch;
         x: mod(i,root.cols)*(root.cw + root.gap);
         y: floor(i / root.cols)*(root.ch + root.gap);

@@ -378,6 +378,11 @@ pub fn settings(prefs: &Preferences, tray: bool) -> Panel {
             prefs.voice,
         ),
     ];
+    fields.push(check(
+        "motion",
+        "减少动态效果（登录短片、角色与波纹）",
+        prefs.reduced_motion,
+    ));
     if tray {
         fields.push(check(
             "tray",
@@ -404,6 +409,7 @@ pub fn settings(prefs: &Preferences, tray: bool) -> Panel {
             move |a| {
                 Ok(Cmd::Prefs(Preferences {
                     popup: a.on("popup"),
+                    reduced_motion: a.on("motion"),
                     voice: a.on("voice"),
                     tray: a.on("tray"),
                     color: color.clone(),
@@ -427,10 +433,13 @@ pub fn settings(prefs: &Preferences, tray: bool) -> Panel {
         read("快捷键","Ctrl + N     发起任务\nCtrl + 1 / 2     任务总览 / 交付记录\nCtrl + Tab     下一个标签\nCtrl + W     关闭标签\nCtrl + F     查找\nCtrl + J     下载中心\nCtrl + ,     设置\nF5     刷新\nEsc     关闭弹窗"));
     p.item(
         row(
-            "官网下载与版本",
-            format!("AutoDev {}    ·    Rust / Slint", crate::VERSION.trim()),
+            "在线升级",
+            format!(
+                "当前版本 {}    ·    检查更新并在原目录安装",
+                crate::VERSION.trim()
+            ),
         ),
-        Cmd::Website("https://auto.yangtaoer.com.cn/official/#windows".into()),
+        Cmd::Tool("updates"),
     );
     p.item(
         row("退出登录", "清除此电脑上的会话和任务快照"),
