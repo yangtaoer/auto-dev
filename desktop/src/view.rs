@@ -104,6 +104,19 @@ pub fn status(key: &str) -> (&str, i32) {
         "deprecated" => ("已停用", 2),
         "unverified" => ("待验证", 3),
         "skipped" => ("已跳过", 3),
+        "draft" => ("草稿", 0),
+        "not_started" => ("未开始", 0),
+        "reviewed" => ("已核对", 1),
+        "unsubmitted" => ("未提交", 0),
+        "submitted" => ("已提交", 1),
+        "closed" => ("已关闭", 1),
+        "close_failed" => ("关闭失败", 2),
+        "uncertain" => ("待核对", 3),
+        "design_review" => ("待确认设计", 3),
+        "production_review" => ("待发布", 3),
+        "published" => ("已发布", 1),
+        "local_package" => ("本地打包", 0),
+        "product_manual_review" => ("产品人工审核", 0),
         "ready" => ("就绪", 1),
         _ => (key, 0),
     }
@@ -113,6 +126,7 @@ type Renderer = Rc<dyn Fn(&V, &Session) -> Panel>;
 #[derive(Clone)]
 pub struct Page {
     pub name: String,
+    pub caption: String,
     pub path: String,
     pub draw: Renderer,
     pub interval: u64,
@@ -125,9 +139,17 @@ impl Page {
     ) -> Self {
         Self {
             name: name.into(),
+            caption: String::new(),
             path: path.into(),
             draw: Rc::new(draw),
             interval: 0,
+        }
+    }
+    pub fn tab_label(&self) -> String {
+        if self.caption.is_empty() {
+            self.name.clone()
+        } else {
+            self.caption.clone()
         }
     }
     pub fn auto(mut self, seconds: u64) -> Self {
@@ -155,6 +177,7 @@ pub struct Panel {
     pub subtitle: String,
     pub empty: String,
     pub stats: Vec<Stat>,
+    pub days: Vec<crate::Volume>,
     pub buttons: Vec<(String, Cmd)>,
     pub items: Vec<(RowData, Cmd)>,
 }
@@ -168,6 +191,7 @@ impl Panel {
             subtitle: subtitle.into(),
             empty: "暂无内容".into(),
             stats: vec![],
+            days: vec![],
             buttons: vec![],
             items: vec![],
         }
@@ -190,6 +214,13 @@ impl Panel {
         let mut header = row(title, "");
         header.kind = "section".into();
         self.item(header, Cmd::None)
+    }
+    pub fn message(&mut self, outgoing: bool, title: impl Into<String>, body: impl Into<String>) {
+        let index = self.items.len();
+        self.block(title, body);
+        if let Some((row, _)) = self.items.get_mut(index) {
+            row.kind = if outgoing { "question" } else { "reply" }.into();
+        }
     }
     pub fn block(&mut self, title: impl Into<String>, body: impl Into<String>) {
         let body = body.into();
@@ -247,6 +278,17 @@ pub fn choices(pairs: &[(&str, &str)]) -> Choices {
         .iter()
         .map(|(a, b)| (a.to_string(), b.to_string()))
         .collect()
+}
+pub fn get_catalog(action: impl Fn(&V) -> Cmd + 'static) -> Cmd {
+    get("/api/projects", action)
+}
+pub fn project_choices(projects: &V, key: &str, current: &str) -> Choices {
+    let mut list = choices(&[("", "全部项目")]);
+    list.extend(options(arr(projects, "projects"), key, "name"));
+    if !current.is_empty() && !list.iter().any(|(k, _)| k == current) {
+        list.push((current.to_owned(), format!("原项目 {current}")));
+    }
+    list
 }
 pub fn options(items: &[V], k: &str, label: &str) -> Choices {
     items.iter().map(|v| (s(v, k), s(v, label))).collect()
@@ -486,11 +528,49 @@ pub fn describe(v: &V) -> String {
                         "sections" => "栏目",
                         "kind" => "类型",
                         "owner_name" => "发起人",
+                        "implementation_summary" => "实施摘要",
+                        "scope_summary" => "适用范围",
+                        "verification_label" => "验证说明",
+                        "revisions" => "变更记录",
+                        "reason" => "原因",
+                        "content" => "内容",
+                        "work_item_id" => "工作项编号",
+                        "repair_round" => "修复轮次",
+                        "last_request_at" => "最近任务",
+                        "started_at" => "开始时间",
+                        "completed_at" => "完成时间",
+                        "count" | "value" => "数量",
+                        "total" => "合计",
+                        "delivered" => "已交付",
+                        "failed" => "失败",
+                        "avg_duration_seconds" => "平均用时（秒）",
+                        "created" => "新增",
+                        "day" => "日期",
+                        "days" => "日期安排",
+                        "skip_weekends" => "跳过周末",
+                        "skip_holidays" => "跳过法定节假日",
+                        "makeup" => "补班日执行",
+                        "parents" => "各项目父项",
+                        "close_task" => "创建后关闭",
+                        "hours" => "工时",
+                        "time" => "执行时间",
+                        "activity" => "活动类型",
+                        "is_workday" => "工作日",
+                        "enabled" => "已启用",
+                        "users" => "使用人数",
+                        "author" => "作者",
+                        "activations" => "启用次数",
                         "token" | "claim_token" | "spki" | "envelope" | "key_id" | "password"
                         | "idempotency_key" | "plan_sha256" | "pat" | "local_path" => return None,
                         other => other,
                     };
-                    let val = render(v, level + 1);
+                    let val = match (key.as_str(), v.as_str()) {
+                        ("status" | "state", Some(k)) => status(k).0.to_string(),
+                        ("created_at" | "updated_at" | "started_at" | "completed_at", Some(t)) => {
+                            when(&json!({"at": t}))
+                        }
+                        _ => render(v, level + 1),
+                    };
                     if val.is_empty() {
                         None
                     } else {

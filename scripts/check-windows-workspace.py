@@ -131,9 +131,14 @@ class UI:
             if label == "login"
             else [
                 (0, height // 2, 200, height - 85),
-                (230, height - 152, width, height - 40),
             ]
         )
+        if label == "dashboard":
+            # The orange lives in the sidebar. The empty floor beneath the two
+            # running tasks must be static, without even a frozen set of stripes.
+            floor = (250, height - 142, width - 45, height - 56)
+            assert len({frame.crop(floor).tobytes() for frame in snapshots}) == 1
+            assert snapshots[0].crop(floor).getcolors(maxcolors=2) is not None
         for box in regions:
             fingerprints = {frame.crop(box).tobytes() for frame in snapshots}
             assert len(fingerprints) >= 3, (label, box, "animation not advancing")
@@ -313,7 +318,7 @@ def test(root, exe, out):
             ui.shot("downloads")
             print("Native download and byte equality OK", flush=True)
             ui.click("发起任务")
-            ui.expect("提交任务")
+            ui.expect("前往需求助手")
             ui.shot("submit")
             ui.press_last("问题分析")
             ui.expect("问题分析报告")
@@ -383,7 +388,7 @@ def test(root, exe, out):
             ui.expect("完成原生客户端数据核对")
             print("Daily draft saved", flush=True)
             ui.click("系统发版")
-            ui.expect("按已登记的项目")
+            ui.expect("未登记可用的发版目标")
             ui.click("创意工坊")
             ui.expect("新建作品")
             ui.click("新建作品")

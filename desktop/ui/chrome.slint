@@ -1,4 +1,5 @@
 import { Nav, Stat, Studio, Label, Symbol, Badge, Pill, RowData } from "design.slint";
+import { Volume } from "design.slint";
 import { Companion } from "motion.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -132,6 +133,58 @@ export component Metrics inherits Rectangle {
     }
 }
 
+// All three series share a baseline and a scale. The exact value of every bar
+// is available through the native accessibility tree and the pinned readout.
+export component Trend inherits Rectangle {
+    in property <[Volume]> days;
+    in property <int> ceiling;
+    private property <int> chosen: -1;
+    private property <int> current: chosen>=0 && chosen<days.length ? chosen : days.length - 1;
+    private property <Volume> today: days[current];
+    height: 240px;
+    background: Studio.paper; border-color: Studio.line; border-width: 1px; border-radius: 16px;
+    VerticalLayout { padding: 18px; spacing: 10px;
+        HorizontalLayout { height: 26px; spacing: 16px;
+            Label { text: "按日趋势"; font-weight: 700; font-size: 17px; horizontal-stretch: 1; }
+            Label { text: root.today.day; color: Studio.muted; horizontal-stretch: 0; }
+            Label { text: "新增  " + root.today.created; color: #255e8e; font-weight: 600; horizontal-stretch: 0; }
+            Label { text: "已交付  " + root.today.delivered; color: Studio.green; font-weight: 600; horizontal-stretch: 0; }
+            Label { text: "失败  " + root.today.failed; color: #bb451e; font-weight: 600; horizontal-stretch: 0; }
+        }
+        HorizontalLayout { spacing: 6px;
+            Rectangle { width: 28px;
+                Label { y: 0px; height: 18px; text: root.ceiling; font-size: 12px; color: Studio.muted; }
+                Label { y: parent.height - 35px; height: 18px; text: "0"; font-size: 12px; color: Studio.muted; }
+            }
+            Rectangle {
+                for n in 3: Rectangle { x: 0; width: parent.width; height: 1px;
+                    y: 10px + n*(parent.height - 36px)/2; background: #e3ebe6; }
+                HorizontalLayout {
+                    for day[i] in root.days: col := Rectangle {
+                        background: root.current == i ? #0b765510 : hit.has-hover ? #eff5ef : transparent; border-radius: 8px;
+                        accessible-role: button; accessible-label: day.day + " 新增 " + day.created + " 已交付 " + day.delivered + " 失败 " + day.failed;
+                        accessible-action-default => {root.chosen=i;}
+                        for number[j] in [day.created,day.delivered,day.failed]: Rectangle {
+                            width: min(11px, col.width*0.18); x: (col.width - self.width)/2 + (j - 1)*(self.width+2px);
+                            y: col.height - 26px - self.height;
+                            height: number>0 ? max(2px,(col.height - 36px)*number / max(1,root.ceiling)) : 0px;
+                            background: j==0 ? #669ccd : j==1 ? #139676 : #e96e47;
+                            border-radius: 2px;
+                        }
+                        Label {
+                            height: 24px; y: parent.height - self.height; font-size: root.width<700px ? 10px : 12px;
+                            text: day.short-date; horizontal-alignment: center;
+                            color: root.current == i ? Studio.green : Studio.muted;
+                        }
+                        hit := TouchArea { mouse-cursor: pointer; clicked => {root.chosen=i;} }
+                    }
+                }
+            }
+        }
+        Label { height: 16px; text: "选择日期可查看当天的数量"; color: Studio.muted; font-size: 11px; }
+    }
+}
+
 export component Tile inherits Rectangle {
     in property <RowData> item;
     in property <int> index;
@@ -142,11 +195,13 @@ export component Tile inherits Rectangle {
     accessible-action-default => { if root.item.clickable { root.picked(); } }
     private property <bool> section: root.item.kind == "section";
     private property <bool> brief: root.item.kind == "brief";
-    private property <bool> long: root.item.kind == "text" || brief;
+    private property <bool> mine: root.item.kind=="question";
+    private property <bool> reply: root.item.kind=="reply";
+    private property <bool> long: root.item.kind == "text" || brief || mine || reply;
     private property <bool> exit: settings && item.title == "退出登录";
     min-height: section ? 38px : long ? max(74px, flow.preferred-height + 27px) :
         item.note != "" ? 91px : item.sub == "" ? 54px : 77px;
-    background: section ? transparent : hit.has-hover && root.item.clickable ? #f2faf1 :
+    background: section ? transparent : mine ? #e0f3e8 : reply ? #fffefa : hit.has-hover && root.item.clickable ? #f2faf1 :
         brief ? @linear-gradient(92deg,#e4f5ee,#fffcf3) : #fffefbf7;
     border-width: section ? 0px : 1px; border-radius: 13px;
     border-color: hit.has-hover && root.item.clickable ? #85b59f : brief ? #adcfbf : Studio.line;
@@ -166,10 +221,14 @@ export component Tile inherits Rectangle {
         }
         VerticalLayout {
             alignment: center; spacing: 5px; horizontal-stretch: 1;
-            Label { text: root.item.title; font-size: root.section ? 17px : 15px;
+            Label { text: root.item.title; font-size: root.section ? 17px : root.reply || root.mine ? 13px : 15px;
                 color: root.exit ? Studio.ember : Studio.ink; font-weight: 650; }
             if root.item.sub != "": Label { text: root.item.sub; font-size: root.long ? 14px : 13px;
                 color: root.long ? #345654 : Studio.muted; wrap: root.long ? word-wrap : no-wrap; }
+            if root.item.kind=="share": Rectangle {
+                height: 5px; border-radius: 3px; background: #e5eee8;
+                Rectangle { x:0; width: parent.width * root.item.progress / 100; background: Studio.green; border-radius: 3px; }
+            }
             if root.item.note != "": Label { text: root.item.note; color: #62736e; font-size: 12px; }
         }
         if root.item.stamp != "" && root.width > 620px: Label { text: root.item.stamp; color: Studio.muted;

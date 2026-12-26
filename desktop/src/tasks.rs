@@ -154,7 +154,7 @@ pub fn new_task(number: String) -> Cmd {
     get("/api/notification-recipients", move |v| {
         let mut fields = vec![
             field("number", "TFS 用户情景编号", &number)
-                .hint("输入已登记的需求编号")
+                .hint("输入编号，或留空前往需求助手")
                 .group("ticket"),
             select(
                 "type",
@@ -191,10 +191,13 @@ pub fn new_task(number: String) -> Cmd {
         }
         form(
             "发起任务",
-            "输入 TFS 编号，平台会自动识别所属项目。",
+            "已有编号可直接提交。没有编号时，可先用需求助手整理需求。",
             "提交任务",
             fields,
             move |f| {
+                if f.string("type") == "development" && f.string("number").is_empty() {
+                    return Ok(crate::assistants::stories().go());
+                }
                 let id = f.number("number");
                 if !(1..=2147483647).contains(&id) {
                     return Err("请填写有效的 TFS 编号".into());
@@ -238,7 +241,7 @@ fn ledger(filters: Vec<(&'static str, String)>, page: i64) -> Page {
     Page::new(
         "交付记录",
         query("/api/delivery-records", &args),
-        move |v, _| {
+        move |v, actor| {
             let pages = v["pagination"]["total_pages"].as_i64().unwrap_or(1).max(1);
             let mut p = Panel::new(
                 "交付记录",
@@ -287,37 +290,46 @@ fn ledger(filters: Vec<(&'static str, String)>, page: i64) -> Page {
                     ]),
                     &get("task_type"),
                 ),
-                field("project_key", "项目标识", get("project_key")),
-                field("requester_id", "发起人账号 ID", get("requester_id")),
-                field("date_from", "开始日期", get("date_from")).hint("YYYY-MM-DD"),
-                field("date_to", "结束日期", get("date_to")).hint("YYYY-MM-DD"),
             ];
+            let project = get("project_key");
+            let requester = get("requester_id");
+            let start = get("date_from");
+            let end = get("date_to");
+            let admin = actor.admin;
             p.btn(
                 "查询全部记录",
-                form(
-                    "查询交付记录",
-                    "按服务端权限和下列条件查询所有历史记录。",
-                    "查询",
-                    inputs,
-                    |a| {
-                        Ok(ledger(
-                            [
-                                "keyword",
-                                "status",
-                                "task_type",
-                                "project_key",
-                                "requester_id",
-                                "date_from",
-                                "date_to",
-                            ]
-                            .map(|k| (k, a.string(k)))
-                            .to_vec(),
-                            1,
-                        )
-                        .go())
-                    },
-                ),
+                get_catalog(move |projects| {
+                    let mut fields = inputs.clone();
+                    fields.push(select(
+                        "project_key",
+                        "所属项目",
+                        project_choices(projects, "project_key", &project),
+                        &project,
+                    ));
+                    fields.push(field("date_from", "开始日期", &start).hint("YYYY-MM-DD"));
+                    fields.push(field("date_to", "结束日期", &end).hint("YYYY-MM-DD"));
+                    if !admin {
+                        return ledger_dialog(fields);
+                    }
+                    let previous = requester.clone();
+                    crate::view::get("/api/users", move |data| {
+                        let mut list = choices(&[("", "全部发起人")]);
+                        for user in arr(data, "users") {
+                            list.push((
+                                s(user, "id"),
+                                line([s(user, "display_name"), s(user, "username")]),
+                            ));
+                        }
+                        if !previous.is_empty() && !list.iter().any(|(id, _)| id == &previous) {
+                            list.push((previous.clone(), format!("原发起人 #{}", previous)));
+                        }
+                        let mut admin_fields = fields.clone();
+                        admin_fields.insert(4, select("requester_id", "发起人", list, &previous));
+                        ledger_dialog(admin_fields)
+                    })
+                }),
             );
+            p.empty = "没有符合条件的记录，请检查项目、状态和日期范围。".into();
             if !filters.is_empty() {
                 p.btn("清空条件", records().go());
             }
@@ -334,6 +346,46 @@ fn ledger(filters: Vec<(&'static str, String)>, page: i64) -> Page {
         },
     )
 }
+fn ledger_dialog(fields: Vec<Input>) -> Cmd {
+    form(
+        "查询交付记录",
+        "按服务端权限和下列条件查询所有历史记录。",
+        "查询",
+        fields,
+        |a| {
+            let mut dates = Vec::new();
+            for k in ["date_from", "date_to"] {
+                let raw = a.string(k);
+                if !raw.is_empty() {
+                    let date = chrono::NaiveDate::parse_from_str(&raw, "%Y-%m-%d")
+                        .map_err(|_| "日期格式应为 YYYY-MM-DD")?;
+                    if date.to_string() != raw {
+                        return Err("日期格式应为 YYYY-MM-DD".into());
+                    }
+                    dates.push(date);
+                }
+            }
+            if dates.len() == 2 && dates[0] > dates[1] {
+                return Err("开始日期不能晚于结束日期".into());
+            }
+            let args = [
+                "keyword",
+                "status",
+                "task_type",
+                "project_key",
+                "requester_id",
+                "date_from",
+                "date_to",
+            ]
+            .into_iter()
+            .map(|k| (k, a.string(k)))
+            .filter(|(_, v)| !v.is_empty())
+            .collect();
+            Ok(ledger(args, 1).go())
+        },
+    )
+}
+
 fn intake(id: &str) -> Page {
     Page::new("识别项目", format!("/api/intakes/{id}"), |v, _| {
         let r = &v["intake"];
@@ -701,8 +753,9 @@ fn followup(id: &str) -> Page {
             );
         }
         for t in arr(v, "items") {
-            p.block("我的问题", s(t, "question"));
-            p.block(
+            p.message(true, "我的问题", s(t, "question"));
+            p.message(
+                false,
                 status(&s(t, "status")).0,
                 first(t, &["answer", "error_message", "progress"]),
             );
@@ -896,7 +949,12 @@ pub fn releases() -> Page {
             p.item(row(first(t,&["project_name","name"]),line([first(t,&["requester","requester_name"]),first(t,&["message","stage","current_step"])]))
                 .status(&s(t,"status")).stamp(when(t)),release(&s(t,"id")).go());
         }
-        p.empty="暂无可用的发版计划和记录".into();
+        if !p.buttons.is_empty() || !arr(v,"projects").is_empty(){
+            p.empty="尚无发版记录，请选择组件后核对计划。".into();
+        }else{
+            p.subtitle="未登记可用的发版目标，当前仅可查看历史记录".into();
+            p.empty="未收到发版计划，请确认执行器和项目配置。".into();
+        }
         p
     }).auto(18)
 }
@@ -1022,6 +1080,16 @@ mod tests {
             ("pm@example.invalid".into(), "true".into()),
             ("auto_release".into(), "true".into()),
         ]));
+        let blank = |kind: &str| {
+            Answers(HashMap::from([
+                ("type".into(), kind.to_owned()),
+                ("number".into(), " ".into()),
+            ]))
+        };
+        assert!(
+            matches!((dialog.apply)(&blank("development")),Ok(Cmd::Page(p)) if p.path=="/api/stories")
+        );
+        assert!((dialog.apply)(&blank("analysis")).is_err());
         let Cmd::Call(submission) = (dialog.apply)(&answers).unwrap() else {
             panic!()
         };
@@ -1029,6 +1097,84 @@ mod tests {
         assert_eq!(submission.body["delivery_options"], json!([]));
         answers.0.insert("number".into(), "0".into());
         assert!((dialog.apply)(&answers).is_err());
+    }
+    #[test]
+    fn filters_use_scoped_projects_and_only_admin_can_get_account_choices() {
+        let response = json!({"projects":[{"name":"示例项目","project_key":"demo"}]});
+        for is_admin in [false, true] {
+            let p = (records().draw)(&json!({"items":[]}), &actor(is_admin));
+            let Cmd::Call(fetch) = &p.buttons[0].1 else {
+                panic!()
+            };
+            assert_eq!(fetch.path, "/api/projects");
+            let next = (fetch.next)(&response);
+            let cmd = if is_admin {
+                let Cmd::Call(accounts) = next else { panic!() };
+                assert_eq!(accounts.path, "/api/users");
+                (accounts.next)(
+                    &json!({"users":[{"id":3,"display_name":"示例用户","username":"demo"}]}),
+                )
+            } else {
+                next
+            };
+            let Cmd::Form(dialog) = cmd else { panic!() };
+            assert!(
+                dialog
+                    .fields
+                    .iter()
+                    .any(|f| f.key == "project_key" && f.values.contains(&"demo".into()))
+            );
+            assert_eq!(
+                dialog.fields.iter().any(|f| f.key == "requester_id"),
+                is_admin
+            );
+            let mut fields = HashMap::from([
+                ("project_key".into(), "demo".into()),
+                ("date_from".into(), "2026-02-30".into()),
+            ]);
+            assert!((dialog.apply)(&Answers(fields.clone())).is_err());
+            fields.insert("date_from".into(), "2026-02-15".into());
+            let Cmd::Page(filtered) = (dialog.apply)(&Answers(fields)).unwrap() else {
+                panic!()
+            };
+            assert!(
+                filtered
+                    .path
+                    .ends_with("&project_key=demo&date_from=2026-02-15")
+            );
+        }
+    }
+    #[test]
+    fn report_filters_and_series_keep_the_underlying_counts() {
+        let panel = (crate::admin::analytics().draw)(
+            &json!({
+                "overview":{"total":8}, "daily_trend":[{"day":"2026-11-26","created":5,"failed":1,"delivered":2}],
+                "project_distribution":[{"name":"示例","total":2,"delivered":2,"failed":0}]
+            }),
+            &actor(true),
+        );
+        assert_eq!(panel.days.len(), 1);
+        assert_eq!(panel.days[0].short_date, "11/26");
+        assert_eq!(panel.days[0].created, 5);
+        assert_eq!(panel.items.last().unwrap().0.progress, 25);
+        let accounts = crate::admin::users();
+        let data = json!({"users":[{"id":2,"role":"pm","active":true,"username":"p","pats":[{}]},
+                                 {"id":3,"role":"admin","active":true,"username":"a","pats":[]}]});
+        let p = (accounts.draw)(&data, &actor(true));
+        let Cmd::Form(filter) = &p.buttons[1].1 else {
+            panic!()
+        };
+        let a = Answers(HashMap::from([
+            ("role".into(), "pm".into()),
+            ("state".into(), "active".into()),
+            ("pat".into(), "yes".into()),
+        ]));
+        let Cmd::Page(filtered) = (filter.apply)(&a).unwrap() else {
+            panic!()
+        };
+        let result = (filtered.draw)(&data, &actor(true));
+        assert_eq!(result.items.len(), 1);
+        assert_eq!(result.items[0].0.stamp, "PAT 已配置");
     }
     #[test]
     fn batch_release_requires_selection_and_explicit_confirmation() {

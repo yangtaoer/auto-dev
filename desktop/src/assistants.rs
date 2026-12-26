@@ -159,7 +159,8 @@ fn render_notes(p: &mut Panel, v: &V) {
         ),
     );
     for m in arr(v, "messages").iter().rev() {
-        p.block(
+        p.message(
+            m["role"] == "user",
             if m["role"] == "user" {
                 "提问"
             } else {
@@ -240,6 +241,7 @@ fn chats(search: String, offset: i64) -> Page {
         ),
         move |v, user| {
             let mut p = Panel::new("系统问答", "项目资料问答、图片生成与历史会话");
+            p.empty = "未找到会话。可清空搜索或新建会话开始提问。".into();
             p.btn(
                 "新建会话",
                 get("/api/stories", |v| {
@@ -350,8 +352,8 @@ fn chat(id: &str, review: bool) -> Page {
         }
         for turn in arr(v,"turns").iter().rev(){
             let state=s(turn,"status");
-            p.block(format!("提问    {}",when(turn)),s(turn,"question"));
-            p.block(format!("助手    {}",status(&state).0),first(turn,&["answer","error_message","progress"]));
+            p.message(true,format!("提问    {}",when(turn)),s(turn,"question"));
+            p.message(false,format!("助手    {}",status(&state).0),first(turn,&["answer","error_message","progress"]));
             p.block("来源",describe(&turn["sources"]));
             attachments.extend(arr(turn,"inputs"));attachments.extend(arr(turn,"assets"));
             if !review && matches!(state.as_str(),"queued"|"running"|"failed"|"stopped"){
@@ -368,7 +370,7 @@ fn chat(id: &str, review: bool) -> Page {
             p.item(row(&name,"预览附件"),preview);
             p.item(row(&name,"另存文件").badge("下载",1),Cmd::Download(format!("{path}?review={review}&download=true"),name));
         }
-        p.empty="点击「提问」开始会话。".into();p
+        p.empty=if review {"这段会话还没有问答记录。"}else{"点击「提问」开始会话。"}.into();p
     }).auto(if review{0}else{6})
 }
 fn reviews(story_review: bool, offset: i64, owner: String, search: String) -> Page {
@@ -393,7 +395,15 @@ fn reviews(story_review: bool, offset: i64, owner: String, search: String) -> Pa
         },
         path,
         move |v, _| {
-            let mut p = Panel::new("对话审阅", "管理员只读视图");
+            let mut p = Panel::new(
+                if story_review {
+                    "需求审阅"
+                } else {
+                    "问答审阅"
+                },
+                "管理员只读视图",
+            );
+            p.empty = "没有符合筛选条件的对话。".into();
             let mut owners = choices(&[("", "全部用户")]);
             owners.extend(options(arr(v, "owners"), "id", "display_name"));
             p.btn(

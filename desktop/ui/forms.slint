@@ -93,6 +93,7 @@ export component Sheet inherits Rectangle {
     callback submit();
     callback cancel();
     private property <bool> task: fields.length > 1 && fields[0].group == "ticket";
+    private property <bool> need-story: task && fields[1].choice == 0 && fields[0].value == "";
     private property <bool> short: self.height < 670px;
     in property <bool> motion;
     private property <float> reveal: 0;
@@ -158,9 +159,10 @@ export component Sheet inherits Rectangle {
             }
             Rectangle { height: 1px; background: Studio.line; }
             HorizontalLayout { height: 40px; spacing: 10px; alignment: root.task ? stretch : end;
-                if root.task: Label { text: "提交后可在任务总览跟踪进度"; font-size: 12px; color: Studio.muted; horizontal-stretch: 1; }
+                if root.task: Label { text: root.need-story ? "需求助手可协助整理内容和验收条件" :
+                    root.fields[1].choice == 0 ? "SQL 脚本与必要配置按项目随附" : "提交后可在任务总览跟踪进度"; font-size: 12px; color: Studio.muted; horizontal-stretch: 1; }
                 Pill { label: root.action == "" ? "关闭" : "取消"; disabled: root.sending; clicked => { root.cancel(); } }
-                if root.action != "": Pill { label: root.sending ? "提交中…" : root.action;
+                if root.action != "": Pill { label: root.sending ? "提交中…" : root.need-story ? "前往需求助手" : root.action;
                     disabled: root.sending; primary: true; danger: root.danger; height: 40px;
                     clicked => { root.submit(); } }
             }

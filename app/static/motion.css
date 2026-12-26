@@ -13,41 +13,12 @@
 :root[data-theme="deep-ocean"] { --motion-sea: #6ce0e3; --motion-sun: #75b9ff; --motion-glint: #b6fff1; }
 :root[data-theme="porcelain-studio"] { --motion-sea: #419386; --motion-sun: #e58173; --motion-glint: #d4b88a; }
 :root[data-theme="ink-gallery"] { --motion-sea: #64615e; --motion-sky: #938f88; --motion-glint: #b7a37b; }
-[data-ribbon], .motion-flight, .motion-burst, .motion-petal, .motion-comet {
+.motion-flight, .motion-burst, .motion-petal, .motion-comet {
   pointer-events: none;
   user-select: none;
 }
-[data-ribbon] { display: block; min-width: 0; }
 .mint-workspace .main-stage { position: relative; isolation: isolate; }
-.motion-horizon {
-  position: absolute;
-  z-index: -1;
-  inset: auto 0 0;
-  width: 100%;
-  height: clamp(160px, 30vh, 335px);
-  opacity: .72;
-  background:
-    radial-gradient(ellipse 62% 70% at 26% 110%, color-mix(in srgb, var(--motion-sky) 17%, transparent), transparent),
-    radial-gradient(ellipse 45% 65% at 84% 100%, color-mix(in srgb, var(--motion-glint) 14%, transparent), transparent);
-  mask-image: linear-gradient(transparent, #000 26%, #000 88%, #0007);
-}
-body:not([data-view="dashboard"], [data-view="system-releases"]) .motion-horizon { display: none; }
-html[data-theme-mode="dark"] .motion-horizon { opacity: .6; }
-.motion-horizon.is-covered { visibility: hidden; }
 .mint-workspace #view-dashboard .control-strip .metric b, .board-hero .metric strong { display: inline-block; }
-:is(.board-hero,.login-hero) [data-ribbon="banner"] {
-  --motion-sea: #76f6ca;
-  --motion-sky: #50cde3;
-  --motion-sun: #ff8450;
-  position: absolute;
-  z-index: -1;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 84%;
-  opacity: .96;
-  mask-image: linear-gradient(110deg, #0002 8%, #000c 55%, #000 92%);
-}
 .login-panel-brand { position: relative; isolation: isolate; }
 .qa-constellation {
   display: grid;
@@ -55,12 +26,6 @@ html[data-theme-mode="dark"] .motion-horizon { opacity: .6; }
   position: relative;
   width: min(100%, 510px);
   height: clamp(74px, 14vh, 134px);
-}
-.qa-constellation canvas {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  background: radial-gradient(ellipse closest-side, color-mix(in srgb, var(--motion-sea) 13%, transparent), transparent);
 }
 .qa-constellation .qa-orb { position: relative; z-index: 1; }
 .orange-avatar {
@@ -130,7 +95,7 @@ html[data-theme-mode="dark"] .motion-horizon { opacity: .6; }
         .loading-panel:not(.loading-failed), .starting, .login-hero, .workflow-orb,
         .execution-card[data-live="true"], .qa-turn:last-child, .followup-turn:last-child,
         .followup-answer[data-state="running"]) .orange-avatar::before {
-      animation: orange-greet 7.6s step-end var(--execution-wave-delay, 0s) infinite var(--orange-play, running);
+      animation: orange-greet 7.6s step-end var(--execution-stagger, 0s) infinite var(--orange-play, running);
     }
   }
 }
@@ -379,16 +344,16 @@ html[data-effects="full"] {
     transition: border-color .28s, box-shadow .28s, translate .28s var(--motion-ease);
   }
   .execution-card[data-live="true"] .execution-orbit {
-    animation: motion-tilt 4.8s ease-in-out var(--execution-wave-delay) infinite;
+    animation: motion-tilt 4.8s ease-in-out var(--execution-stagger) infinite;
   }
   .execution-card[data-live="true"] .execution-orbit::before {
-    animation: motion-orbit 3.5s linear var(--execution-wave-delay) infinite;
+    animation: motion-orbit 3.5s linear var(--execution-stagger) infinite;
   }
   .execution-card[data-live="true"] .execution-orbit::after {
-    animation: motion-orbit-far 3.5s linear var(--execution-wave-delay) infinite;
+    animation: motion-orbit-far 3.5s linear var(--execution-stagger) infinite;
   }
   .execution-card[data-live="true"] .workflow-mini [data-phase="done"]:has(+ [aria-current="step"])::after {
-    animation: motion-track 2s ease-in-out var(--execution-wave-delay,0s) infinite;
+    animation: motion-track 2s ease-in-out var(--execution-stagger,0s) infinite;
   }
   .runner.online::before, #runner-status:not(.offline) i, .task-card[data-tone="active"] .status::before {
     animation: motion-pulse 2.6s ease-out infinite;
@@ -430,9 +395,6 @@ html[data-effects="static"] .loading-bone::after { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .motion-flight, .motion-burst { display: none; }
   .mint-workspace .view, .loading-panel * { animation: none !important; }
-}
-@media (max-width: 900px) {
-  .motion-horizon { height: min(240px, 30vh); }
 }
 @media (max-width: 440px) {
   .qa-constellation { height: 78px; }

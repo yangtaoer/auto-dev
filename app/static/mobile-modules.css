@@ -29,7 +29,6 @@ body.mobile-modules {
 }
 .mobile-modules .app-shell > .sidebar,
 .mobile-modules .main-stage > .topbar,
-.mobile-modules .main-stage > .motion-horizon,
 .mobile-modules #view-dashboard,
 .mobile-modules .main-stage > .view:not(.active),
 .mobile-modules[data-view="project-detail"] #mobile-project-query {

@@ -153,7 +153,8 @@ fn report(day: String, project: String) -> Page {
         let c=&v["config"];let entry=&v["entry"];
         let key=if project.is_empty(){s(c,"project_key")}else{project.clone()};
         let date=if day.is_empty(){s(v,"today")}else{day.clone()};
-        let mut p=Panel::new("每日填报",line([date.clone(),key.clone(),s(c,"role"),if yes(v,"enabled"){"已启用自动填报".into()}else{"手动填报".into()}]));
+        let project_name=arr(v,"projects").iter().find(|t|t["project_key"]==key).map(|t|s(t,"name")).unwrap_or_else(||key.clone());
+        let mut p=Panel::new("每日填报",line([date.clone(),project_name,s(c,"role"),if yes(v,"enabled"){"已启用自动填报".into()}else{"手动填报".into()}]));
         let rev=v["revision"].as_i64().unwrap_or_default();
         if !c["role"].is_string(){
             p.btn("设置工作身份",profile(v));p.empty="请先设置工作身份、项目与工作项类型。".into();return p;
@@ -183,7 +184,7 @@ fn report(day: String, project: String) -> Page {
         p.btn("填报设置",profile(v));
         p.btn("历史记录",history(date.chars().take(7).collect()).go());
         if entry.is_object(){
-            p.block("填报状态",line([state,s(entry,"message"),s(entry,"mail")]));
+            p.block("填报状态",line([status(&state).0.into(),s(entry,"message"),s(entry,"mail")]));
             if !s(entry,"item_url").is_empty(){p.item(row(format!("查看 TFS #{}",s(entry,"item_id")),"打开对应工作项"),Cmd::Website(s(entry,"item_url")))}
             p.block("工作内容",describe(&entry["document"]));
             p.block("核对结果",describe(&entry["review"]));p.block("工作记录",s(entry,"raw"));
@@ -252,6 +253,7 @@ fn history(month: String) -> Page {
                     |a| Ok(history(a.string("m")).go()),
                 ),
             );
+            p.empty = "本月还没有填报记录，可以切换月份查看。".into();
             for t in arr(v, "records") {
                 p.item(
                     row(

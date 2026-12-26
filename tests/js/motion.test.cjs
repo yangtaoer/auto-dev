@@ -5,103 +5,57 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../../app/static/motion.js'), 'utf8');
 
-function scene(ribbon = 'halo') {
+function scene() {
   const events = {};
-  const frames = new Map();
-  let time = 0;
-  let observer;
-  let count = 0, points = [];
-  const gradient = {addColorStop() {}};
-  const context = new Proxy({
-    clearRect() { count++; points = []; },
-    lineTo(x, y) {
-      assert.ok(Number.isFinite(x) && Number.isFinite(y));
-      points.push(y);
-    },
-    createLinearGradient: () => gradient,
-    createRadialGradient: () => gradient,
-  }, {get: (target, key) => target[key] ?? (() => {})});
-  const canvas = {
-    clientWidth: 380, clientHeight: 78,
-    dataset: {ribbon}, getContext: () => context,
-  };
   const document = {
     hidden: false,
     documentElement: {dataset: {motion: 'full'}},
     addEventListener(type, callback) { events[type] = callback; },
-    querySelectorAll: selector => selector === '[data-ribbon]' ? [canvas] : [],
-    querySelector: () => null,
     getElementById: () => null,
   };
-  const window = {addEventListener() {}, devicePixelRatio: 3};
+  const window = {};
   const media = {matches: false, addEventListener(_type, callback) { events.osMotion = callback; }};
-  const sandbox = {
-    window, document, matchMedia: () => media,
-    getComputedStyle: () => ({getPropertyValue: () => ''}),
-    requestAnimationFrame(callback) { frames.set(++time, callback); return time; },
-    cancelAnimationFrame(id) { frames.delete(id); },
-    IntersectionObserver: class { constructor(fn) { observer = fn; } observe() {} },
-    ResizeObserver: class { observe() {} },
-  };
-  vm.runInNewContext(source, sandbox);
-  return {
-    api: window.AutoDevMotion, document, events, frames, media, canvas, renders: () => count, points: () => points,
-    visible(value) { observer([{target: canvas, isIntersecting: value}]); },
-    tick(now) {
-      const pending = [...frames.values()];
-      frames.clear();
-      pending.forEach(draw => draw(now));
-    },
-  };
+  // No canvas API, frame scheduler or observers are needed, even in full-motion mode.
+  vm.runInNewContext(source, {window, document, matchMedia: () => media});
+  return {api: window.AutoDevMotion, document, events, media};
 }
 
-test('one bounded animation clock stops for offscreen or hidden scenes and restarts once', () => {
+test('no background drawing on page load, task progress or theme changes', () => {
   const s = scene();
-  s.visible(true);
-  s.visible(true);
-  assert.equal(s.frames.size, 1);
-  s.tick(100);
-  s.tick(115);
-  assert.equal(s.renders(), 1);
-  s.tick(135);
-  assert.equal(s.renders(), 2);
-  assert.equal(s.canvas.width, 760);
-  s.visible(false);
-  s.tick(170);
-  assert.equal(s.frames.size, 0);
-  s.visible(true);
-  s.document.hidden = true;
-  s.events.visibilitychange();
-  assert.equal(s.frames.size, 0);
-  s.document.hidden = false;
-  s.events.visibilitychange();
-  assert.equal(s.frames.size, 1);
+  let moved = 0;
+  for (const mode of ['full', 'reduced', 'static', 'full']) {
+    s.document.documentElement.dataset.motion = mode;
+    s.events['autodev:appearance']();
+    s.api.advance({querySelector: () => ({animate() { moved++; return {cancel() { this.oncancel(); }}; }})});
+    assert.equal(s.document.documentElement.dataset.effects, mode);
+  }
+  assert.equal(moved, 2);
+  assert.equal(s.events.pointermove, undefined);
+  assert.equal(s.events['autodev:view'], undefined);
 });
 
-test('static and reduced modes keep the Q&A halo still, cancel current effects and honor OS preference', () => {
+test('static, reduced, hidden and OS preferences cancel finite effects', () => {
   const s = scene();
   let started = 0, cancelled = 0;
   const item = {animate() { started++; return {cancel() { cancelled++; this.oncancel(); }}; }};
-  s.visible(true);
   s.api.reveal(item);
   s.document.documentElement.dataset.motion = 'reduced';
   s.events['autodev:appearance']();
   s.api.reveal(item);
-  s.tick(100);
   assert.equal(started, 1);
   assert.equal(cancelled, 1);
-  assert.equal(s.frames.size, 0);
   s.document.documentElement.dataset.motion = 'full';
   s.media.matches = true;
   s.events.osMotion();
-  s.tick(200);
   assert.equal(s.document.documentElement.dataset.effects, 'static');
-  assert.equal(s.frames.size, 0);
   s.media.matches = false;
   s.events.osMotion();
-  s.tick(260);
-  assert.equal(s.document.documentElement.dataset.effects, 'full');
-  assert.equal(s.frames.size, 1);
+  s.api.reveal(item);
+  s.document.hidden = true;
+  s.events.visibilitychange();
+  s.api.reveal(item);
+  assert.equal(started, 2);
+  assert.equal(cancelled, 2);
 });
 
 test('only new and changed metric values move when the dashboard refreshes', () => {
@@ -117,48 +71,3 @@ test('only new and changed metric values move when the dashboard refreshes', () 
   s.api.metrics(group, [9, 7, 4]);
   assert.deepEqual(played, [0, 1, 2, 2]);
 });
-
-for (const kind of ['signature', 'horizon']) {
-  test(kind + ' keeps moving even on a quiet dashboard with reduced effects', () => {
-    const s = scene(kind);
-    s.document.documentElement.dataset.motion = 'reduced';
-    s.events['autodev:appearance']();
-    s.visible(true);
-    s.tick(100);
-    const initial = s.points();
-    assert.ok(initial.length > 100);
-    s.tick(115);
-    assert.equal(s.renders(), 1);
-    for (let i = 1; i <= 16; i++) {
-      const before = s.points();
-      s.tick(100 + 50 * i);
-      assert.notDeepEqual(s.points(), before);
-      assert.equal(s.frames.size, 1);
-    }
-    s.visible(false);
-    s.tick(1000);
-    assert.equal(s.frames.size, 0);
-    s.visible(true);
-    s.tick(1200);
-    s.tick(1300);
-    assert.equal(s.frames.size, 1);
-    s.media.matches = true;
-    s.events.osMotion();
-    s.tick(1400);
-    assert.equal(s.frames.size, 0);
-    const staticPoints = s.points();
-    s.tick(1600);
-    assert.equal(s.points(), staticPoints);
-    s.media.matches = false;
-    s.document.documentElement.dataset.motion = 'static';
-    s.events.osMotion();
-    s.tick(2000);
-    assert.equal(s.frames.size, 0);
-    s.document.documentElement.dataset.motion = 'full';
-    s.events['autodev:appearance']();
-    s.tick(2200);
-    s.tick(2300);
-    assert.notDeepEqual(s.points(), staticPoints);
-    assert.equal(s.frames.size, 1);
-  });
-}

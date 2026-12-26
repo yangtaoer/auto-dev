@@ -546,7 +546,7 @@ function renderActiveRuns(container,runs) {
       card=document.createElement('article');
       card.className='execution-card';
       card.dataset.runKey=key;
-      card.style.setProperty('--execution-wave-delay',`-${(index%9)*.53}s`);
+      card.style.setProperty('--execution-stagger',`-${(index%9)*.53}s`);
       card.innerHTML=`<div class="execution-card-heading"><div><span></span><h3></h3></div>
         <div class="execution-card-orb" aria-hidden="true">
           <i class="execution-orbit"></i>${TaskWorkflow.asset('current-stage',46)}<i class="execution-orbit front"></i>

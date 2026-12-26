@@ -92,7 +92,7 @@ export component DesktopSettings inherits Rectangle {
                 note: "交付、失败或需要处理时显示通知";
                 change(v) => { root.edit("popup", v); } }
             OptionSwitch { label: "减少动态效果"; active: root.options.reduce; reduced: root.options.reduce;
-                note: "暂停登录短片、角色动画和波纹";
+                note: "暂停登录短片和角色动画";
                 change(v) => { root.edit("reduce", v); } }
         }
     }

@@ -87,14 +87,14 @@ fn routes(admin: bool) -> Vec<(Nav, Page)> {
     add("协作工具", "\u{e70f}", assistants::stories());
     add("", "\u{e823}", daily::today());
     add("", "\u{e8bd}", assistants::questions());
-    add("", "\u{e790}", workshop::studio());
     if admin {
         add("运营管理", "\u{e8b7}", admin::projects());
         add("", "\u{e82d}", admin::experiences());
         add("", "\u{e9d2}", admin::analytics());
-        add("", "\u{e716}", admin::users());
+        add("平台管理", "\u{e716}", admin::users());
         add("", "\u{e9d9}", admin::models());
     }
+    add("", "\u{e790}", workshop::studio());
     items
 }
 
@@ -290,14 +290,29 @@ impl Surface {
                     | "项目信息"
                     | "发版详情"
                     | "识别项目"
+                    | "经验详情"
+                    | "审阅草稿"
+                    | "自主项目"
             )
         {
             let tab = &mut self.tabs[self.index];
             if !panel.title.is_empty() {
-                tab.name = panel.title.chars().take(16).collect();
+                // Leave route identity stable. Renaming a draft or conversation must
+                // also refresh its tab, including after a polling response.
+                let caption = if tab.name == "需求草稿" || tab.name == "审阅草稿" {
+                    panel
+                        .title
+                        .split_once('】')
+                        .map(|(_, t)| t.trim())
+                        .filter(|t| !t.is_empty())
+                        .unwrap_or(&panel.title)
+                } else {
+                    &panel.title
+                };
+                tab.caption = caption.chars().take(24).collect();
             }
             self.ui
-                .set_tabs(strings(self.tabs.iter().map(|t| t.name.clone())));
+                .set_tabs(strings(self.tabs.iter().map(Page::tab_label)));
         }
         self.ui.set_dashboard(panel.layout == Layout::Dashboard);
         self.ui
@@ -309,6 +324,16 @@ impl Surface {
         self.ui.set_heading(panel.title.clone().into());
         self.ui.set_subtitle(panel.subtitle.clone().into());
         self.ui.set_stats(model(panel.stats.clone()));
+        self.ui.set_days(model(panel.days.clone()));
+        self.ui.set_peak(
+            panel
+                .days
+                .iter()
+                .map(|d| d.created.max(d.delivered).max(d.failed))
+                .max()
+                .unwrap_or(1)
+                .max(1),
+        );
         self.ui.set_buttons(strings(
             panel.buttons.iter().map(|(label, _)| label.clone()),
         ));
@@ -520,7 +545,7 @@ impl App {
         w.close_form();
         w.ui.set_search("".into());
         w.ui.invoke_top();
-        w.ui.set_tabs(strings(w.tabs.iter().map(|t| t.name.clone())));
+        w.ui.set_tabs(strings(w.tabs.iter().map(Page::tab_label)));
         w.ui.set_tab(w.index as i32);
         let nav = routes(self.session.as_ref().unwrap().admin);
         w.ui.set_selected(

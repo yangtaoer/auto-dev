@@ -5,16 +5,56 @@ use rsa::{Oaep, RsaPublicKey, pkcs8::DecodePublicKey, sha2::Sha256};
 use serde_json::{Value as V, json};
 
 pub fn users() -> Page {
-    Page::new("账号管理", "/api/users", |v, actor| {
-        let mut p = Panel::new(
-            "账号管理",
-            format!(
-                "{} 个账号    ·    选择账号可编辑角色、邮箱或重置密码",
-                arr(v, "users").len()
+    account_list(String::new(), String::new(), String::new())
+}
+fn account_list(role: String, state: String, pat: String) -> Page {
+    Page::new("账号管理", "/api/users", move |v, actor| {
+        let mut p = Panel::new("账号管理", "");
+        p.btn("新增账号", edit_user(&V::Null, false));
+        p.btn(
+            "筛选账号",
+            form(
+                "筛选账号",
+                "可同时使用页面搜索查找姓名、用户名或邮箱。",
+                "应用筛选",
+                vec![
+                    select(
+                        "role",
+                        "角色",
+                        choices(&[("", "全部角色"), ("pm", "项目经理"), ("admin", "管理员")]),
+                        &role,
+                    ),
+                    select(
+                        "state",
+                        "状态",
+                        choices(&[
+                            ("", "全部状态"),
+                            ("active", "启用中"),
+                            ("disabled", "已停用"),
+                        ]),
+                        &state,
+                    ),
+                    select(
+                        "pat",
+                        "个人 PAT",
+                        choices(&[("", "全部"), ("yes", "已配置"), ("no", "未配置")]),
+                        &pat,
+                    ),
+                ],
+                |a| Ok(account_list(a.string("role"), a.string("state"), a.string("pat")).go()),
             ),
         );
-        p.btn("新增账号", edit_user(&V::Null, false));
+        if !role.is_empty() || !state.is_empty() || !pat.is_empty() {
+            p.btn("清空条件", users().go());
+        }
         for u in arr(v, "users") {
+            let has_pat = !arr(u, "pats").is_empty();
+            if (!role.is_empty() && u["role"] != role)
+                || (!state.is_empty() && (state == "active") != yes(u, "active"))
+                || (!pat.is_empty() && (pat == "yes") != has_pat)
+            {
+                continue;
+            }
             let who = if u["role"] == "admin" {
                 "管理员"
             } else {
@@ -25,6 +65,11 @@ pub fn users() -> Page {
                     format!("{}   ·   {}", s(u, "display_name"), s(u, "username")),
                     s(u, "emails"),
                 )
+                .stamp(if has_pat {
+                    "PAT 已配置"
+                } else {
+                    "PAT 未配置"
+                })
                 .note(format!(
                     "{who}    ·    任务 {}    ·    已交付 {}    ·    需求草稿 {}",
                     s(u, "tasks"),
@@ -42,6 +87,12 @@ pub fn users() -> Page {
                 edit_user(u, u["id"] == actor.id),
             );
         }
+        p.subtitle = format!(
+            "显示 {} / {} 个账号    ·    选择账号可编辑资料或重置密码",
+            p.items.len(),
+            arr(v, "users").len()
+        );
+        p.empty = "没有符合条件的账号，可清空筛选后重试。".into();
         p
     })
 }
@@ -145,11 +196,11 @@ pub fn projects() -> Page {
                         return Panel::new("未找到项目", "请刷新项目列表");
                     };
                     let mut p = Panel::new(s(t, "name"), s(t, "project_key"));
+                    p.block("交付方式", status(&s(t, "delivery_mode")).0);
                     p.show(
                         t,
                         &[
                             ("routing_title_keywords", "识别别名"),
-                            ("delivery_mode", "交付方式"),
                             ("tfs_project", "TFS 项目"),
                             ("tfs_area_path", "区域路径"),
                             ("base_branch", "默认分支"),
@@ -205,26 +256,52 @@ pub fn analytics() -> Page {
         ] {
             p.metric(label, s(data, k), t)
         }
+        for day in arr(v, "daily_trend") {
+            let date = s(day, "day");
+            let count = |key: &str| day[key].as_i64().unwrap_or(0).clamp(0, i32::MAX as i64) as i32;
+            p.days.push(crate::Volume {
+                day: date.clone().into(),
+                short_date: date
+                    .chars()
+                    .skip(5)
+                    .collect::<String>()
+                    .replace('-', "/")
+                    .into(),
+                created: count("created"),
+                delivered: count("delivered"),
+                failed: count("failed"),
+            });
+        }
         for (k, label) in [
             ("project_distribution", "项目分布"),
             ("requester_distribution", "发起人分布"),
-            ("daily_trend", "按日趋势"),
             ("status_distribution", "状态分布"),
             ("mode_distribution", "交付方式"),
         ] {
+            if arr(v, k).is_empty() {
+                continue;
+            }
             p.section(label);
             for x in arr(v, k) {
                 let count = first(x, &["total", "value", "created"]);
                 let desc = if x["delivered"].is_null() {
                     String::new()
+                } else if x["failed"].is_null() {
+                    format!("已交付 {}", s(x, "delivered"))
                 } else {
                     format!("已交付 {}    失败 {}", s(x, "delivered"), s(x, "failed"))
                 };
                 let name = first(x, &["name", "day"]);
-                p.item(
-                    row(status(&name).0, desc).badge(format!("{count} 项"), 0),
-                    read(&name, describe(x)),
-                );
+                let mut r = row(status(&name).0, desc).badge(format!("{count} 项"), 0);
+                let n = count.parse::<f64>().unwrap_or_default();
+                let total = data["total"].as_f64().unwrap_or_default();
+                r.progress = if total > 0. {
+                    (100. * n / total).round().clamp(0., 100.) as i32
+                } else {
+                    0
+                };
+                r.kind = "share".into();
+                p.item(r, read(status(&name).0, describe(x)));
             }
         }
         p
@@ -292,14 +369,15 @@ pub fn models() -> Page {
     })
 }
 pub fn experiences() -> Page {
-    experience_page(String::new(), String::new(), 0)
+    experience_page(String::new(), String::new(), String::new(), 0)
 }
-fn experience_page(q: String, state: String, offset: i64) -> Page {
+fn experience_page(q: String, state: String, project: String, offset: i64) -> Page {
     let path = query(
         "/api/admin/project-experiences",
         &[
             ("q", q.clone()),
             ("status", state.clone()),
+            ("project_id", project.clone()),
             ("offset", offset.to_string()),
         ],
     );
@@ -315,29 +393,50 @@ fn experience_page(q: String, state: String, offset: i64) -> Page {
         ]);
         let mut all = choices(&[("", "全部")]);
         all.extend(statuses.clone());
+        let (term, filter, selected) = (q.clone(), state.clone(), project.clone());
         p.btn(
             "筛选经验",
-            form(
-                "项目经验",
-                "",
-                "查询",
-                vec![
-                    field("q", "关键词", &q),
-                    select("state", "状态", all, &state),
-                ],
-                |f| Ok(experience_page(f.string("q"), f.string("state"), 0).go()),
-            ),
+            get_catalog(move |catalog| {
+                form(
+                    "项目经验",
+                    "",
+                    "查询",
+                    vec![
+                        field("q", "关键词", &term),
+                        select("state", "状态", all.clone(), &filter),
+                        select(
+                            "project",
+                            "所属项目",
+                            project_choices(catalog, "id", &selected),
+                            &selected,
+                        ),
+                    ],
+                    |f| {
+                        Ok(experience_page(
+                            f.string("q"),
+                            f.string("state"),
+                            f.string("project"),
+                            0,
+                        )
+                        .go())
+                    },
+                )
+            }),
         );
+        if !q.is_empty() || !state.is_empty() || !project.is_empty() {
+            p.btn("清空条件", experiences().go());
+        }
+        p.empty = "未找到匹配的项目经验，可调整关键词、项目或状态。".into();
         if offset > 0 {
             p.btn(
                 "上一页",
-                experience_page(q.clone(), state.clone(), offset - 30).go(),
+                experience_page(q.clone(), state.clone(), project.clone(), offset - 30).go(),
             );
         }
         if offset + 30 < v["total"].as_i64().unwrap_or_default() {
             p.btn(
                 "下一页",
-                experience_page(q.clone(), state.clone(), offset + 30).go(),
+                experience_page(q.clone(), state.clone(), project.clone(), offset + 30).go(),
             );
         }
         for x in arr(v, "items") {
@@ -352,13 +451,42 @@ fn experience_page(q: String, state: String, offset: i64) -> Page {
                 let url = path.clone();
                 p.btn("调整状态",form("调整经验状态","","确认保存",vec![select("status","状态",states.clone(),&s(t,"status")),field("reason","原因","").kind("body")],
                     move|a|Ok(save(Method::PATCH,&url,json!({"status":a.string("status"),"reason":a.required("reason","变更原因")?})))));
-                p.block("项目经验", describe(t));
+                p.show(
+                    t,
+                    &[
+                        ("project_name", "所属项目"),
+                        ("scope_summary", "适用范围"),
+                        ("implementation_summary", "实施摘要"),
+                        ("verification_label", "验证说明"),
+                    ],
+                );
+                let mut other = t.clone();
+                if let Some(fields) = other.as_object_mut() {
+                    for key in [
+                        "title",
+                        "project_name",
+                        "scope_summary",
+                        "implementation_summary",
+                        "verification_label",
+                        "id",
+                        "request_id",
+                        "project_id",
+                        "revisions",
+                    ] {
+                        fields.remove(key);
+                    }
+                }
+                p.block("经验依据", describe(&other));
+                p.block("变更记录", describe(&t["revisions"]));
                 p
             });
             p.item(
                 row(
                     first(x, &["title", "summary", "project_name"]),
-                    line([s(x, "project_name"), s(x, "project_key"), s(x, "summary")]),
+                    line([
+                        s(x, "project_name"),
+                        first(x, &["scope_summary", "summary", "implementation_summary"]),
+                    ]),
                 )
                 .stamp(when(x))
                 .status(&s(x, "status")),

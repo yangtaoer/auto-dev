@@ -1,11 +1,10 @@
-import { Horizon } from "motion.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Label, Studio, Pill, Symbol, Orange, Badge, Input, Stat, Nav, FieldData, RowData } from "design.slint";
+import { Label, Studio, Pill, Symbol, Orange, Badge, Input, Stat, Nav, FieldData, RowData, Volume } from "design.slint";
 import { UpgradeSheet } from "upgrades.slint";
 import { DesktopSettings, DesktopOptions } from "settings.slint";
 import { Sheet } from "forms.slint";
 import { Login } from "login.slint";
-import { Garden, Metrics, Tile } from "chrome.slint";
+import { Garden, Metrics, Tile, Trend } from "chrome.slint";
 import { ActiveBoard, Records, Steps } from "tasks.slint";
 
 export component Desk inherits Window {
@@ -44,6 +43,8 @@ export component Desk inherits Window {
     in property <[string]> tabs;
     in property <int> tab;
     in property <[Stat]> stats;
+    in property <[Volume]> days;
+    in property <int> peak;
     in property <[string]> buttons;
     in property <[RowData]> rows;
     in property <string> message;
@@ -92,10 +93,6 @@ export component Desk inherits Window {
     private property <bool> idle: dashboard && cards.length == 0 && search == "" && !busy;
     private property <bool> no-result: rows.length + steps.length + cards.length == 0;
 
-    if root.signed-in: Horizon {
-        clock: root.clock;
-        x: root.rail-width; width: root.available; height: min(root.height * 0.265,230px); y: root.height - self.height;
-    }
     if root.signed-in && !root.secondary: Garden {
         x: 0; width: root.rail-width; height: root.height; items: root.nav; selected: root.selected;
         account: root.account; initial: root.initial; role: root.role;
@@ -219,8 +216,10 @@ export component Desk inherits Window {
         }
         Rectangle {
             if root.no-result && !root.idle: VerticalLayout { spacing: 10px; alignment: center;
-                Image { source: @image-url("../../app/static/mobile-v2/wink.webp");
-                    width: 122px; height: 114px; image-fit: contain; }
+                HorizontalLayout { alignment: center; height: 114px;
+                    Image { source: @image-url("../../app/static/mobile-v2/wink.webp");
+                        width: 122px; height: 114px; image-fit: contain; }
+                }
                 Label { text: root.busy ? "正在同步…" : root.empty; horizontal-alignment: center;
                     color: Studio.muted; font-size: 15px; wrap: word-wrap; }
             }
@@ -280,8 +279,13 @@ export component Desk inherits Window {
                             Steps { y: 0; items: root.steps; pick(i) => { root.pick(i); } }
                         }
                         VerticalLayout { alignment: start; spacing: 9px;
-                            for element[i] in root.rows: Tile { item: element; index: i; settings: root.settings;
-                                picked => { root.pick(element.slot); } }
+                            if root.days.length>0 && root.search=="": Trend { days:root.days; ceiling:root.peak; }
+                            for element[i] in root.rows: HorizontalLayout {
+                                if element.kind=="question": Rectangle { width: root.available * 0.13; }
+                                Tile { item: element; index: i; settings: root.settings; horizontal-stretch: 1;
+                                    picked => { root.pick(element.slot); } }
+                                if element.kind=="reply": Rectangle { width: root.available * 0.13; }
+                            }
                         }
                     }
                 }

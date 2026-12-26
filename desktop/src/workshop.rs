@@ -93,6 +93,7 @@ pub fn studio() -> Page {
         }).go());
         p.btn("推荐邮件",form("推荐邮件","","保存",vec![check("mail","接收创意工坊推荐邮件",yes(v,"recommendations_enabled"))],|a|
             Ok(save(Method::PUT,"/api/workshop/mail-preference",json!({"enabled":a.on("mail")})))));
+        p.empty="还没有作品。点击「新建作品」选择基础主题，开始设计。".into();
         for t in arr(v,"items"){
             p.item(row(s(t,"name"),s(t,"author")).stamp(when(t)).status(&s(t,"status")),design(&s(t,"id")).go());
         }
@@ -104,7 +105,8 @@ fn design(id: &str) -> Page {
     Page::new("作品详情",url.clone(),move |v,_|{
         let t=&v["design"];
         let can_edit=yes(t,"can_edit");
-        let mut p=Panel::new(s(t,"name"),line([s(t,"author"),s(t,"status"),when(t)]));
+        let mut p=Panel::new(s(t,"name"),line([s(t,"author"),status(&s(t,"status")).0.into(),when(t)]));
+        p.empty=if can_edit {"选择「继续设计」描述想法，或先添加参考图。"}else{"这个作品还没有可见的设计稿。"}.into();
         if can_edit {
             let mut inputs=vec![field("prompt","描述希望的设计效果","").kind("body")];
             if !s(t,"approved_design_id").is_empty(){inputs.push(check("production","基于已确认设计继续制作",false));}
