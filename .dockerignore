@@ -10,6 +10,7 @@ dist
 tests
 docs
 local-runner
+desktop
 scripts
 deploy/cloud/data
 deploy/cloud/backups

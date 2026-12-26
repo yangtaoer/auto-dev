@@ -62,6 +62,7 @@
       <form id="login-form" class="form-stack">
         <label><span>用户名</span><span class="login-input-shell"><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#user"></use></svg><input name="username" autocomplete="username" placeholder="请输入用户名" required autofocus></span></label>
         <label><span>密码</span><span class="login-input-shell"><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#lock"></use></svg><input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required><button class="password-visibility" type="button" aria-label="显示密码" aria-pressed="false" aria-controls="login-password"><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#eye"></use></svg></button></span></label>
+        <label id="desktop-remember" hidden><input type="checkbox" checked>在此电脑保持登录</label>
         <p id="login-error" class="form-error" role="alert" hidden></p>
         <button class="btn btn-primary btn-large" type="submit"><span>进入工作台</span><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#arrow-right"></use></svg></button>
       </form>
@@ -90,6 +91,9 @@
       button.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
       button.querySelector('use').setAttribute('href', '/static/editorial-icons.svg#' + (show ? 'eye-off' : 'eye'));
     });
+    const desktop = Boolean(window.autoDevDesktop);
+    const remember = document.querySelector('#desktop-remember');
+    remember.hidden = !desktop;
     document.querySelector('#login-form').addEventListener('submit', async event => {
       event.preventDefault();
       const form = event.currentTarget, button = form.querySelector('button[type=submit]'), error = document.querySelector('#login-error');
@@ -100,9 +104,11 @@
       const timeout = new AbortController();
       const timer = setTimeout(() => timeout.abort(), 15000);
       try {
-        const response = await fetch('/api/auth/login', {
+        const credentials = Object.fromEntries(new FormData(form));
+        if (desktop) credentials.remember = remember.querySelector('input').checked;
+        const response = await fetch(desktop ? '/api/desktop/login' : '/api/auth/login', {
           method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify(Object.fromEntries(new FormData(form))), signal:timeout.signal,
+          body:JSON.stringify(credentials), signal:timeout.signal,
         });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
@@ -127,7 +133,7 @@
           }
           destination = chat.pathname + chat.search;
         }
-        setTimeout(() => { location.href = destination; }, 350);
+        setTimeout(() => { location.replace(destination); }, 350);
       } catch (failure) {
         error.textContent = failure.name === 'AbortError' ? '连接超时，请稍后重试。' : (failure.message || '暂时无法连接，请重试。');
         error.hidden = false;

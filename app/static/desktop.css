@@ -1,0 +1,136 @@
+#desktop-remember:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--skin-ink);
+  cursor: pointer;
+}
+#desktop-remember input {
+  appearance: auto;
+  accent-color: var(--skin-accent, #d7542c);
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+#desktop-settings, #desktop-panel button, #desktop-notice button {
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+#desktop-settings {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--skin-ink, #173d40);
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+}
+#desktop-settings:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+#desktop-settings.has-update::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--skin-accent, #d7542c);
+}
+#desktop-panel, #desktop-notice {
+  color: var(--skin-ink, #173d40);
+  background: var(--skin-surface, #fffef9);
+  box-shadow: 0 24px 84px #0a191f30;
+  border-radius: 22px;
+  border: 1px solid var(--skin-line, #cadaD6);
+  font: 14px/1.55 var(--sans, "Microsoft YaHei UI", sans-serif);
+  text-align: left;
+}
+#desktop-panel { width: min(432px, 94vw); max-height: 94vh; padding: 25px 28px 18px; margin: auto; }
+#desktop-panel::backdrop { background: #071e2559; backdrop-filter: blur(5px); }
+#desktop-panel header, #desktop-panel label, #desktop-panel footer, #desktop-panel .desktop-keys {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#desktop-panel header { margin-bottom: 14px; }
+#desktop-panel [data-close], #desktop-notice [data-close] { font: 24px/1 sans-serif; width: 28px; height: 30px; }
+#desktop-panel h2 { margin: 3px 0 0; font-size: 24px; color: inherit; }
+#desktop-panel small { display: block; opacity: .74; font-size: 12px; margin-top: 3px; }
+#desktop-panel header small { font: 700 11px/1.2 sans-serif; letter-spacing: .14em; color: var(--skin-accent); opacity: 1; }
+#desktop-panel label { cursor: pointer; padding: 15px 0; border-top: 1px solid var(--skin-line, #cadad6); }
+#desktop-panel input {
+  appearance: none;
+  cursor: pointer;
+  padding: 3px;
+  width: 40px;
+  height: 23px;
+  min-height: 0;
+  border: 0;
+  margin: 0;
+  flex: none;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--skin-ink) 28%, transparent);
+}
+#desktop-panel input::before {
+  content: "";
+  display: block;
+  width: 17px;
+  height: 17px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #0002;
+}
+#desktop-panel input:checked { background: var(--skin-accent, #d7542c); }
+#desktop-panel input:checked::before { transform: translateX(17px); }
+#desktop-panel [data-preview], #desktop-notice [data-open] {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 11px;
+  background: var(--skin-surface-alt, #edf3ee);
+  border-radius: 20px;
+}
+#desktop-panel [data-preview] { display: block; margin: -5px 0 16px; }
+#desktop-panel p { margin: -4px 0 12px; font-size: 12px; }
+#desktop-panel .desktop-keys { padding: 13px 0; border-block: 1px solid var(--skin-line); font-size: 12px; }
+#desktop-panel kbd { padding: 3px 4px; border-radius: 4px; background: var(--skin-surface-alt); }
+#desktop-panel footer { padding-top: 15px; font-size: 12px; }
+#desktop-panel footer a { color: inherit; }
+#desktop-notice:not([hidden]) {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  max-width: 420px;
+  padding: 16px 14px 16px 22px;
+}
+#desktop-notice p { margin: 3px 0 0; font-size: 13px; }
+#desktop-offline:not([hidden]) {
+  position: fixed;
+  z-index: 100001;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  cursor: pointer;
+  background: #3a2a20;
+  color: #fff8ed;
+  padding: 8px 16px;
+  font: 13px/1.4 sans-serif;
+  border: none;
+  border-radius: 20px;
+}
+@media (max-height: 740px) {
+  .mint-ui .login-panel #login-form { gap: 13px; }
+  .mint-ui .login-panel-logo .login-mark { width: 108px; }
+}

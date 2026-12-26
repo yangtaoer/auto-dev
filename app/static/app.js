@@ -1435,7 +1435,7 @@ window.addEventListener('hashchange',openCreatedStory);
 openCreatedStory();
 document.querySelector('#open-request').onclick=()=>openRequestModal();
 document.querySelectorAll('[name="task_type"]').forEach(input=>input.addEventListener('change',()=>setRequestTaskType(input.value)));
-document.querySelector('#logout').onclick=async()=>{await api('/api/auth/logout',{method:'POST'});location.href='/login'};
+document.querySelector('#logout').onclick=async()=>{await api('/api/auth/logout',{method:'POST'});location.replace('/login')};
 function updateRecentKeyword(event){if(event.isComposing)return;state.recentFilters.keyword=event.currentTarget.value;renderRecentTasks()}
 document.querySelector('#recent-keyword')?.addEventListener('input',updateRecentKeyword);
 document.querySelector('#recent-keyword')?.addEventListener('compositionend',updateRecentKeyword);

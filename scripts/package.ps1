@@ -24,7 +24,7 @@ try {
         $Relative -notmatch '^(\.git|\.venv|\.venv-runner|data|dist)/' -and
         $Relative -notmatch '(^|/)__pycache__/' -and
         $Relative -notmatch '(^|/)node_modules/' -and
-        $Relative -notmatch '^local-runner/desktop/target/' -and
+        $Relative -notmatch '^(local-runner/)?desktop/target/' -and
         $Relative -notmatch '^app/mobile_packages/' -and
         ($Relative -notmatch '^local-runner/bin/' -or ($IncludeDesktop -and $Relative -match '^local-runner/bin/(autodev-runner\.exe|WebView2Loader\.dll|VERSION)$')) -and
         $Relative -notmatch '^autodev-website/(data|dist)/' -and
@@ -52,14 +52,17 @@ try {
     $Catalog = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $ProjectRoot "app/official_site/releases.json") | ConvertFrom-Json
     foreach ($Entry in $Catalog.packages.PSObject.Properties) {
         $Name = $Entry.Name
-        if ($Name -notmatch ('^AutoDev-' + [regex]::Escape($Version) + '-(Android-debug\.apk|HarmonyOS-unsigned\.hap|iOS-Source\.zip)$')) {
-            throw "移动端版本或文件名不匹配：$Name"
+        if ($Name -cnotmatch ('^AutoDev-' + [regex]::Escape($Version) + '-(Android-debug\.apk|HarmonyOS-unsigned\.hap|iOS-Source\.zip|Windows-x64-Setup\.exe)$')) {
+            throw "客户端版本或文件名不匹配：$Name"
         }
         $Package = Join-Path $DistDir $Name
-        if (!(Test-Path -LiteralPath $Package -PathType Leaf)) { continue }
+        if (!(Test-Path -LiteralPath $Package -PathType Leaf)) {
+            if ($Name.EndsWith('.exe')) { throw "缺少已登记的 Windows 安装程序：$Name" }
+            continue
+        }
         if ((Get-Item -LiteralPath $Package).Length -ne $Entry.Value.bytes -or
             (Get-FileHash -LiteralPath $Package -Algorithm SHA256).Hash -ne $Entry.Value.sha256) {
-            throw "移动端文件与发布清单不符：$Name"
+            throw "客户端文件与发布清单不符：$Name"
         }
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
             $Archive, $Package, "app/mobile_packages/$Name", [IO.Compression.CompressionLevel]::NoCompression

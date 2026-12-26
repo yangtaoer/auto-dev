@@ -3,3 +3,12 @@
 <link rel="dns-prefetch" href="{{ media_bundle.origin }}">{% endif %}
 <script{% if script_nonce %} nonce="{{ script_nonce }}"{% endif %}>window.__MEDIA_ASSETS__={{ media_bundle|tojson }};</script>
 <script src="/static/media-assets.js?v={{ app_version }}"></script>
+<script{% if script_nonce %} nonce="{{ script_nonce }}"{% endif %}>
+  if (window.autoDevDesktop) {
+    const css = document.createElement('link'), js = document.createElement('script');
+    css.rel = 'stylesheet';
+    css.href = '/static/desktop.css?v={{ app_version }}';
+    js.src = '/static/desktop.js?v={{ app_version }}';
+    document.head.append(css, js);
+  }
+</script>

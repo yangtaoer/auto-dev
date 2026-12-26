@@ -78,8 +78,13 @@ with TestClient(main.app) as client:
     profile_name = "AutoDev-iOS-Web-App.mobileconfig"
     catalog = client.get("/official/releases.json").json()["packages"]
     assert links.files == {*catalog, profile_name}
-    assert links.direct_files == {name for name in catalog if name.endswith(".apk")}
-    assert {"apk", "hap", "zip"} == {name.rsplit(".", 1)[1] for name in catalog}
+    assert links.direct_files == {name for name in catalog if name.endswith((".apk", ".exe"))}
+    assert {"apk", "hap", "zip", "exe"} == {name.rsplit(".", 1)[1] for name in catalog}
+    windows = f"AutoDev-{main.app.version}-Windows-x64-Setup.exe"
+    assert windows in links.direct_files and 'href="#windows"' in page.text
+    assert catalog[windows]["media_type"] == "application/octet-stream"
+    assert catalog[windows]["sha256"] in page.text
+    assert client.get("/official/downloads/AutoDev.exe").status_code == 404
     assert "原生 IPA 尚未发布" in page.text
     preview = " ".join(links.visible_copy)
     assert all(term not in preview for term in ("尚未发布", "未签名", "描述文件"))

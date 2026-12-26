@@ -17,6 +17,15 @@ if (& git status --porcelain) {
     throw "工作区存在未提交变更，请先提交并推送 main"
 }
 
+$Version = (Get-Content -Raw -LiteralPath (Join-Path $ProjectRoot "VERSION")).Trim()
+$Installer = "AutoDev-$Version-Windows-x64-Setup.exe"
+$WindowsPackage = Join-Path $ProjectRoot "dist\$Installer"
+if (!(Test-Path -LiteralPath $WindowsPackage -PathType Leaf)) {
+    # A clean manual rebuild may reuse the exact, already published installer.
+    # package.ps1 verifies it against the tracked digest before publishing.
+    & gh release download latest --repo $Repository --pattern $Installer --dir dist
+    if ($LASTEXITCODE -ne 0) { throw "请先运行 desktop/build.ps1 并登记本版客户端校验值" }
+}
 if (Get-Command cargo.exe -ErrorAction SilentlyContinue) {
     & (Join-Path $ProjectRoot "local-runner\build-desktop.ps1")
 }
@@ -26,7 +35,6 @@ else {
 & (Join-Path $ProjectRoot "scripts\package.ps1")
 if ($LASTEXITCODE -ne 0) { throw "部署包生成失败" }
 
-$Version = (Get-Content -Raw -LiteralPath (Join-Path $ProjectRoot "VERSION")).Trim()
 $VersionedZip = Join-Path $ProjectRoot "dist\autodev-hybrid-$Version.zip"
 $LatestZip = Join-Path $ProjectRoot "dist\autodev-hybrid-latest.zip"
 $ChecksumFile = Join-Path $ProjectRoot "dist\SHA256SUMS.txt"
@@ -49,7 +57,7 @@ else {
 }
 if ($LASTEXITCODE -ne 0) { throw "创建或更新 GitHub Release 失败" }
 
-& gh release upload latest --repo $Repository $LatestZip $ChecksumFile --clobber
+& gh release upload latest --repo $Repository $LatestZip $ChecksumFile $WindowsPackage --clobber
 if ($LASTEXITCODE -ne 0) { throw "上传 GitHub Release 产物失败" }
 
 Write-Host "GitHub latest 发布完成：v$Version"

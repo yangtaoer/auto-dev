@@ -96,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.102",
+    version="1.0-Beta.103",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -116,7 +116,7 @@ async def measure_read(request: Request, call_next):
     started = time.perf_counter()
     response = await call_next(request)
     path = request.url.path
-    if path.startswith("/api/mobile/"):
+    if path.startswith(("/api/mobile/", "/api/desktop/")) or path in {"/", "/login", "/requirements", "/project-qa"}:
         response.headers["Cache-Control"] = "no-store"
     if path.startswith("/official/"):
         if path in {"/official/", "/official/index.html", "/official/releases.json"}:
@@ -141,6 +141,10 @@ async def measure_read(request: Request, call_next):
 class LoginInput(BaseModel):
     username: str = Field(min_length=1, max_length=80)
     password: str = Field(min_length=1, max_length=200)
+
+
+class DesktopLogin(LoginInput):
+    remember: bool
 
 
 class AppearanceInput(BaseModel, extra="forbid"):
@@ -947,23 +951,23 @@ def authenticate_login(payload: LoginInput) -> dict:
 SESSION_COOKIE = "autodev_session"
 DESKTOP_COOKIE_AGE = 12 * 60 * 60
 # Chromium caps HTTP cookies at 400 days. Refresh the persisted cookie on
-# workspace entry. The server-side mobile session itself has no time limit.
+# workspace entry. Persistent sessions can be revoked just like timed sessions.
 MOBILE_COOKIE_AGE = 400 * 24 * 60 * 60
 
 
-def set_session_cookie(response: Response, token: str, *, persistent: bool) -> None:
+def set_session_cookie(response: Response, token: str, *, persistent: bool, session_only: bool = False) -> None:
     response.set_cookie(
         SESSION_COOKIE, token, httponly=True, samesite="strict", secure=settings.secure_cookies,
-        max_age=MOBILE_COOKIE_AGE if persistent else DESKTOP_COOKIE_AGE, path="/",
+        max_age=None if session_only else (MOBILE_COOKIE_AGE if persistent else DESKTOP_COOKIE_AGE), path="/",
     )
 
 
-def login_session(user: dict, response: Response, *, persistent: bool = False) -> dict:
+def login_session(user: dict, response: Response, *, persistent: bool = False, session_only: bool = False) -> dict:
     try:
         token, expires = create_session(user["id"], persistent=persistent, authenticated_hash=user["password_hash"])
     except PermissionError as exc:
         raise HTTPException(status_code=401, detail="账号登录信息已变更，请重新登录") from exc
-    set_session_cookie(response, token, persistent=persistent)
+    set_session_cookie(response, token, persistent=persistent, session_only=session_only)
     return {"user": public_user(user), "expires_at": expires}
 
 
@@ -973,6 +977,27 @@ def login(payload: LoginInput, response: Response) -> dict:
     result = login_session(user, response)
     set_theme_hint(response, ui_preferences.get(user["id"])["theme_id"])
     return result
+
+
+@app.post("/api/desktop/login")
+def desktop_login(payload: DesktopLogin, response: Response) -> dict:
+    user = authenticate_login(payload)
+    result = login_session(user, response, persistent=payload.remember, session_only=not payload.remember)
+    set_theme_hint(response, ui_preferences.get(user["id"])["theme_id"])
+    return result
+
+
+@app.get("/api/desktop/pulse")
+def desktop_pulse(request: Request, response: Response, user: Annotated[dict, Depends(current_user)],
+                  renew: bool = False) -> dict:
+    """Small, role-scoped status snapshot for background alerts, including on the two assistant pages."""
+    if renew and user["session_expires_at"] == "":
+        set_session_cookie(response, request.cookies[SESSION_COOKIE], persistent=True)
+    scope = "" if user["role"] == "admin" else "WHERE requester_id=?"
+    params = () if not scope else (user["id"],)
+    tasks = rows(f"""SELECT id,status FROM visible_delivery_requests {scope}
+                     ORDER BY updated_at DESC, id LIMIT 100""", params)
+    return {"account": user["id"], "role": user["role"], "tasks": tasks, "version": app.version}
 
 
 @app.post("/api/auth/logout")

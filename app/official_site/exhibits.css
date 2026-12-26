@@ -191,3 +191,60 @@ html[data-motion=paused] :is(.engine-plane,.phone-rig) { transform: none; scale:
   .engine-window .engine-plane { scale: 1; }
   .engine-pin::after { animation: none; }
 }
+
+/* Desktop edition, between the architecture and handset spreads. */
+.windows {
+  background: radial-gradient(ellipse at 90% 64%, #dec9b5 0%, transparent 56%), #f2f0e9;
+  padding-block: clamp(62px,7.4vw,125px);
+  color: #252625;
+  --story-copper: #94502d;
+}
+.win-spread { display: grid; grid-template-columns: minmax(320px, .81fr) 1.3fr; gap: 7%; align-items: center; }
+.win-copy h2 { margin: 18px 0; }
+.win-copy .scene-note { color: #55544e; max-width: 26em; }
+.win-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 25px; margin-top: clamp(22px,2.8vw,44px); }
+.win-actions .button { padding-inline: 22px; gap: 12px; }
+.win-actions .text-link { font-size: 14px; gap: 6px; padding-block: 8px; }
+.win-info { margin-top: 14px; font-size: 13px; line-height: 1.7; color: #585751; max-width: 34em; }
+.win-info summary { cursor: pointer; padding-block: 5px; }
+.win-info summary:hover, .win-actions .text-link:hover { color: #934b24; }
+.win-info a { text-decoration: underline; text-underline-offset: 3px; }
+.win-info p, .win-info code { margin-top: 9px; }
+.win-info code { display: block; overflow-wrap: anywhere; user-select: all; font-size: 12px; }
+.win-preview {
+  display: block; position: relative; min-width: 0; cursor: zoom-in; background: #fffef9;
+  border-radius: 12px; box-shadow: 0 1px 3px #53331844, 0 24px 57px -12px #4732264a;
+}
+.win-titlebar {
+  border-bottom: 1px solid #e5e4df; display: flex; align-items: center; gap: 7px;
+  font-size: clamp(9px,.85vw,13px); padding: 1.3% 2%; color: #393835;
+}
+.win-titlebar img { width: 4%; height: auto; }
+.win-titlebar span { margin-left: auto; }
+.win-screen { width: 100%; height: auto; display: block; border-radius: 0 0 12px 12px; }
+.win-notice {
+  position: absolute; bottom: -5%; right: -3%; display: flex; align-items: center; gap: 15px;
+  padding: 15px 26px 15px 18px; font-size: clamp(12px,1.1vw,16px); line-height: 1.6;
+  background: #fffef9f7; border: 1px solid #fff; border-radius: 15px; color: #15393d;
+  box-shadow: 0 12px 36px #4d2b1b33; transition: transform .25s;
+}
+.win-notice svg { color: #cb562c; }
+.win-notice b { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=paused]) .win-preview:hover .win-notice { transform: translateY(-7px); }
+}
+@media (max-width: 850px) {
+  .win-spread { grid-template-columns: 1fr; gap: 36px; }
+  .win-copy .scene-note, .win-info { max-width: 100%; }
+  .win-copy h2 { margin: 12px 0; }
+  .win-preview { width: 97%; }
+  .win-notice { padding: 9px 16px; gap: 10px; bottom: -10%; }
+  .win-actions { gap: 9px 16px; }
+  .win-actions .button { gap: 9px; padding-inline: 15px; }
+}
+@media (max-width: 400px) {
+  .hero-actions { gap: 17px; }
+  .hero-actions .hero-link { gap: 6px; font-size: 13px; }
+  .masthead-tools .header-download { padding-inline: 10px; gap: 6px; }
+  .masthead-tools .motion-toggle { width: 30px; height: 30px; }
+}

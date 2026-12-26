@@ -2,6 +2,7 @@
 .venv-runner/
 local-runner/codex-runtime/node_modules/
 local-runner/bin/
+desktop/target/
 __pycache__/
 *.py[cod]
 .env
