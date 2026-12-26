@@ -1,6 +1,6 @@
 [package]
 name = "autodev-workspace"
-version = "1.0.0-beta.104"
+version = "1.0.0-beta.105"
 edition = "2024"
 publish = false
 
@@ -9,6 +9,8 @@ publish = false
 local-fixture = []
 
 [dependencies]
+# Slint uses this decoder for the shared transparent brand illustrations.
+image = { version = "0.25", default-features = false, features = ["webp"] }
 tempfile = "3"
 chrono = "0.4"
 base64 = "0.22"

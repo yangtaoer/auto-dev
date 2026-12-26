@@ -1,0 +1,163 @@
+import { ComboBox, ScrollView, TextEdit } from "std-widgets.slint";
+import { FieldData, Studio, Input, Label, Tick, Pill, Symbol } from "design.slint";
+
+component Choice inherits Rectangle {
+    in property <string> name;
+    in property <string> glyph;
+    in property <bool> selected;
+    callback picked();
+    accessible-role: button; accessible-label: name; accessible-action-default => { picked(); }
+    background: selected ? Studio.paper : hit.has-hover ? #ffffff66 : transparent;
+    border-width: 1px; border-color: selected ? #bcd8c7 : transparent; border-radius: 9px;
+    drop-shadow-color: selected ? #1a4a3314 : transparent; drop-shadow-blur: 5px; drop-shadow-offset-y: 2px;
+    HorizontalLayout { alignment: center; spacing: 8px;
+        Symbol { text: root.glyph; color: root.selected ? Studio.green : Studio.muted; }
+        Label { text: root.name; color: root.selected ? Studio.ink : Studio.muted; font-size: 14px; font-weight: 600; }
+    }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
+}
+
+// The same field model is read by Rust for validation and submission, including after a type switch.
+component Submission inherits Rectangle {
+    in-out property <[FieldData]> fields;
+    private property <bool> dense: self.height < 364px;
+    private property <bool> analysis: fields[1].choice == 1;
+    private property <length> half: (self.width - 25px) / 2;
+    VerticalLayout {
+        width: root.half; x: 0px; spacing: root.dense ? 5px : 11px;
+        Label { text: root.fields[0].label; font-weight: 700; height: 23px; }
+        Input { height: root.dense ? 40px : 48px; icon: "\u{e721}"; hint: root.fields[0].hint;
+            text: root.fields[0].value; edited(v) => { root.fields[0].value = v; } }
+        HorizontalLayout { height: root.dense ? 24px : 32px;
+            Label { text: "通知邮箱"; font-weight: 700; }
+            Label { text: "可多选"; horizontal-alignment: right; color: Studio.muted; font-size: 12px; }
+        }
+        Rectangle {
+            background: #f0f6ee; border-width: 1px; border-radius: 13px; border-color: #dce8dc;
+            recipients := ScrollView {
+                x: 9px; y: 9px; width: parent.width - 18px; height: parent.height - 18px;
+                horizontal-scrollbar-policy: always-off;
+                VerticalLayout {
+                    y: 0; alignment: start; spacing: 0; width: recipients.visible-width - 5px;
+                    for option in root.fields: VerticalLayout {
+                        if option.group == "recipient": VerticalLayout { padding-bottom: 7px; Tick {
+                            boxed: true; label: option.label; checked: option.checked;
+                            toggled(value) => { option.checked = value; }
+                        }}
+                    }
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        width: root.half; x: root.half + 25px; spacing: root.dense ? 5px : 11px; alignment: start;
+        Label { text: "任务类型"; font-weight: 700; height: 23px; }
+        Rectangle {
+            height: root.dense ? 40px : 48px; background: #eaf3eb; border-radius: 12px;
+            HorizontalLayout { padding: 4px; spacing: 4px;
+                for name[i] in root.fields[1].choices: Choice {
+                    name: name; selected: root.fields[1].choice == i;
+                    glyph: i == 0 ? "\u{e943}" : "\u{e9d2}";
+                    picked => { root.fields[1].choice = i; }
+                }
+            }
+        }
+        Label { text: root.analysis ? "分析内容" : "交付内容"; font-weight: 700; height: root.dense ? 24px : 32px; }
+        if !root.analysis: VerticalLayout { spacing: 0px;
+            for option in root.fields: VerticalLayout {
+                if option.group == "release" || option.group == "merge" || option.group == "license": VerticalLayout { padding-bottom: 7px; Tick {
+                    boxed: true; label: option.label; checked: option.checked; description: root.dense ? "" : option.hint;
+                    icon: option.group == "release" ? "\u{e7b8}" : option.group == "merge" ? "\u{eb9f}" : "\u{e72e}";
+                    toggled(v) => { option.checked = v; }
+                }}
+            }
+        }
+        if root.analysis: Rectangle {
+            height: 173px; background: #edf7ef; border-radius: 13px;
+            VerticalLayout { padding: 16px; alignment: center; spacing: 8px;
+                Image { source: @image-url("../../app/static/mobile-v2/read.webp"); width: 76px; height: 76px; image-fit: contain; }
+                Label { text: "问题分析报告"; font-size: 16px; font-weight: 700; }
+                Label { text: "仅分析原因并生成报告，不执行代码变更和发版。"; color: Studio.muted; font-size: 12px; wrap: word-wrap; }
+            }
+        }
+    }
+}
+
+export component Sheet inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    in property <string> action;
+    in property <bool> danger;
+    in property <bool> sending;
+    in-out property <[FieldData]> fields;
+    callback submit();
+    callback cancel();
+    private property <bool> task: fields.length > 1 && fields[0].group == "ticket";
+    private property <bool> short: self.height < 670px;
+    background: #13373260;
+    TouchArea { }
+    Rectangle {
+        background: Studio.paper; border-radius: 21px; border-color: #fff; border-width: 1px;
+        drop-shadow-color: #16392d3d; drop-shadow-offset-y: 16px; drop-shadow-blur: 42px;
+        width: min(root.task ? 888px : 610px,root.width - 48px);
+        height: min(root.height - 32px, root.task ? 604px : max(226px, form.preferred-height + 204px));
+        Rectangle {
+            clip: true; border-radius: 20px; width: parent.width - 2px; height: parent.height - 2px;
+            Rectangle { y: 0; height: 109px;
+                background: root.danger ? @linear-gradient(180deg,#fff0e5,#fffefa) : @linear-gradient(180deg,#e7f4e9,#fffefa);
+            }
+            if root.task: Image { source: @image-url("../../app/static/mobile-v2/work.webp");
+                width: 133px; height: 89px; x: parent.width - 192px; y: 5px; image-fit: contain; }
+        }
+        VerticalLayout {
+            padding: root.short ? 17px : 27px; spacing: root.short ? 9px : 14px;
+            HorizontalLayout { height: 35px; spacing: 12px;
+                Label { text: root.title; font-size: 23px; font-weight: 700; horizontal-stretch: 1; }
+                Pill { label: "关闭弹窗"; icon-only: true; glyph: "\u{e711}"; disabled: root.sending; clicked => { root.cancel(); } }
+            }
+            if root.note != "": Label { text: root.note; wrap: word-wrap; font-size: 13px; color: #486560; max-height: 60px; }
+            Rectangle {
+                if root.task: task-scroll := ScrollView {
+                    horizontal-scrollbar-policy: always-off;
+                    Submission { y: 0; fields <=> root.fields; width: task-scroll.visible-width - 9px; height: max(310px,task-scroll.visible-height); }
+                }
+                form-scroll := ScrollView {
+                    visible: !root.task;
+                    horizontal-scrollbar-policy: always-off;
+                    form := VerticalLayout {
+                        alignment: start; width: form-scroll.visible-width - 12px; spacing: 13px;
+                        for field in root.fields: VerticalLayout {
+                            spacing: 6px;
+                            if field.kind != "bool" && field.label != "": Label { text: field.label; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                            if field.kind == "text" || field.kind == "secret": Input {
+                                hint: field.hint; height: 40px; secret: field.kind == "secret";
+                                text: field.value; edited(t) => { field.value = t; }
+                            }
+                            if field.kind == "body" || field.kind == "read": TextEdit {
+                                height: field.kind == "read" ? min(root.height - 262px, 430px) : 118px;
+                                placeholder-text: field.hint; read-only: field.kind == "read"; wrap: word-wrap;
+                                text: field.value; edited(t) => { field.value = t; }
+                            }
+                            if field.kind == "bool": Tick {
+                                boxed: true; label: field.label; checked: field.checked;
+                                toggled(value) => { field.checked = value; }
+                            }
+                            if field.kind == "choice": ComboBox {
+                                model: field.choices; current-index: field.choice; height: 38px;
+                                selected(t) => { field.choice = self.current-index; }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Studio.line; }
+            HorizontalLayout { height: 40px; spacing: 10px; alignment: root.task ? stretch : end;
+                if root.task: Label { text: "提交后可在任务总览跟踪进度"; font-size: 12px; color: Studio.muted; horizontal-stretch: 1; }
+                Pill { label: root.action == "" ? "关闭" : "取消"; disabled: root.sending; clicked => { root.cancel(); } }
+                if root.action != "": Pill { label: root.sending ? "提交中…" : root.action;
+                    disabled: root.sending; primary: true; danger: root.danger; height: 40px;
+                    clicked => { root.submit(); } }
+            }
+        }
+    }
+}

@@ -1,0 +1,95 @@
+import { Label, Symbol, Studio, Pill, Input, Tick, Orange } from "design.slint";
+
+export component Login inherits Rectangle {
+    in property <string> version;
+    in property <bool> busy;
+    in property <string> message;
+    callback login(string, string, bool);
+    public function clear-password() { password.text = ""; }
+    private property <bool> small: self.height < 710px;
+    background: Studio.paper;
+    private property <bool> blink: false;
+    Timer {
+        running: root.visible && !root.busy;
+        interval: root.blink ? 145ms : 4600ms;
+        triggered => { root.blink = !root.blink; }
+    }
+    HorizontalLayout {
+        x: 0; width: root.width; height: root.height;
+        Rectangle {
+            clip: true;
+            background: #9f4327;
+            Image {
+                source: @image-url("delivery-line.jpg");
+                source-clip-width: 1256; source-clip-height: 1080;
+                width: parent.width; height: parent.height; image-fit: cover;
+            }
+            Rectangle { background: @linear-gradient(180deg, #441c0c0f 0%, #260e0300 56%, #36170b80 100%); }
+            HorizontalLayout {
+                x: 34px; width: parent.width - 68px; y: parent.height - 57px; height: 20px;
+                alignment: start; spacing: 12px;
+                for caption[i] in ["需求", "研发", "构建", "交付"]: HorizontalLayout {
+                    spacing: 12px;
+                    if i != 0: Rectangle { y: 10px; height: 1px; width: root.width > 1050px ? 46px : 22px; background: #ffffff8c; }
+                    Label { text: caption; font-size: 13px; color: white; font-weight: 600; }
+                }
+            }
+            Label {
+                text: "AI 生成"; x: parent.width - 79px; y: parent.height - 57px; height: 20px; width: 58px;
+                font-size: 11px; color: #ffffffc9; horizontal-alignment: right;
+            }
+        }
+        Rectangle {
+            width: clamp(root.width * 0.375, 378px, 588px);
+            VerticalLayout {
+                width: min(370px, parent.width - (root.width > 960px ? 100px : 64px));
+                alignment: center;
+                spacing: root.small ? 8px : 13px;
+                brand := Rectangle {
+                    height: root.small ? 94px : 181px;
+                    Image {
+                        source: @image-url("../../app/static/brand/autodev-sidebar-mark.png");
+                        height: root.small ? 34px : 58px; width: root.small ? 101px : 165px;
+                        image-fit: contain; y: root.small ? 16px : 55px;
+                    }
+                    Orange {
+                        y: (root.small ? -8px : 0px) - (hover.has-hover || root.busy ? 10px : 0px);
+                        width: root.small ? 30px : 54px; height: self.width;
+                        expression: hover.has-hover ? 8 : root.busy ? 5 : root.blink ? 2 : 0;
+                        animate y { duration: 240ms; easing: ease-out; }
+                    }
+                    Label {
+                        text: "AutoDev"; font-family: "Segoe UI"; font-weight: 700;
+                        y: parent.height - self.height; height: root.small ? 47px : 67px;
+                        font-size: root.small ? 34px : 52px; letter-spacing: -2px;
+                        horizontal-alignment: center;
+                    }
+                    hover := TouchArea { }
+                }
+                Rectangle { height: 1px; Rectangle { width: 56%; background: #c8ddd1; } }
+                Label { text: "编号进入，交付离场。"; font-size: root.small ? 15px : 19px;
+                    height: root.small ? 24px : 34px; horizontal-alignment: center; }
+                if !root.small: Rectangle { height: root.height > 785px ? 19px : 6px; }
+                VerticalLayout { spacing: 7px;
+                    Label { text: "用户名"; font-size: 15px; font-weight: 600; height: 21px; }
+                    username := Input { height: root.small ? 41px : 53px; hint: "请输入用户名";
+                        icon: "\u{e77b}"; enabled: !root.busy; accepted => { password.focus-input(); } }
+                }
+                VerticalLayout { spacing: 7px;
+                    Label { text: "密码"; font-size: 15px; font-weight: 600; height: 21px; }
+                    password := Input { height: root.small ? 41px : 53px; hint: "请输入密码";
+                        icon: "\u{e72e}"; enabled: !root.busy; secret: true;
+                        accepted => { if !root.busy { root.login(username.text,self.text,remember.checked); } } }
+                }
+                remember := Tick { label: "在此电脑保持登录"; checked: true; enabled: !root.busy; }
+                Pill { label: root.busy ? "正在连接…" : "进入工作台"; primary: true; prominent: true;
+                    height: root.small ? 45px : 56px; disabled: root.busy;
+                    clicked => { root.login(username.text, password.text, remember.checked); } }
+                Label { height: root.small ? 34px : 46px; text: root.message; color: #b73d21;
+                    horizontal-alignment: center; wrap: word-wrap; font-size: 13px; }
+            }
+            Label { text: "Windows  x64     ·     " + root.version; font-size: 12px; color: Studio.muted;
+                y: parent.height - (root.small ? 23px : 38px); height: 20px; horizontal-alignment: center; }
+        }
+    }
+}

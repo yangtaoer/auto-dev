@@ -1,0 +1,194 @@
+import { Label, Studio, Symbol, Badge, RowData, Orange } from "design.slint";
+
+component Trail inherits Rectangle {
+    in property <int> phase;
+    in property <bool> analysis;
+    in property <bool> paused;
+    private property <[string]> stages: analysis ? ["识别","拆解","分析","报告","验收"] : ["识别","拆解","研发","提交","构建","交付","验收"];
+    private property <length> gap: self.width / stages.length;
+    private property <color> marker: paused ? #dd8c18 : Studio.orange;
+    height: 40px;
+    Rectangle { y: 10px; x: root.gap/2; width: root.width - root.gap; height: 1px; background: #ccdbd4; }
+    if phase > 0: Rectangle {
+        y: 10px; x: root.gap/2; width: root.phase * root.gap; height: 1px; background: #59b499;
+    }
+    for stage[i] in stages: Rectangle {
+        width: root.gap; x: root.gap * i;
+        if i == root.phase: Rectangle {
+            width: 22px; height: self.width; y: 0px; border-radius: 11px;
+            background: root.marker.transparentize(0.8);
+        }
+        Rectangle {
+            width: i == root.phase ? 13px : 10px; height: self.width; y: 11px - self.height / 2;
+            border-radius: self.width / 2; border-width: 1px;
+            border-color: i < root.phase ? #51aa8f : i == root.phase ? root.marker : #9eb9b3;
+            background: i < root.phase ? #51aa8f : i == root.phase ? root.marker : Studio.paper;
+        }
+        Label { text: stage; y: 21px; height: 19px;
+            color: i == root.phase ? (root.paused ? #8a5511 : Studio.ember) : i < root.phase ? Studio.green : Studio.muted;
+            font-weight: i == root.phase ? 700 : 400; horizontal-alignment: center; font-size: 12px; }
+    }
+}
+
+component Ticket inherits Rectangle {
+    in property <RowData> item;
+    callback picked();
+    accessible-role: button; accessible-label: item.title + " " + item.sub + " " + item.badge;
+    accessible-action-default => { root.picked(); }
+    private property <bool> paused: item.tone == 3;
+    border-radius: 17px; border-width: 1px;
+    border-color: hit.has-hover ? #7bb299 : #cbded3;
+    background: Studio.paper;
+    drop-shadow-blur: hit.has-hover ? 14px : 7px;
+    drop-shadow-color: hit.has-hover ? #2147311d : #234f3610;
+    drop-shadow-offset-y: 4px;
+    animate drop-shadow-blur, border-color {duration: 170ms;}
+    Rectangle {
+        clip: true; border-radius: 16px;
+        x: 1px; y: 1px; width: root.width - 2px; height: root.height - 2px;
+        Rectangle {
+            y: 0; height: 91px;
+            background: root.paused ? @linear-gradient(105deg,#fffaf0,#fff0d5) :
+                @linear-gradient(105deg,#f1f8ef,#d4f1e4);
+            Image { width: parent.width; height: parent.height; source: @image-url("dots.svg"); image-fit: cover; }
+            Rectangle { background: @linear-gradient(90deg, #ffffff68, #ffffff00); }
+            VerticalLayout {
+                x: 18px; width: parent.width - 108px; spacing: 8px; alignment: center;
+                HorizontalLayout { height: 19px; spacing: 8px; alignment: start;
+                    Label { text: root.item.ticket; font-family: "Bahnschrift"; color: #385954; font-size: 14px; font-weight: 600; }
+                    Rectangle { width: 1px; height: 11px; y: 4px; background: #97b9aa; }
+                    Label { text: root.item.project; color: #456861; font-size: 12px; }
+                }
+                Label { text: root.item.subject; font-weight: 700; font-size: 17px; wrap: word-wrap; max-height: 44px; }
+            }
+            Rectangle {
+                width: 78px; height: 12px; x: parent.width - 95px; y: 70px;
+                background: @radial-gradient(circle,#376e4944 0%,#376e4900 75%); border-radius: 6px;
+            }
+            Image {
+                width: 82px; height: 82px; x: parent.width - 96px;
+                y: hit.has-hover ? 0px : 4px;
+                source: root.paused ? @image-url("../../app/static/mobile-v2/watch.webp") :
+                        hit.has-hover ? @image-url("../../app/static/mobile-v2/cheer.webp") :
+                        @image-url("../../app/static/mobile-v2/read.webp");
+                image-fit: contain; animate y {duration: 200ms; easing: ease-out;}
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: #264d3c15; }
+        }
+        VerticalLayout {
+            y: 91px; height: parent.height - 91px; padding: 16px; padding-top: 12px; padding-bottom: 9px;
+            spacing: 6px;
+            HorizontalLayout { spacing: 8px; height: 26px;
+                Badge { label: root.item.badge; tone: root.item.tone; }
+                Label { text: root.item.analysis ? "问题分析" : "自主研发"; font-size: 12px; color: Studio.muted; }
+                Label { text: hit.has-hover ? "查看详情  ↗" : root.item.stamp; font-family: "Segoe UI"; font-size: 12px;
+                    color: Studio.muted; horizontal-alignment: right; }
+            }
+            HorizontalLayout { spacing: 10px;
+                Label { text: root.item.note; color: #365551; font-size: 13px; wrap: word-wrap; max-height: 38px; }
+                if root.item.progress >= 0: Label { text: root.item.progress + "%"; font-family: "Bahnschrift";
+                    width: 46px; font-size: 16px; font-weight: 600; color: root.paused ? #8b5820 : Studio.green; horizontal-alignment: right; }
+            }
+            Rectangle { background: Studio.line; height: 1px; }
+            Trail { phase: root.item.phase; analysis: root.item.analysis; paused: root.paused; }
+        }
+    }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
+}
+
+export component ActiveBoard inherits Rectangle {
+    in property <[RowData]> cards;
+    callback pick(int);
+    private property <int> cols: self.width >= 1240px && cards.length >= 3 ? 3 : self.width >= 695px && cards.length >= 2 ? 2 : 1;
+    private property <length> gap: 16px;
+    private property <length> cw: (self.width - (cols - 1) * gap) / cols;
+    private property <length> ch: 247px;
+    height: ceil(cards.length / cols) * (ch + gap);
+    for task[i] in cards: Ticket {
+        item: task;
+        width: root.cw; height: root.ch;
+        x: mod(i,root.cols)*(root.cw + root.gap);
+        y: floor(i / root.cols)*(root.ch + root.gap);
+        picked => { root.pick(task.slot); }
+    }
+}
+
+export component Records inherits Rectangle {
+    in property <[RowData]> items;
+    callback pick(int);
+    height: 41px + items.length * 57px;
+    border-radius: 14px; border-width: 1px; border-color: #cdded4; background: Studio.paper;
+    Rectangle {
+        width: parent.width - 2px; height: parent.height - 2px; clip: true; border-radius: 13px;
+        VerticalLayout {
+            Rectangle {
+                height: 39px; background: @linear-gradient(100deg,#e7f2e9,#f3f8f0);
+                HorizontalLayout { padding-left: 18px; padding-right: 15px; spacing: 10px;
+                    for name[i] in ["TFS 编号","任务名称","所属项目","提交人","状态","更新于",""]: Label {
+                        text: name; font-size: 12px; font-weight: 600; color: #45635e;
+                        width: i == 0 ? 88px : i == 1 ? max(100px,root.width - root.fixed) :
+                          i == 2 ? root.project-width : i == 3 ? root.user-width : i == 4 ? 136px : i == 5 ? root.date-width : 15px;
+                    }
+                }
+            }
+            for item[i] in root.items: Rectangle {
+                height: 57px; background: hit.has-hover ? #eaf5eb : mod(i,2)==1 ? #f9fbf6 : Studio.paper;
+                accessible-role: button; accessible-label: item.title + " " + item.sub + " " + item.badge;
+                accessible-action-default => { root.pick(item.slot); }
+                Rectangle { y: 0; height: 1px; background: #e2ebe3; }
+                HorizontalLayout { padding-left: 18px; padding-right: 15px; spacing: 10px;
+                    Label { text: item.ticket; width: 88px; color: Studio.green; font-family: "Bahnschrift"; font-size: 14px; }
+                    Label { text: item.subject; width: max(100px, root.width - root.fixed);
+                        font-size: 14px; font-weight: 600; color: hit.has-hover ? Studio.green : Studio.ink; }
+                    Label { text: item.project; width: root.project-width; font-size: 13px; color: #42635e; }
+                    Label { text: item.owner; width: root.user-width; font-size: 13px; }
+                    Rectangle { width: 136px; Badge { x: 0; label: item.badge; tone: item.tone; } }
+                    Label { text: item.stamp; width: root.date-width; color: Studio.muted; font-size: 12px; font-family: "Segoe UI"; }
+                    Symbol { text: "\u{e76c}"; width: 15px; font-size: 12px; color: #739a8d; }
+                }
+                hit := TouchArea { mouse-cursor: pointer; clicked => { root.pick(item.slot); } }
+            }
+        }
+    }
+    private property <length> date-width: self.width > 695px ? 120px : 0px;
+    private property <length> user-width: self.width > 860px ? 74px : 0px;
+    private property <length> project-width: self.width > 680px ? min(215px,self.width * 0.194) : 114px;
+    private property <length> fixed: 334px + date-width + user-width + project-width;
+}
+
+export component Steps inherits Rectangle {
+    in property <[RowData]> items;
+    callback pick(int);
+    background: @linear-gradient(145deg, #e8f3eb, #f3f8ef);
+    border-width: 1px; border-color: #cadfd3; border-radius: 15px;
+    height: 66px + items.length * 61px;
+    VerticalLayout {
+        padding-left: 9px; padding-right: 9px; padding-top: 12px; padding-bottom: 12px;
+        Label { height: 42px; text: "  任务流程"; font-weight: 700; font-size: 16px; }
+        for stage[i] in root.items: Rectangle {
+            height: 61px;
+            if i != root.items.length - 1: Rectangle { x: 23px; y: 31px; width: 1px; height: 61px; background: #aac9ba; }
+            Rectangle {
+                height: 55px; border-radius: 11px;
+                background: stage.current ? #fff0df : hover.has-hover ? #ffffffbd : transparent;
+                border-color: stage.current ? #ffac7e : transparent; border-width: 1px;
+                HorizontalLayout { padding-left: 8px; padding-right: 5px; spacing: 10px;
+                    Rectangle { y: 12px; width: 31px; height: 31px; border-radius: 16px; background: Studio.paper;
+                        if stage.current: Orange { width: 31px; height: 31px; expression: 5; }
+                        if !stage.current: Symbol { color: stage.tone == 1 ? Studio.green : Studio.muted;
+                            text: stage.tone == 1 ? "\u{e73e}" : stage.phase == 0 ? "\u{e721}" : stage.phase == 1 ? "\u{e8a9}" :
+                              stage.phase == 2 ? "\u{e943}" : stage.phase == 3 ? "\u{e898}" : stage.phase == 4 ? "\u{e7b8}" : "\u{e896}"; }
+                    }
+                    VerticalLayout { alignment: center; spacing: 3px;
+                        Label { text: stage.title; font-size: 13px; font-weight: 600; }
+                        Label { text: stage.current && stage.badge == "未开始" ? "当前阶段" : stage.badge;
+                            color: stage.current ? Studio.ember : Studio.muted; font-size: 12px; }
+                    }
+                }
+                accessible-role: button; accessible-label: stage.title + " " + stage.badge;
+                accessible-action-default => { root.pick(stage.slot); }
+                hover := TouchArea { mouse-cursor: pointer; clicked => { root.pick(stage.slot); } }
+            }
+        }
+    }
+}

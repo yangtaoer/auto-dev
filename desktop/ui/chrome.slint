@@ -1,0 +1,162 @@
+import { Nav, Stat, Studio, Label, Symbol, Badge, Pill, RowData } from "design.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export component Garden inherits Rectangle {
+    in property <[Nav]> items;
+    in property <int> selected;
+    in property <string> account;
+    in property <string> initial;
+    in property <string> role;
+    in property <color> accent;
+    in property <length> available;
+    callback navigate(int);
+    callback logout();
+    private property <bool> dense: items.length > 8 || available < 720px;
+    private property <length> artwork: clamp(available - (items.length > 8 ? 649px : 530px),0px,177px);
+    background: #dbede2;
+    Image { source: @image-url("../../app/static/themes/backgrounds/mint-garden.png"); width: parent.width; height: parent.height; image-fit: cover; }
+    Rectangle { background: root.accent == #133e36 ? @linear-gradient(180deg,#effae95c,#f3fcf542,#def0e01c) :
+        @linear-gradient(180deg,root.accent.transparentize(0.91),root.accent.transparentize(0.81)); }
+    Rectangle { x: parent.width - 1px; width: 1px; background: #15473d13; }
+    VerticalLayout {
+        x: 0; width: root.width; height: root.height;
+        padding-left: 14px; padding-right: 14px; padding-top: 12px; padding-bottom: 14px;
+        Rectangle {
+            height: root.dense ? 83px : 105px;
+            Image { source: @image-url("../../app/static/brand/autodev-sidebar-mark.png"); width: root.dense ? 87px : 107px; y: 6px;
+                height: root.dense ? 32px : 40px; image-fit: contain; }
+            Label { y: root.dense ? 35px : 44px; height: 42px; font-family: "Segoe UI";
+                text: "AutoDev"; horizontal-alignment: center; color: Studio.ink;
+                font-weight: 700; font-size: root.dense ? 27px : 32px; letter-spacing: -1px; }
+        }
+        nav-list := ScrollView {
+            horizontal-scrollbar-policy: always-off;
+            VerticalLayout {
+                width: nav-list.visible-width - 3px; spacing: root.dense ? 2px : 5px; alignment: start;
+                for item[i] in root.items: VerticalLayout {
+                    if item.group != "" && i > 0: Rectangle {
+                        height: root.dense ? 18px : 24px;
+                        Rectangle { width: parent.width - 22px; height: 1px; background: #0e50401f; }
+                    }
+                    Rectangle {
+                        height: root.dense ? 35px : 44px; border-radius: 12px;
+                        background: root.selected == i ? @linear-gradient(104deg,#fffefc,#fcfff4c4) :
+                            hit.has-hover ? #ffffff93 : transparent;
+                        border-width: 1px; border-color: root.selected == i ? #ffffffc4 : transparent;
+                        drop-shadow-color: root.selected == i ? #274d3815 : transparent; drop-shadow-offset-y: 3px; drop-shadow-blur: 6px;
+                        accessible-role: button; accessible-label: item.title;
+                        accessible-action-default => { root.navigate(i); }
+                        if root.selected == i: Rectangle {
+                            width: 4px; x: 0px; height: parent.height * 0.55; background: Studio.orange; border-radius: 2px;
+                        }
+                        HorizontalLayout {
+                            padding-left: 13px; padding-right: 11px; spacing: 10px;
+                            Symbol { width: 21px; font-size: 17px; text: item.icon; color: root.selected == i ? Studio.ember : #214c47; }
+                            Label { text: item.title; font-weight: root.selected == i ? 700 : 500;
+                                color: root.selected == i ? Studio.ember : Studio.ink; font-size: root.dense ? 14px : 15px; }
+                            Label { text: (i < 9 ? "0" : "") + (i+1); color: root.selected == i ? Studio.ember : #58736e;
+                                font-family: "Bahnschrift"; font-size: 11px; horizontal-alignment: right; width: 17px; }
+                        }
+                        hit := TouchArea { mouse-cursor: pointer; clicked => { root.navigate(i); } }
+                    }
+                }
+            }
+        }
+        if root.artwork > 60px: Rectangle {
+            height: root.artwork;
+            Image { source: root.items.length > 8 ? @image-url("../../app/static/mobile-v2/admin.webp") :
+                    @image-url("../../app/static/mobile-v2/pm.webp");
+                image-fit: contain; height: parent.height - 7px; width: parent.width;
+                y: buddy.has-hover ? -4px : 1px; animate y {duration: 225ms; easing: ease-out;} }
+            buddy := TouchArea { }
+        }
+        Rectangle {
+            height: 61px; border-radius: 14px; background: #fffef3db; border-width: 1px; border-color: #ffffffe0;
+            HorizontalLayout {
+                spacing: 8px; padding-left: 11px; padding-right: 8px;
+                Rectangle { width: 32px; height: 32px; y: 14px; background: root.accent; border-radius: 16px;
+                    Label { text: root.initial; horizontal-alignment: center; font-weight: 600; color: white; }
+                }
+                VerticalLayout { alignment: center; spacing: 2px;
+                    Label { text: root.account; font-size: 13px; font-weight: 700; }
+                    Label { text: root.role; color: Studio.muted; font-size: 11px; }
+                }
+                Rectangle {
+                    width: 25px; accessible-role: button; accessible-label: "退出登录";
+                    accessible-action-default => { root.logout(); }
+                    Symbol { text: "\u{e8ac}"; color: exit-area.has-hover ? Studio.ember : Studio.muted; }
+                    exit-area := TouchArea { mouse-cursor: pointer; clicked => { root.logout(); } }
+                }
+            }
+        }
+    }
+}
+
+export component Metrics inherits Rectangle {
+    in property <[Stat]> items;
+    in property <bool> compact;
+    height: compact ? 50px : 65px;
+    background: compact ? transparent : #fffefaca; border-radius: 13px;
+    border-width: compact ? 0px : 1px; border-color: Studio.line;
+    HorizontalLayout {
+        for stat[i] in root.items: Rectangle {
+            if i > 0: Rectangle { x: 0; width: 1px; height: 28px; background: #c6dcd2; }
+            VerticalLayout { alignment: center; spacing: 1px;
+                Label { text: stat.label; horizontal-alignment: center; font-size: 12px; color: #456560; }
+                Label { text: stat.value; horizontal-alignment: center; font-size: root.compact ? 19px : 24px;
+                    font-family: "Bahnschrift"; font-weight: 600;
+                    color: stat.tone == 0 || stat.value == "0" ? Studio.ink : Studio.tone(stat.tone); }
+            }
+        }
+    }
+}
+
+export component Tile inherits Rectangle {
+    in property <RowData> item;
+    in property <int> index;
+    in property <bool> settings;
+    callback picked();
+    accessible-role: button; accessible-enabled: root.item.clickable;
+    accessible-label: root.item.title + " " + root.item.sub + " " + root.item.badge;
+    accessible-action-default => { if root.item.clickable { root.picked(); } }
+    private property <bool> section: root.item.kind == "section";
+    private property <bool> brief: root.item.kind == "brief";
+    private property <bool> long: root.item.kind == "text" || brief;
+    private property <bool> exit: settings && index == 6;
+    min-height: section ? 38px : long ? max(74px, flow.preferred-height + 27px) :
+        item.note != "" ? 91px : item.sub == "" ? 54px : 77px;
+    background: section ? transparent : hit.has-hover && root.item.clickable ? #f2faf1 :
+        brief ? @linear-gradient(92deg,#e4f5ee,#fffcf3) : #fffefbf7;
+    border-width: section ? 0px : 1px; border-radius: 13px;
+    border-color: hit.has-hover && root.item.clickable ? #85b59f : brief ? #adcfbf : Studio.line;
+    animate border-color {duration: 130ms;}
+    if root.brief: Rectangle {
+        width: 4px; height: parent.height * 0.55; border-radius: 2px; x: 0; background: #23936e;
+    }
+    flow := HorizontalLayout {
+        x: 0; width: root.width; height: root.height;
+        padding-left: root.section ? 2px : 18px; padding-right: 17px; spacing: 14px;
+        if root.settings || root.item.badge == "下载": Rectangle {
+            y: (root.height - 39px) / 2; width: 39px; height: 39px; border-radius: 12px; background: root.exit ? #ffede5 : #e5f2e8;
+            Symbol { font-size: 18px; color: root.exit ? Studio.ember : Studio.green;
+                text: root.item.badge == "下载" ? "\u{e896}" : root.index == 0 ? "\u{ea8f}" :
+                root.index == 1 ? "\u{e767}" : root.index == 2 ? "\u{e790}" : root.index == 3 ? "\u{e72e}" :
+                root.index == 4 ? "\u{e765}" : root.index == 5 ? "\u{e774}" : "\u{e8ac}"; }
+        }
+        VerticalLayout {
+            alignment: center; spacing: 5px; horizontal-stretch: 1;
+            Label { text: root.item.title; font-size: root.section ? 17px : 15px;
+                color: root.exit ? Studio.ember : Studio.ink; font-weight: 650; }
+            if root.item.sub != "": Label { text: root.item.sub; font-size: root.long ? 14px : 13px;
+                color: root.long ? #345654 : Studio.muted; wrap: root.long ? word-wrap : no-wrap; }
+            if root.item.note != "": Label { text: root.item.note; color: #62736e; font-size: 12px; }
+        }
+        if root.item.stamp != "" && root.width > 620px: Label { text: root.item.stamp; color: Studio.muted;
+            font-size: 12px; horizontal-alignment: right; max-width: 165px; horizontal-stretch: 0; }
+        if root.brief: Image { source: @image-url("../../app/static/mobile-v2/watch.webp");
+            y: (root.height - 58px) / 2; width: 58px; height: 58px; image-fit: contain; }
+        if root.item.badge != "": Badge { y: (root.height - 26px) / 2; label: root.item.badge; tone: root.item.tone; }
+        if root.item.clickable: Symbol { text: "\u{e76c}"; font-size: 12px; color: #75958e; width: 14px; }
+    }
+    hit := TouchArea { enabled: root.item.clickable; mouse-cursor: pointer; clicked => { root.picked(); } }
+}

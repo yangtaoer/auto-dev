@@ -15,7 +15,10 @@ use windows_sys::{
     w,
 };
 
+#[cfg(not(feature = "local-fixture"))]
 pub const TITLE: &str = "AutoDev · 研发工作台";
+#[cfg(feature = "local-fixture")]
+pub const TITLE: &str = "AutoDev QA · 研发工作台";
 const TRAY: u32 = WM_APP + 414;
 const RAISE: u32 = WM_APP + 415;
 

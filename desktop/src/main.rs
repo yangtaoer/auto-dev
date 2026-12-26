@@ -10,6 +10,8 @@ mod tasks;
 mod view;
 mod workshop;
 
+// Enable the WebP codec on Slint’s image dependency.
+use image as _;
 slint::include_modules!();
 use alerts::{Role, Speaker, Watch};
 use api::{Api, Error};
@@ -116,6 +118,15 @@ impl Surface {
     ) -> Result<(Id, Self), String> {
         let ui = Desk::new().map_err(|e| e.to_string())?;
         ui.set_secondary(child);
+        ui.set_caption(shell::TITLE.into());
+        ui.set_prefix(
+            if cfg!(feature = "local-fixture") {
+                "AutoDev QA · "
+            } else {
+                "AutoDev · "
+            }
+            .into(),
+        );
         ui.set_version(VERSION.trim().into());
         if !child
             && let Ok(raw) = std::fs::read(placement)
@@ -193,6 +204,8 @@ impl Surface {
     }
     fn identity(&self, session: &Session) {
         self.ui.set_account(session.name.clone().into());
+        self.ui
+            .set_initial(session.name.chars().take(1).collect::<String>().into());
         self.ui.set_role(
             if session.admin {
                 "管理员"
@@ -233,12 +246,20 @@ impl Surface {
                 .then_some(i)
             })
             .collect();
-        self.ui.set_rows(model(
-            self.filtered
-                .iter()
-                .map(|&i| self.panel.items[i].0.clone())
-                .collect(),
-        ));
+        // All three collections use one selection index so a filtered card opens the correct task.
+        let (mut cards, mut steps, mut list) = (Vec::new(), Vec::new(), Vec::new());
+        for (slot, &i) in self.filtered.iter().enumerate() {
+            let mut entry = self.panel.items[i].0.clone();
+            entry.slot = slot as i32;
+            match entry.kind.as_str() {
+                "active" => cards.push(entry),
+                "step" => steps.push(entry),
+                _ => list.push(entry),
+            }
+        }
+        self.ui.set_cards(model(cards));
+        self.ui.set_steps(model(steps));
+        self.ui.set_rows(model(list));
         self.ui.set_empty(
             if term.is_empty() {
                 self.panel.empty.clone()
@@ -269,6 +290,11 @@ impl Surface {
             self.ui
                 .set_tabs(strings(self.tabs.iter().map(|t| t.name.clone())));
         }
+        self.ui.set_dashboard(panel.layout == Layout::Dashboard);
+        self.ui.set_ledger(panel.layout == Layout::Ledger);
+        self.ui.set_detail(panel.layout == Layout::Detail);
+        self.ui.set_state_label(panel.status.clone().into());
+        self.ui.set_state_tone(panel.tone);
         self.ui.set_heading(panel.title.clone().into());
         self.ui.set_subtitle(panel.subtitle.clone().into());
         self.ui.set_stats(model(panel.stats.clone()));

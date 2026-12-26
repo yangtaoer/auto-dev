@@ -2,7 +2,29 @@ use crate::view::*;
 use reqwest::Method;
 use serde_json::{Value as V, json};
 
+// Keep the visible stages aligned with the web workbench, without inventing completion times.
+fn phase(t: &V) -> i32 {
+    match t["status"].as_str().unwrap_or_default() {
+        "routing" | "queued" | "claimed" | "waiting_runner" | "rejected" => 0,
+        "developing" | "waiting_input" | "waiting_approval" => 2,
+        "waiting_merge" | "submitting" => 3,
+        "building" | "releasing" | "waiting_release" | "capturing" => 4,
+        "delivering" | "waiting_analysis_sync" => 5,
+        "delivered" => 6,
+        _ => match t["current_step"].as_str().unwrap_or_default() {
+            "prepare" => 1,
+            "develop" | "clarify" => 2,
+            "submit" => 3,
+            "release" => 4,
+            "deliver" => 5,
+            _ => 0,
+        },
+    }
+}
 fn task_row(p: &mut Panel, t: &V) {
+    task_entry(p, t, false)
+}
+fn task_entry(p: &mut Panel, t: &V, active: bool) {
     let no = s(t, "work_item_id");
     let title = first(t, &["title", "project_name", "task_type_label"]);
     let state = first(t, &["display_status", "status"]);
@@ -29,6 +51,25 @@ fn task_row(p: &mut Panel, t: &V) {
     ))
     .stamp(when(t))
     .status(&state);
+    if matches!(p.layout, Layout::Dashboard | Layout::Ledger) {
+        r.kind = if active { "active" } else { "record" }.into();
+        r.ticket = format!("#{no}").into();
+        r.subject = title.into();
+        r.project = s(t, "project_name").into();
+        r.owner = s(t, "requester_name").into();
+        r.analysis = t["task_type"] == "analysis";
+        r.phase = phase(t);
+        if r.analysis {
+            r.phase = match r.phase {
+                3..=5 => 3,
+                6 => 4,
+                n => n,
+            }
+        }
+        if state == "runner_offline" || state == "waiting_runner" {
+            r.tone = 3;
+        }
+    }
     if let Some(n) = t["progress"].as_i64() {
         r.progress = n.clamp(0, 100) as i32;
     }
@@ -59,14 +100,19 @@ pub fn home() -> Page {
                 s(stats, "today_total")
             ),
         );
-        for (k, l, tone) in [
-            ("total", "累计任务", 0),
-            ("running", "进行中", 3),
-            ("success", "已交付", 1),
-            ("failed", "失败", 2),
-        ] {
-            p.metric(l, stats[k].as_u64().unwrap_or_default(), tone);
-        }
+        p.layout = Layout::Dashboard;
+        let active = arr(v, "active");
+        p.metric("累计交付", stats["success"].as_u64().unwrap_or_default(), 1);
+        p.metric("运行中", stats["running"].as_u64().unwrap_or_default(), 0);
+        p.metric(
+            "待处理",
+            active
+                .iter()
+                .filter(|t| s(t, "status").starts_with("waiting_"))
+                .count(),
+            3,
+        );
+        p.metric("累计失败", stats["failed"].as_u64().unwrap_or_default(), 2);
         p.btn("需求助手", crate::assistants::stories().go());
         p.btn("交付记录", records().go());
         p.btn("支持项目", crate::admin::projects().go());
@@ -88,19 +134,13 @@ pub fn home() -> Page {
                 .collect::<Vec<_>>();
             p.btn("执行器", read("执行器状态", runners.join("\n")));
         }
-        let active = arr(v, "active");
+
         let recent: Vec<_> = arr(v, "recent")
             .iter()
             .filter(|r| !active.iter().any(|a| a["id"] == r["id"]))
             .collect();
-        if !active.is_empty() {
-            p.section(format!("进行中    {}", active.len()));
-        }
         for t in active {
-            task_row(&mut p, t);
-        }
-        if !recent.is_empty() {
-            p.section("最近完成与已结束的任务");
+            task_entry(&mut p, t, true);
         }
         for t in recent {
             task_row(&mut p, t);
@@ -113,34 +153,45 @@ pub fn home() -> Page {
 pub fn new_task(number: String) -> Cmd {
     get("/api/notification-recipients", move |v| {
         let mut fields = vec![
-            field("number", "TFS 用户情景编号", &number).hint("输入已登记的需求编号"),
+            field("number", "TFS 用户情景编号", &number)
+                .hint("输入已登记的需求编号")
+                .group("ticket"),
             select(
                 "type",
                 "任务类型",
                 choices(&[("development", "自主研发"), ("analysis", "问题分析")]),
                 "",
             ),
-            check("auto_release", "自动发版", true),
-            check("merge_screenshot", "合并截图", false),
-            check("license_request", "授权申请", false),
+            check("auto_release", "自动发版", true)
+                .hint("按项目交付策略执行构建与发版")
+                .group("release"),
+            check("merge_screenshot", "合并截图", false)
+                .hint("随交付结果附上代码合并凭证")
+                .group("merge"),
+            check("license_request", "授权申请", false)
+                .hint("同时发起相关授权申请")
+                .group("license"),
         ];
         let mut addresses = vec![];
         for (idx, user) in arr(v, "users").iter().enumerate() {
             for address in arr(user, "emails") {
                 let email = text(address);
                 if !email.is_empty() && !addresses.contains(&email) {
-                    fields.push(check(
-                        &email,
-                        format!("通知 {}   {}", s(user, "display_name"), email),
-                        idx == 0,
-                    ));
+                    fields.push(
+                        check(
+                            &email,
+                            format!("{}   ·   {}", s(user, "display_name"), email),
+                            idx == 0,
+                        )
+                        .group("recipient"),
+                    );
                     addresses.push(email);
                 }
             }
         }
         form(
             "发起任务",
-            "平台自动识别所属项目。问题分析任务只生成分析报告，忽略研发交付选项。",
+            "输入 TFS 编号，平台会自动识别所属项目。",
             "提交任务",
             fields,
             move |f| {
@@ -196,6 +247,7 @@ fn ledger(filters: Vec<(&'static str, String)>, page: i64) -> Page {
                     s(&v["pagination"], "total")
                 ),
             );
+            p.layout = Layout::Ledger;
             let mut states = choices(&[("", "全部状态")]);
             for key in [
                 "queued",
@@ -323,11 +375,13 @@ pub fn detail(id: &str) -> Page {
             line([
                 s(r, "project_name"),
                 s(r, "requester_name"),
-                s(r, "status_label"),
                 s(r, "task_type_label"),
                 when(r),
             ]),
         );
+        p.layout = Layout::Detail;
+        p.status = first(r, &["status_label", "display_status", "status"]);
+        p.tone = status(st).1;
         if st == "developing" && yes(r, "can_manage_request") {
             p.btn("实时输出", Cmd::Watch(id.clone()));
         }
@@ -377,16 +431,28 @@ pub fn detail(id: &str) -> Page {
                 ),
             );
         }
+        let msg = s(&r["task_progress"], "message");
+        let display = s(r, "display_message");
+        let update = if display == msg {
+            msg
+        } else {
+            join([display, msg], "\n")
+        };
+        if !update.is_empty() {
+            let mut current = row("当前进度", &update);
+            current.kind = "brief".into();
+            current.progress = r["progress"].as_i64().unwrap_or(0).clamp(0, 100) as i32;
+            p.item(current, read("当前进度", update));
+        }
         p.show(
             r,
             &[
-                ("display_message", "当前进度"),
                 ("result_summary", "交付摘要"),
                 ("error_message", "需要关注"),
                 ("requirement_summary", "需求说明"),
             ],
         );
-        p.block("当前输出", s(&r["task_progress"], "message"));
+
         if !arr(r, "joint_children").is_empty() {
             p.section("联合项目");
             for t in arr(r, "joint_children") {
@@ -443,14 +509,34 @@ pub fn detail(id: &str) -> Page {
                 ),
             );
         }
-        p.section("执行步骤");
+        // Preserve server-provided step statuses and all step messages.
         for t in arr(r, "steps") {
-            p.item(
-                row(s(t, "name"), s(t, "message"))
-                    .status(&s(t, "status"))
-                    .stamp(when(t)),
-                read(&s(t, "name"), s(t, "message")),
-            );
+            let code = s(t, "step_code");
+            let label = match t["status"].as_str() {
+                Some("pending") => "未开始",
+                Some("running") => "进行中",
+                _ => status(t["status"].as_str().unwrap_or_default()).0,
+            };
+            let mut step = row(s(t, "name"), s(t, "message"))
+                .status(&s(t, "status"))
+                .stamp(when(t));
+            step.kind = "step".into();
+            step.badge = label.into();
+            step.phase = match code.as_str() {
+                "prepare" => 1,
+                "develop" | "clarify" => 2,
+                "submit" => 3,
+                "release" => 4,
+                "deliver" => 5,
+                _ => 0,
+            };
+            step.current = st != "delivered"
+                && (t["status"] == "running"
+                    || (!arr(r, "steps").iter().any(|k| k["status"] == "running")
+                        && phase(r) == step.phase
+                        && (step.phase != 2 || ((st == "waiting_input") == (code == "clarify")))));
+            let detail = line([label.into(), s(t, "message")]);
+            p.item(step, read(&s(t, "name"), detail));
         }
         p.section("代码与交付");
         p.show(
@@ -899,6 +985,27 @@ mod tests {
         assert!(!panel.buttons.iter().any(|(title, _)| title == "实时输出"));
         assert!(!panel.items.iter().any(|(row, _)| row.title == "取消任务"));
     }
+    #[test]
+    fn board_separates_active_work_and_scoped_history() {
+        let current = json!({"id":"a","work_item_id":1,"status":"developing","title":"在办","project_name":"测试项目"});
+        let finished = json!({"id":"b","work_item_id":2,"status":"delivered","title":"已完成"});
+        let panel = (home().draw)(
+            &json!({"active":[current],"recent":[current,finished]}),
+            &actor(false),
+        );
+        assert_eq!(panel.items.len(), 2);
+        assert_eq!(panel.items[0].0.kind, "active");
+        assert_eq!(panel.items[0].0.phase, 2);
+        assert_eq!(panel.items[1].0.kind, "record");
+        assert_eq!(panel.items[1].0.ticket, "#2");
+        let Cmd::Page(detail) = &panel.items[1].1 else {
+            panic!()
+        };
+        assert_eq!(detail.path, "/api/requests/b");
+        let panel = (home().draw)(&json!({"active":[],"recent":[finished]}), &actor(false));
+        assert!(panel.items.iter().all(|(r, _)| r.kind == "record"));
+    }
+
     #[test]
     fn analysis_never_submits_release_options() {
         let Cmd::Call(recipients) = new_task(String::new()) else {

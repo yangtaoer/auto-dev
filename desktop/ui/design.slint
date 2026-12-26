@@ -1,0 +1,184 @@
+export struct Nav { title: string, icon: string, group: string }
+export struct Stat { label: string, value: string, tone: int }
+export struct RowData {
+    title: string, sub: string, note: string, badge: string, stamp: string, tone: int,
+    kind: string, clickable: bool, progress: int, slot: int,
+    ticket: string, subject: string, project: string, owner: string, analysis: bool,
+    phase: int, current: bool,
+}
+export struct FieldData {
+    group: string, label: string, hint: string, kind: string, value: string, choices: [string],
+    choice: int, checked: bool
+}
+
+export global Studio {
+    out property <color> ink: #0a3033;
+    out property <color> muted: #567372;
+    out property <color> green: #09725a;
+    out property <color> orange: #ff5929;
+    out property <color> ember: #cb431b;
+    out property <color> paper: #fffefa;
+    out property <color> line: #d4e2d9;
+    out property <color> mint: #e8f3eb;
+    public pure function tone(t:int) -> color {
+        return t == 1 ? #117151 : t == 2 ? #b33c29 : t == 3 ? #986014 : #236b8d;
+    }
+    public pure function tint(t:int) -> color {
+        return t == 1 ? #e0f4e8 : t == 2 ? #ffebe4 : t == 3 ? #fff0d4 : #e1f1f7;
+    }
+}
+export component Label inherits Text {
+    font-family: "Microsoft YaHei UI"; font-size: 14px; color: Studio.ink;
+    vertical-alignment: center; overflow: elide;
+}
+export component Symbol inherits Text {
+    font-family: "Segoe MDL2 Assets"; font-size: 16px; color: Studio.ink;
+    horizontal-alignment: center; vertical-alignment: center;
+}
+export component Pill inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> primary;
+    in property <bool> disabled;
+    in property <bool> danger;
+    in property <bool> quiet;
+    in property <bool> icon-only;
+    in property <bool> prominent;
+    callback clicked();
+    accessible-role: button; accessible-label: label;
+    accessible-action-default => { if !root.disabled { root.clicked(); } }
+    accessible-enabled: !disabled;
+    horizontal-stretch: 0; min-height: 30px; preferred-height: 36px;
+    preferred-width: icon-only ? 34px : line.preferred-width + (quiet ? 18px : 30px);
+    min-width: icon-only ? 32px : line.min-width + 14px;
+    private property <color> fg: primary ? (danger ? white : #231e13) :
+        danger ? #b53826 : hit.has-hover ? Studio.green : Studio.ink;
+    background: primary ? (danger ? #b53826 :
+        (hit.has-hover ? @linear-gradient(110deg,#ff9861,#ff682e) : @linear-gradient(106deg,#ff844c,#ff5623))) :
+        hit.has-hover ? #e2f0e7 : quiet ? transparent : #ffffffac;
+    border-color: primary ? (danger ? #a83124 : #fa632d) : quiet ? transparent : hit.has-hover ? #8ebcab : #c7dbd0;
+    border-width: 1px; border-radius: prominent ? 15px : 11px;
+    drop-shadow-blur: primary ? 9px : 0px; drop-shadow-offset-y: 3px;
+    drop-shadow-color: primary ? #ff632325 : transparent;
+    opacity: disabled ? 0.48 : hit.pressed ? 0.76 : 1;
+    animate opacity, border-color { duration: 125ms; }
+    line := HorizontalLayout {
+        alignment: center; spacing: 7px;
+        if root.glyph != "": Symbol { text: root.glyph; color: root.fg; font-size: 15px; }
+        if !root.icon-only: Label { text: root.label; color: root.fg;
+            font-weight: root.primary ? 700 : 600; font-size: root.prominent ? 19px : 13px;
+            horizontal-alignment: center; }
+        if root.prominent: Symbol { text: "\u{e72a}"; font-size: 19px; }
+    }
+    hit := TouchArea { enabled: !root.disabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component Input inherits Rectangle {
+    in-out property <string> text <=> editor.text;
+    in property <string> hint;
+    in property <string> icon;
+    in property <bool> secret;
+    in property <bool> enabled: true;
+    callback edited(string);
+    callback accepted();
+    forward-focus: editor;
+    public function focus-input() {editor.focus();}
+    accessible-role: text-input;
+    accessible-enabled: enabled;
+    accessible-value: root.secret ? "" : root.text;
+    accessible-placeholder-text: hint;
+    accessible-action-set-value(v) => { text = v; edited(v); }
+    accessible-action-set-selection-offsets(a,b) => { editor.set-selection-offsets(a,b); }
+    background: #fffefbee;
+    border-radius: 11px; border-width: 1px;
+    border-color: editor.has-focus ? #368977 : #c8d9ce;
+    drop-shadow-color: editor.has-focus ? #4c997734 : transparent; drop-shadow-blur: 5px;
+    animate border-color {duration: 160ms;}
+    preferred-height: 40px;
+    min-width: 76px;
+    if root.icon != "": Symbol { x: 10px; width: 28px; text: root.icon; color: editor.has-focus ? Studio.green : Studio.muted; }
+    editor := TextInput {
+        accessible-role: none;
+        x: root.icon == "" ? 13px : 44px; width: root.width - self.x - (root.secret ? 45px : 13px);
+        height: root.height - 6px; vertical-alignment: center;
+        font-family: "Microsoft YaHei UI"; font-size: root.height > 46px ? 15px : 13px;
+        input-type: root.secret && !eye.pressed ? InputType.password : InputType.text;
+        color: Studio.ink; selection-background-color: #bbdfcf; selection-foreground-color: Studio.ink;
+        single-line: true; enabled: root.enabled;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(); }
+    }
+    if root.text == "": Label { x: editor.x; width: editor.width; text: root.hint;
+        font-size: 13px; color: #718480; }
+    Symbol { x: root.width - 38px; width: 30px; visible: root.secret;
+        text: eye.pressed ? "\u{ed1a}" : "\u{e7b3}"; color: Studio.muted; }
+    eye := TouchArea { x: root.width - 44px; width: 44px; enabled: root.secret; mouse-cursor: pointer; }
+}
+
+component Mark inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> active;
+    width: 18px; height: 18px; border-radius: 5px; border-width: 1px;
+    border-color: checked || active ? #378866 : #9bb4a8; background: checked ? #428d66 : #fffefa;
+    if root.checked: Symbol { text: "\u{e73e}"; color: white; font-size: 12px; font-weight: 700; }
+}
+
+export component Tick inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in-out property <bool> checked;
+    in property <bool> boxed;
+    in property <string> description;
+    in property <string> icon;
+    callback toggled(bool);
+    forward-focus: keyboard;
+    accessible-role: checkbox; accessible-label: label; accessible-checkable: true;
+    accessible-checked <=> checked; accessible-enabled: enabled;
+    accessible-action-default => {toggle();}
+    function toggle(){
+        if enabled {checked = !checked; toggled(checked);}
+    }
+    keyboard := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { root.toggle(); return accept; }
+            return reject;
+        }
+    }
+    preferred-height: boxed ? (description != "" ? 63px : 48px) : 24px;
+    min-height: self.preferred-height;
+    background: boxed ? (checked ? #e9f6ed : hit.has-hover ? #f2f7f1 : Studio.paper) : transparent;
+    border-radius: 11px; border-width: boxed ? 1px : 0px;
+    border-color: keyboard.has-focus ? Studio.green : checked ? #9bcbb2 : Studio.line;
+    opacity: enabled ? 1 : 0.55;
+    HorizontalLayout {
+        padding-left: root.boxed ? 14px : 0px; padding-right: root.boxed ? 14px : 0px; spacing: 10px;
+        if root.icon != "": Rectangle {
+            width: 31px; height: 31px; y: (root.height - self.height) / 2; border-radius: 9px; background: #ffffffbf;
+            Symbol { text: root.icon; color: Studio.green; }
+        }
+        if !root.boxed: Mark { y: (root.height - self.height) / 2; checked: root.checked; active: keyboard.has-focus || hit.has-hover; }
+        VerticalLayout { alignment: center; spacing: 2px;
+            Label { text: root.label; font-size: 13px; font-weight: root.boxed ? 600 : 400; }
+            if root.description != "": Label { text: root.description; font-size: 12px; color: Studio.muted; }
+        }
+        if root.boxed: Mark { y: (root.height - self.height) / 2; checked: root.checked; active: keyboard.has-focus || hit.has-hover; }
+    }
+    hit := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { keyboard.focus(); root.toggle(); } }
+}
+export component Badge inherits Rectangle {
+    in property <string> label;
+    in property <int> tone;
+    height: 26px; width: max(58px,min(134px,status.preferred-width + 35px));
+    background: Studio.tint(tone); border-radius: 13px;
+    Rectangle { width: 6px; height: self.width; x: 10px; border-radius: 3px; background: Studio.tone(root.tone); }
+    status := Label { text: root.label; color: Studio.tone(root.tone); font-size: 12px;
+        x: 21px; width: parent.width - 29px; font-weight: 600; }
+}
+export component Orange inherits Image {
+    in property <int> expression;
+    source: @image-url("../../app/static/task-media/orange-faces-v1.webp");
+    source-clip-x: clamp(expression,0,8)*192; source-clip-y: 0;
+    source-clip-width: 192; source-clip-height: 192;
+    image-fit: contain;
+}

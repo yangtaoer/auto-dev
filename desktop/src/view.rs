@@ -142,7 +142,18 @@ impl Page {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Layout {
+    #[default]
+    List,
+    Dashboard,
+    Ledger,
+    Detail,
+}
 pub struct Panel {
+    pub layout: Layout,
+    pub status: String,
+    pub tone: i32,
     pub title: String,
     pub subtitle: String,
     pub empty: String,
@@ -153,6 +164,9 @@ pub struct Panel {
 impl Panel {
     pub fn new(title: impl Into<String>, subtitle: impl Into<String>) -> Self {
         Self {
+            layout: Layout::List,
+            status: String::new(),
+            tone: 0,
             title: title.into(),
             subtitle: subtitle.into(),
             empty: "暂无内容".into(),
@@ -259,6 +273,10 @@ pub fn field(key: &str, label: impl Into<String>, initial: impl Into<String>) ->
     }
 }
 impl Input {
+    pub fn group(mut self, group: &str) -> Self {
+        self.data.group = group.into();
+        self
+    }
     pub fn kind(mut self, k: &str) -> Self {
         self.data.kind = k.into();
         self

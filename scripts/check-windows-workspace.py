@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 win = ctypes.windll.user32
 win.FindWindowW.restype = ctypes.c_void_p
-TITLE = "AutoDev · 研发工作台"
+TITLE = "AutoDev QA · 研发工作台"
 PORT = 28941
 
 
@@ -252,6 +252,13 @@ def test(root, exe, out):
                     out / "windows-workspace.webp", quality=96, method=6
                 )
 
+            # A card and a matching table row have independent visible indices.
+            ui.enter(0, "2046")
+            ui.click("#2046")
+            ui.expect("验收与反馈")
+            ui.expect("导出清单按项目归档")
+            ui.click("任务总览")
+            ui.expect("调整工单查询和导出字段")
             ui.click("#2048")
             ui.expect("验收与反馈")
             ui.shot("detail")
@@ -273,6 +280,10 @@ def test(root, exe, out):
             ui.click("发起任务")
             ui.expect("提交任务")
             ui.shot("submit")
+            ui.press_last("问题分析")
+            ui.expect("问题分析报告")
+            ui.press_last("自主研发")
+            ui.expect("自动发版")
             assert len(ui.edits()) == 2
             ui.enter(-1, "330291")
             ui.click("提交任务")
@@ -349,7 +360,7 @@ def test(root, exe, out):
             ui.click("任务总览")
             ui.expect("调整工单查询和导出字段")
             ui.click("新窗口")
-            other = wait(lambda: win.FindWindowW(None, "AutoDev · 任务总览"))
+            other = wait(lambda: win.FindWindowW(None, "AutoDev QA · 任务总览"))
             assert other != ui.handle
             assert win.PostMessageW(ctypes.c_void_p(other), 16, 0, 0)
             ui.click("设置")
@@ -405,7 +416,7 @@ def test(root, exe, out):
             ui.expect("任务总览")
             ui.click("退出登录")
             ui.press_last("退出登录")
-            ui.expect("登录 AutoDev")
+            ui.expect("在此电脑保持登录")
             wait(
                 lambda: not db.row(
                     "SELECT * FROM sessions WHERE user_id=?", (actor["id"],)
@@ -445,7 +456,7 @@ def test(root, exe, out):
             ui.shot("accounts")
             print("Logout, cache purge, admin pages, user creation OK", flush=True)
         with launch(root, exe, out) as ui:
-            ui.expect("登录 AutoDev")
+            ui.expect("在此电脑保持登录")
             print("Session-only login discarded after exit OK", flush=True)
         assert all(path.startswith("/api/") for path in calls)
         assert {

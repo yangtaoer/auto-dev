@@ -432,10 +432,11 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "autodev-workspace"
-version = "1.0.0-beta.104"
+version = "1.0.0-beta.105"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "image",
  "rand",
  "raw-window-handle",
  "reqwest",
@@ -2330,6 +2331,7 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png",
