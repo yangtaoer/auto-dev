@@ -2,6 +2,7 @@ import { Horizon } from "motion.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Label, Studio, Pill, Symbol, Orange, Badge, Input, Stat, Nav, FieldData, RowData } from "design.slint";
 import { UpgradeSheet } from "upgrades.slint";
+import { DesktopSettings, DesktopOptions } from "settings.slint";
 import { Sheet } from "forms.slint";
 import { Login } from "login.slint";
 import { Garden, Metrics, Tile } from "chrome.slint";
@@ -60,6 +61,9 @@ export component Desk inherits Window {
     callback navigate(int);
     callback switch-tab(int);
     callback close-tab(int);
+    in property <DesktopOptions> options;
+    in property <bool> settings;
+    callback preference(string,int);
     callback tool(string);
     callback run(int);
     callback pick(int);
@@ -192,13 +196,16 @@ export component Desk inherits Window {
                 Label { text: root.subtitle; font-size: 12px; color: Studio.muted; height: 20px; }
             }
             keyword := Input {
+                visible: !root.settings; enabled: !root.settings;
                 hint: root.narrow ? "查找" : "查找当前内容    Ctrl+F"; icon: "\u{e721}";
-                width: root.narrow ? 110px : 201px; height: root.dashboard ? 43px : 38px;
+                width: root.settings ? 0px : root.narrow ? 110px : 201px; height: root.dashboard ? 43px : 38px;
                 text <=> root.search; edited(v) => { root.filter(v); }
             }
+            if root.settings: Pill { label: "在线升级"; glyph: "\u{e895}"; height: 38px;
+                clicked => { root.tool("updates"); } }
             Pill { label: "刷新"; glyph: "\u{e72c}"; height: root.dashboard ? 43px : 38px;
                 icon-only: true; disabled: root.busy; clicked => { root.tool("refresh"); } }
-            if !root.secondary && !root.use-summary: Pill {
+            if !root.secondary && !root.use-summary && !root.settings: Pill {
                 label: "发起任务"; primary: true; glyph: "\u{e710}"; height: 38px; disabled: root.offline;
                 clicked => { root.tool("new"); }
             }
@@ -221,6 +228,11 @@ export component Desk inherits Window {
                 horizontal-scrollbar-policy: always-off;
                 VerticalLayout {
                     width: list.visible-width - 10px; x: 3px; alignment: start;
+                    if root.settings: DesktopSettings {
+                        options: root.options;
+                        edit(key, v) => { root.preference(key, v); }
+                        preview(name) => { root.tool(name); }
+                    }
                     if root.idle && root.rows.length==0: Rectangle {
                         height: root.narrow ? 132px : 165px; background: #e3f3dc;
                         clip: true; border-radius: 16px; border-width: 1px; border-color: #caddc6;
@@ -268,7 +280,7 @@ export component Desk inherits Window {
                             Steps { y: 0; items: root.steps; pick(i) => { root.pick(i); } }
                         }
                         VerticalLayout { alignment: start; spacing: 9px;
-                            for element[i] in root.rows: Tile { item: element; index: i; settings: root.heading == "桌面设置";
+                            for element[i] in root.rows: Tile { item: element; index: i; settings: root.settings;
                                 picked => { root.pick(element.slot); } }
                         }
                     }

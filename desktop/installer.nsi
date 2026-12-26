@@ -6,9 +6,11 @@ RequestExecutionLevel user
 !ifdef FIXTURE
   !define NAME "AutoDev QA 工作台"
   !define TITLE "AutoDev QA · 研发工作台"
+  !define RUNKEY "Software\AutoDev\TestStartup"
   !define REGKEY "Software\AutoDev\TestInstallation"
 !else
   !define NAME "AutoDev 研发工作台"
+  !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
   !define TITLE "AutoDev · 研发工作台"
   !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AutoDevWorkspace"
 !endif
@@ -179,6 +181,16 @@ Section
       Delete "$INSTDIR\WebView2Loader.dll"
     ${EndIf}
   !endif
+  ; Move an existing opt-in only if the value points to our former installation.
+  ${If} $previous != ""
+  ${AndIf} $previous != $INSTDIR
+    ReadRegStr $0 HKCU "${RUNKEY}" "AutoDevWorkspace"
+    ${If} $0 == '"$previous\AutoDev.exe" --startup'
+      WriteRegStr HKCU "${RUNKEY}" "AutoDevWorkspace" '"$INSTDIR\AutoDev.exe" --startup'
+    ${ElseIf} $0 == '"$previous\AutoDev.exe" --startup-tray'
+      WriteRegStr HKCU "${RUNKEY}" "AutoDevWorkspace" '"$INSTDIR\AutoDev.exe" --startup-tray'
+    ${EndIf}
+  ${EndIf}
   WriteRegStr HKCU "${REGKEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
@@ -224,6 +236,11 @@ Section
 SectionEnd
 
 Section "Uninstall"
+  ReadRegStr $1 HKCU "${RUNKEY}" "AutoDevWorkspace"
+  ${If} $1 == '"$INSTDIR\AutoDev.exe" --startup'
+  ${OrIf} $1 == '"$INSTDIR\AutoDev.exe" --startup-tray'
+    DeleteRegValue HKCU "${RUNKEY}" "AutoDevWorkspace"
+  ${EndIf}
   Delete "$INSTDIR\AutoDev.exe"
   Delete "$INSTDIR\login.mjpg"
   Delete "$INSTDIR\Uninstall.exe"

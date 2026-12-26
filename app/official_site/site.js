@@ -1,4 +1,4 @@
-import { createMotionScenes } from "./motion.js?v=53";
+import { createMotionScenes } from "./motion.js?v=108";
 import { createDeliveryStory } from "./story.js?v=54";
 
 const byId = (id) => document.getElementById(id);
@@ -13,6 +13,8 @@ const preferenceKey = "autodev-official-motion";
 
 const desktopFrames = [
   { file: "windows-workspace", title: "Windows 原生工作台", alt: "Windows 版任务总览，项目经理查看进行中的任务和交付进展" },
+  { file: "windows-settings", title: "启动与声音", alt: "桌面设置，开机自启动、托盘、任务提示音、语音与夜间静音开关" },
+  { file: "windows-update", title: "在线升级", alt: "客户端检查新版本，校验文件，确认后重启安装" },
   { file: "tour-desktop", title: "任务总览", alt: "团队任务总览，需求卡片显示任务编号、当前进展和执行阶段" },
   { file: "desk-execution", title: "研发验证", alt: "需求 2048 正在研发验证，详情页列出执行阶段、耗时和回复" },
   { file: "desk-delivery", title: "交付回执", alt: "需求 2048 的交付详情，含组件 ZIP、索引 SQL、配置 YML 和回执" },
@@ -77,7 +79,7 @@ function choose(reel, index, manual = false) {
   reel.elapsed = 0;
   reel.root.style.setProperty("--reel-progress", "0");
   reel.render(reel.index);
-  paintControl(reel);
+  if (reel.button) paintControl(reel);
   syncClock();
 }
 
@@ -109,6 +111,10 @@ function bindTabs(tabs, reel) {
     });
     tab.addEventListener("keydown", (event) => {
       const keys = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1, " ": index };
+      if (tab.parentElement.getAttribute("aria-orientation") === "vertical") {
+        keys.ArrowUp = index - 1;
+        keys.ArrowDown = index + 1;
+      }
       if (!(event.key in keys)) return;
       event.preventDefault();
       choose(reel, keys[event.key], true);
@@ -137,6 +143,25 @@ function showScreen(root, image, panel, tabs, index, frame) {
   });
   panel.setAttribute("aria-labelledby", tabs[index].id);
 }
+
+// Windows feature previews change on demand and never rotate away while reading.
+const windowsRoot = byId("windows");
+const winTabs = [...windowsRoot.querySelectorAll('[role="tab"]')];
+const windowsTour = {
+  root: windowsRoot, index: 0, count: winTabs.length,
+  render(index) {
+    showScreen(windowsRoot, windowsRoot.querySelector(".win-screen"), byId("win-view"),
+      winTabs, index, desktopFrames[index]);
+  },
+};
+const compactWindows = matchMedia("(max-width: 850px)");
+function syncWindowsTabs() {
+  winTabs[0].parentElement.setAttribute("aria-orientation", compactWindows.matches ? "horizontal" : "vertical");
+}
+compactWindows.addEventListener("change", syncWindowsTabs);
+syncWindowsTabs();
+bindTabs(winTabs, windowsTour);
+windowsTour.render(0);
 
 const engineRoot = byId("platform");
 const phaseInputs = [...engineRoot.querySelectorAll('input[name="engine-phase"]')];
@@ -230,7 +255,9 @@ document.querySelectorAll("[data-enlarge]").forEach((link) => {
     if (!current) return;
     event.preventDefault();
     lightbox.dataset.gallery = isDesk ? "desk" : "phone";
-    slides = isDesk ? desktopFrames : mobileGallery;
+    slides = isDesk
+      ? (windowsRoot.contains(link) ? desktopFrames.slice(0, 3) : desktopFrames.slice(3))
+      : mobileGallery;
     thumbnails.replaceChildren(...slides.map((frame, index) => {
       const button = document.createElement("button");
       button.type = "button";

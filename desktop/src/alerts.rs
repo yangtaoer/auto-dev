@@ -88,7 +88,7 @@ impl Watch {
 pub struct Speaker(Option<ISpeechVoice>);
 
 impl Speaker {
-    pub fn say(&mut self, text: &str) -> Result<()> {
+    pub fn say(&mut self, text: &str, volume: u8) -> Result<()> {
         unsafe {
             if self.0.is_none() {
                 let voice: ISpeechVoice = CoCreateInstance(&SpVoice, None, CLSCTX_INPROC_SERVER)?;
@@ -96,6 +96,7 @@ impl Speaker {
                 voice.putref_Voice(&voices.Item(0)?)?;
                 self.0 = Some(voice);
             }
+            self.0.as_ref().unwrap().SetVolume(volume.min(100).into())?;
             let flags =
                 SpeechVoiceSpeakFlags(SVSFlagsAsync.0 | SVSFPurgeBeforeSpeak.0 | SVSFIsNotXML.0);
             self.0.as_ref().unwrap().Speak(&BSTR::from(text), flags)?;
@@ -104,9 +105,68 @@ impl Speaker {
     }
 }
 
+// A short damped notification sound. Scale only our own PCM samples, never the mixer.
+fn tone(volume: u8) -> Vec<u8> {
+    const RATE: u32 = 24000;
+    const N: u32 = RATE * 2 / 5;
+    const LEN: u32 = N * 2;
+    let mut data = Vec::with_capacity(44 + LEN as usize);
+    data.extend(b"RIFF");
+    data.extend((36 + LEN).to_le_bytes());
+    data.extend(b"WAVEfmt ");
+    data.extend(16u32.to_le_bytes());
+    data.extend([1, 0, 1, 0]);
+    data.extend(RATE.to_le_bytes());
+    data.extend((RATE * 2).to_le_bytes());
+    data.extend([2, 0, 16, 0]);
+    data.extend(b"data");
+    data.extend(LEN.to_le_bytes());
+    for i in 0..N {
+        let t = i as f32 / RATE as f32;
+        let phase = std::f32::consts::TAU * 820.0 * t;
+        let envelope = (t * 200.).min(1.) * (-13.0 * t).exp() * ((0.4 - t) * 50.).min(1.);
+        let sound = phase.sin() + 0.22 * (phase * 2.035).sin();
+        let sample = 190.0 * volume.min(100) as f32 * sound * envelope;
+        data.extend((sample as i16).to_le_bytes());
+    }
+    data
+}
+
+pub fn chime(volume: u8) -> bool {
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_MEMORY, SND_NODEFAULT, SND_SYNC};
+    let data = tone(volume);
+    // Synchronous only on the audio worker. Keep the entire buffer alive during playback.
+    unsafe {
+        PlaySoundW(
+            data.as_ptr().cast(),
+            std::ptr::null_mut(),
+            SND_SYNC | SND_MEMORY | SND_NODEFAULT,
+        ) != 0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tone_scales_in_app_only() {
+        let pcm = |v| {
+            tone(v)[44..]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| i16::from_le_bytes([b[0], b[1]]).abs())
+                .max()
+                .unwrap()
+        };
+        let data = tone(65);
+        assert_eq!(&data[..4], b"RIFF");
+        assert_eq!(data.len(), 19244);
+        assert_eq!(pcm(0), 0);
+        assert!(pcm(50) > 1000 && pcm(100) > pcm(50));
+        assert_eq!(pcm(100), pcm(255));
+    }
+
     fn tasks(states: &[&str]) -> Vec<Task> {
         states
             .iter()

@@ -160,9 +160,9 @@ export component Tile inherits Rectangle {
         if root.settings || root.item.badge == "下载": Rectangle {
             y: (root.height - 39px) / 2; width: 39px; height: 39px; border-radius: 12px; background: root.exit ? #ffede5 : #e5f2e8;
             Symbol { font-size: 18px; color: root.exit ? Studio.ember : Studio.green;
-                text: root.item.badge == "下载" ? "\u{e896}" : root.index == 0 ? "\u{ea8f}" :
-                root.index == 1 ? "\u{e767}" : root.index == 2 ? "\u{e790}" : root.index == 3 ? "\u{e72e}" :
-                root.index == 4 ? "\u{e765}" : root.index == 5 ? "\u{e774}" : "\u{e8ac}"; }
+                text: root.item.badge == "下载" ? "\u{e896}" : root.item.title == "工作台外观" ? "\u{e790}" :
+                    root.item.title == "个人 TFS 凭据" ? "\u{e72e}" : root.item.title == "快捷键" ? "\u{e765}" :
+                    "\u{e8ac}"; }
         }
         VerticalLayout {
             alignment: center; spacing: 5px; horizontal-stretch: 1;

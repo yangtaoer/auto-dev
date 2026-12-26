@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+import winreg
 from uuid import uuid4
 
 from PIL import ImageGrab
@@ -157,11 +158,11 @@ class UI:
 
 
 @contextmanager
-def launch(root, exe, out):
+def launch(root, exe, out, *launch_args):
     if win.FindWindowW(None, TITLE):
         raise RuntimeError("Another workspace is open")
     proc = subprocess.Popen(
-        [exe],
+        [exe, *launch_args],
         env=dict(os.environ, LOCALAPPDATA=str(root), SLINT_BACKEND="winit-software"),
         cwd=root,
     )
@@ -194,6 +195,15 @@ def launch(root, exe, out):
         if proc.poll() is None:
             proc.terminate()
         proc.wait(timeout=5)
+
+
+def registration():
+    # local-fixture and the fixture NSIS build use this non-startup test key.
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\AutoDev\TestStartup") as key:
+            return winreg.QueryValueEx(key, "AutoDevWorkspace")[0]
+    except FileNotFoundError:
+        return None
 
 
 def test(root, exe, out):
@@ -389,16 +399,28 @@ def test(root, exe, out):
             assert other != ui.handle
             assert win.PostMessageW(ctypes.c_void_p(other), 16, 0, 0)
             ui.click("设置")
-            ui.expect("任务通知与托盘")
+            ui.expect("开机自启动")
+            ui.expect("中文语音播报")
+            assert not registration()
+            ui.toggle("开机自启动")
+            wait(lambda: registration() == f'"{exe}" --startup')
+            ui.toggle("自启动时收至托盘")
+            wait(lambda: registration() == f'"{exe}" --startup-tray')
+            ui.toggle("夜间静音")
+            ui.toggle("任务提示音")
+            ui.toggle("关闭后驻留")
+            ui.shot("settings")
+            level = next(c for c in ui.nodes() if c.ControlTypeName == "SliderControl")
+            level.GetRangeValuePattern().SetValue(0)
+            ui.click("试听提示音")
+            ui.expect("提醒音量为零")
+            level.GetRangeValuePattern().SetValue(40)
             if args.preview_voice:
+                ui.click("试听提示音")
+                ui.expect("已播放任务提示音")
                 ui.click("试听中文语音")
                 ui.expect("已请求系统播放中文语音")
-            ui.click("任务通知与托盘")
-            ui.expect("中文语音播报")
-            ui.shot("settings")
-            ui.toggle("关闭后驻留")
-            ui.press_last("保存")
-            ui.expect("托盘 开启")
+            ui.toggle("任务提示音")
             win.PostMessageW(ctypes.c_void_p(ui.handle), 16, 0, 0)
             wait(lambda: not win.IsWindowVisible(ctypes.c_void_p(ui.handle)))
             child = subprocess.run(
@@ -406,10 +428,10 @@ def test(root, exe, out):
             )
             assert child.returncode == 0
             wait(lambda: win.IsWindowVisible(ctypes.c_void_p(ui.handle)))
-            ui.click("任务通知与托盘")
             ui.toggle("关闭后驻留")
-            ui.press_last("保存")
-            ui.expect("托盘 关闭")
+            ui.click("在线升级")
+            ui.expect("关闭升级窗口")
+            ui.press_last("关闭升级窗口")
             print("Native tabs, second window, tray and reactivation OK", flush=True)
             ui.click("任务总览")
             with db.transaction() as c:
@@ -421,8 +443,19 @@ def test(root, exe, out):
             ui.shot("notice")
             ui.press_last("查看")
             ui.expect("验收与反馈")
-        with launch(root, exe, out) as ui:
+        with launch(root, exe, out, "--startup-tray") as ui:
+            wait(lambda: not win.IsWindowVisible(ctypes.c_void_p(ui.handle)))
+            subprocess.run([exe], cwd=root, env=dict(os.environ, LOCALAPPDATA=str(root)),
+                           timeout=8, check=True)
+            wait(lambda: win.IsWindowVisible(ctypes.c_void_p(ui.handle)))
             ui.expect("正在运行的任务")
+            ui.click("设置")
+            ui.expect("开机自启动")
+            level = next(c for c in ui.nodes() if c.ControlTypeName == "SliderControl")
+            assert level.GetRangeValuePattern().Value == 40
+            ui.toggle("开机自启动")
+            wait(lambda: not registration())
+            ui.click("任务总览")
             ui.click("最近任务")
             ui.expect("调整工单查询和导出字段")
             assert not ui.has("账号管理")
@@ -523,3 +556,9 @@ if __name__ == "__main__":
             test(Path(temp), args.exe.resolve(strict=True), args.screenshots)
     finally:
         ctypes.windll.advapi32.CredDeleteW("AutoDev.Workspace/TestFixture", 1, 0)
+        # Do not leave a test entry if an assertion failed after switching it on.
+        path = args.exe.resolve()
+        if registration() in (f'"{path}" --startup', f'"{path}" --startup-tray'):
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\AutoDev\TestStartup",
+                                0, winreg.KEY_SET_VALUE) as key:
+                winreg.DeleteValue(key, "AutoDevWorkspace")

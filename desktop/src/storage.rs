@@ -155,6 +155,9 @@ pub struct Preferences {
     pub popup: bool,
     pub reduced_motion: bool,
     pub voice: bool,
+    pub sound: bool,
+    pub quiet_nights: bool,
+    pub volume: u8,
     pub tray: bool,
     pub color: String,
 }
@@ -164,9 +167,18 @@ impl Default for Preferences {
             popup: true,
             reduced_motion: false,
             voice: false,
+            sound: false,
+            quiet_nights: false,
+            volume: 65,
             tray: false,
             color: "#133e36".into(),
         }
+    }
+}
+
+impl Preferences {
+    pub fn audible(&self, hour: u32) -> bool {
+        self.volume > 0 && (!self.quiet_nights || (8..22).contains(&hour))
     }
 }
 
@@ -255,6 +267,24 @@ fn cacheable(route: &str) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn legacy_preferences_and_night_boundaries() {
+        let mut p: Preferences =
+            serde_json::from_value(json!({"voice":true,"popup":false})).unwrap();
+        assert!(p.voice && !p.popup && !p.sound && p.audible(23));
+        assert_eq!(p.volume, 65);
+        p.quiet_nights = true;
+        assert!(!p.audible(22) && !p.audible(0) && !p.audible(7));
+        assert!(p.audible(8) && p.audible(21));
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        p.sound = true;
+        p.volume = 35;
+        assert!(store.save_prefs("pm", &p));
+        assert!(store.prefs("pm").sound && store.prefs("pm").quiet_nights);
+        assert_eq!(store.prefs("pm").volume, 35);
+        assert!(!store.prefs("admin").sound);
+    }
+
     #[test]
     fn vault_and_cache_are_scoped_revocable_and_protected() {
         let tmp = std::env::temp_dir().join(format!("{}.db", uuid::Uuid::new_v4()));

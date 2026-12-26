@@ -1,8 +1,5 @@
 //! Native screen models. Only Rust can choose the API routes and actions attached to controls.
-use crate::{
-    FieldData, RowData, Stat,
-    storage::{Preferences, Session},
-};
+use crate::{FieldData, RowData, Stat, storage::Session};
 use reqwest::Method;
 use serde_json::{Value as V, json};
 use slint::{ModelRc, SharedString, VecModel};
@@ -399,7 +396,6 @@ pub enum Cmd {
     Download(String, String),
     Preview(String, String, bool),
     Website(String),
-    Prefs(Preferences),
     CancelDownload(usize),
     Folder(std::path::PathBuf),
     Watch(String),

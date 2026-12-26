@@ -1,4 +1,4 @@
-use crate::{storage::Preferences, view::*};
+use crate::view::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use reqwest::Method;
 use rsa::{Oaep, RsaPublicKey, pkcs8::DecodePublicKey, sha2::Sha256};
@@ -368,58 +368,10 @@ fn experience_page(q: String, state: String, offset: i64) -> Page {
         p
     })
 }
-pub fn settings(prefs: &Preferences, tray: bool) -> Panel {
-    let mut p = Panel::new("桌面设置", "偏好按账号在当前电脑保存");
-    let mut fields = vec![
-        check("popup", "任务弹窗", prefs.popup),
-        check(
-            "voice",
-            "中文语音播报（只读状态，不读需求内容）",
-            prefs.voice,
-        ),
-    ];
-    fields.push(check(
-        "motion",
-        "减少动态效果（登录短片、角色与波纹）",
-        prefs.reduced_motion,
-    ));
-    if tray {
-        fields.push(check(
-            "tray",
-            "关闭后驻留系统托盘，右键可完全退出",
-            prefs.tray,
-        ));
-    }
-    let color = prefs.color.clone();
-    p.item(
-        row(
-            "任务通知与托盘",
-            format!(
-                "弹窗 {}   ·   语音 {}   ·   托盘 {}",
-                toggle(prefs.popup),
-                toggle(prefs.voice),
-                toggle(prefs.tray)
-            ),
-        ),
-        form(
-            "通知与托盘",
-            "在首次同步后提醒任务交付、失败及待处理状态。",
-            "保存",
-            fields,
-            move |a| {
-                Ok(Cmd::Prefs(Preferences {
-                    popup: a.on("popup"),
-                    reduced_motion: a.on("motion"),
-                    voice: a.on("voice"),
-                    tray: a.on("tray"),
-                    color: color.clone(),
-                }))
-            },
-        ),
-    );
-    p.item(
-        row("试听中文语音", "使用本机 Windows 中文语音包"),
-        Cmd::Tool("preview"),
+pub fn settings() -> Panel {
+    let mut p = Panel::new(
+        "桌面设置",
+        "自动保存    ·    启动选项跟随 Windows 用户，其余按账号保存",
     );
     p.item(
         row("工作台外观", "选择平台主题和显示偏好"),
@@ -432,23 +384,10 @@ pub fn settings(prefs: &Preferences, tray: bool) -> Panel {
     p.item(row("快捷键","Ctrl + N  发起任务     Ctrl + F  查找     Ctrl + J  下载     Ctrl + ,  设置"),
         read("快捷键","Ctrl + N     发起任务\nCtrl + 1 / 2     任务总览 / 交付记录\nCtrl + Tab     下一个标签\nCtrl + W     关闭标签\nCtrl + F     查找\nCtrl + J     下载中心\nCtrl + ,     设置\nF5     刷新\nEsc     关闭弹窗"));
     p.item(
-        row(
-            "在线升级",
-            format!(
-                "当前版本 {}    ·    检查更新并在原目录安装",
-                crate::VERSION.trim()
-            ),
-        ),
-        Cmd::Tool("updates"),
-    );
-    p.item(
         row("退出登录", "清除此电脑上的会话和任务快照"),
         Cmd::Tool("logout"),
     );
     p
-}
-fn toggle(b: bool) -> &'static str {
-    if b { "开启" } else { "关闭" }
 }
 fn pat() -> Page {
     let path = "/api/me/story-pat";

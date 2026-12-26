@@ -30,14 +30,16 @@ pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
-pub fn activate_existing() -> bool {
+pub fn activate_existing(raise: bool) -> bool {
     unsafe {
         let hwnd = FindWindowW(null(), wide(TITLE).as_ptr());
         if hwnd.is_null() {
             return false;
         }
-        PostMessageW(hwnd, RAISE, 0, 0);
-        SetForegroundWindow(hwnd);
+        if raise {
+            PostMessageW(hwnd, RAISE, 0, 0);
+            SetForegroundWindow(hwnd);
+        }
         true
     }
 }

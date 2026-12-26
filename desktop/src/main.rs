@@ -6,6 +6,7 @@ mod assistants;
 mod daily;
 mod motion;
 mod shell;
+mod startup;
 mod storage;
 mod tasks;
 mod update;
@@ -55,6 +56,8 @@ enum Action {
     Tab(Id, i32, bool),
     Key(Id, &'static str),
     Tool(Id, String),
+    Preference(Id, String, i32),
+    SoundResult(Id, bool),
     Pick(Id, i32, bool),
     Filter(Id),
     Submit(Id),
@@ -155,6 +158,10 @@ impl Surface {
         let sender = tx.clone();
         ui.on_tool(move |name| {
             let _ = sender.send(Action::Tool(id, name.to_string()));
+        });
+        let sender = tx.clone();
+        ui.on_preference(move |name, value| {
+            let _ = sender.send(Action::Preference(id, name.to_string(), value));
         });
         let sender = tx.clone();
         ui.on_filter(move |_| {
@@ -293,6 +300,8 @@ impl Surface {
                 .set_tabs(strings(self.tabs.iter().map(|t| t.name.clone())));
         }
         self.ui.set_dashboard(panel.layout == Layout::Dashboard);
+        self.ui
+            .set_settings(!self.tabs.is_empty() && self.page().path == "local:settings");
         self.ui.set_ledger(panel.layout == Layout::Ledger);
         self.ui.set_detail(panel.layout == Layout::Detail);
         self.ui.set_state_label(panel.status.clone().into());
@@ -358,6 +367,7 @@ struct App {
     windows: HashMap<Id, Surface>,
     main: Id,
     tray: Option<shell::Tray>,
+    start_hidden: bool,
     api: Api,
     session: Option<Session>,
     vault: Vault,
@@ -405,6 +415,10 @@ impl App {
                     self.store.purge();
                 }
                 self.session = None;
+                if restoring && let Some(hwnd) = shell::handle(win.ui.window()) {
+                    shell::visible(hwnd, true);
+                }
+                self.start_hidden = false;
                 win.message(error.text());
                 return;
             }
@@ -577,7 +591,10 @@ impl App {
     fn local(&mut self, id: Id, path: &str) {
         let mut p = match path {
             "local:downloads" => downloads(&self.downloads),
-            "local:settings" => admin::settings(&self.prefs, self.tray.is_some()),
+            "local:settings" => {
+                self.paint_settings();
+                admin::settings()
+            }
             _ => Panel::new("实时输出", "离开本页时自动解除订阅"),
         };
         if path == "local:watch" {
@@ -633,10 +650,6 @@ impl App {
                 }
             }
             Cmd::Folder(path) => shell::folder(&path),
-            Cmd::Prefs(pref) => {
-                self.prefs = pref;
-                self.update_prefs(id)
-            }
             Cmd::Theme(hex) => {
                 self.prefs.color = hex;
                 self.update_prefs(id)
@@ -740,6 +753,72 @@ impl App {
             }
         }
     }
+    fn paint_settings(&self) {
+        use startup::Mode;
+        let registration = startup::read();
+        let mode = registration.unwrap_or_default();
+        let prefs = &self.prefs;
+        let settings = DesktopOptions {
+            registered: mode != Mode::Off,
+            hidden: mode == Mode::Tray,
+            startup_error: registration.err().unwrap_or_default().into(),
+            has_tray: self.tray.is_some(),
+            tray: prefs.tray,
+            popup: prefs.popup,
+            sound: prefs.sound,
+            voice: prefs.voice,
+            volume: prefs.volume.min(100).into(),
+            quiet: prefs.quiet_nights,
+            reduce: prefs.reduced_motion,
+        };
+        for w in self.windows.values() {
+            w.ui.set_options(settings.clone());
+        }
+    }
+    fn preference(&mut self, id: Id, key: &str, value: i32) {
+        use startup::Mode;
+        let Some(w) = self.windows.get_mut(&id) else {
+            return;
+        };
+        let Some(session) = self.session.as_ref() else {
+            return;
+        };
+        if w.tabs.is_empty() || w.page().path != "local:settings" || w.form.is_some() {
+            return;
+        }
+        let enabled = value != 0;
+        if key == "startup" || key == "hidden" {
+            let result = match key {
+                "startup" => startup::set(if enabled { Mode::Window } else { Mode::Off }),
+                _ if startup::read().is_ok_and(|m| m != Mode::Off) && self.tray.is_some() => {
+                    startup::set(if enabled { Mode::Tray } else { Mode::Window })
+                }
+                _ => Err("请先开启自启动，并确认系统托盘可用。"),
+            };
+            if let Err(reason) = result {
+                w.message(reason);
+            }
+            self.paint_settings();
+            return;
+        }
+        let mut prefs = self.prefs.clone();
+        match key {
+            "sound" => prefs.sound = enabled,
+            "quiet" => prefs.quiet_nights = enabled,
+            "volume" => prefs.volume = value.clamp(0, 100) as u8,
+            "popup" => prefs.popup = enabled,
+            "voice" => prefs.voice = enabled,
+            "reduce" => prefs.reduced_motion = enabled,
+            "tray" if self.tray.is_some() => prefs.tray = enabled,
+            _ => return,
+        }
+        if self.store.save_prefs(&session.scope(), &prefs) {
+            self.prefs = prefs;
+        } else {
+            w.message("保存失败，请检查本机存储空间和权限。");
+        }
+        self.paint_settings();
+    }
     fn update_prefs(&mut self, id: Id) {
         let saved = self
             .store
@@ -826,7 +905,7 @@ impl App {
                 self.pulse_at = Instant::now();
                 self.load(id, true);
             }
-            "search" => w.ui.invoke_focus_search(),
+            "search" if !w.ui.get_settings() => w.ui.invoke_focus_search(),
             "cycle" => {
                 w.index = (w.index + 1) % w.tabs.len();
                 self.select(id)
@@ -835,7 +914,19 @@ impl App {
                 let i = w.index as i32;
                 self.handle(Action::Tab(id, i, true))
             }
-            "preview" => match self.speaker.say("中文语音已就绪，任务有进展时会提醒你。")
+            "chime" | "preview" if self.prefs.volume == 0 => {
+                w.message("提醒音量为零，请先调高音量。")
+            }
+            "chime" => {
+                let tx = self.tx.clone();
+                let volume = self.prefs.volume;
+                self.runtime.spawn_blocking(move || {
+                    let _ = tx.send(Action::SoundResult(id, alerts::chime(volume)));
+                });
+            }
+            "preview" => match self
+                .speaker
+                .say("中文语音已就绪，任务有进展时会提醒你。", self.prefs.volume)
             {
                 Ok(_) => w.message("已请求系统播放中文语音。"),
                 Err(_) => w.message("请在 Windows 语言设置中安装简体中文语音包。"),
@@ -901,6 +992,10 @@ impl App {
             {
                 if id == self.main {
                     self.tray = shell::Tray::new(hwnd, self.tx.clone());
+                    if self.start_hidden {
+                        self.start_hidden = false;
+                        shell::visible(hwnd, self.tray.is_none());
+                    }
                 } else {
                     shell::hook_child(hwnd)
                 }
@@ -1018,7 +1113,13 @@ impl App {
                 w.message(&notice.text);
                 w.ui.set_has_link(true);
             }
-            if self.prefs.voice && self.speaker.say(&notice.text).is_err() {
+            use chrono::Timelike;
+            let audible = self.prefs.audible(chrono::Local::now().hour());
+            let volume = self.prefs.volume;
+            if audible && self.prefs.sound {
+                self.runtime.spawn_blocking(move || alerts::chime(volume));
+            }
+            if audible && self.prefs.voice && self.speaker.say(&notice.text, volume).is_err() {
                 w_message(
                     &mut self.windows,
                     self.main,
@@ -1276,6 +1377,16 @@ impl App {
                 }
             }
             Action::Tool(id, key) => self.tool(id, &key),
+            Action::Preference(id, key, value) => self.preference(id, &key, value),
+            Action::SoundResult(id, ok) => {
+                if let Some(w) = self.windows.get_mut(&id) {
+                    w.message(if ok {
+                        "已播放任务提示音。"
+                    } else {
+                        "无法播放提示音，请检查 Windows 音频设备。"
+                    })
+                }
+            }
             Action::Show => shell::visible(
                 shell::handle(self.windows[&self.main].ui.window()).unwrap_or_default(),
                 true,
@@ -1291,6 +1402,7 @@ impl App {
             Action::TaskbarCreated => {
                 if self.tray.as_ref().is_some_and(|t| !t.add()) {
                     self.tray = None;
+                    self.paint_settings();
                     self.handle(Action::Show);
                 }
             }
@@ -1389,7 +1501,9 @@ fn downloads(jobs: &[Download]) -> Panel {
     p
 }
 fn run() -> Result<(), String> {
-    if shell::activate_existing() {
+    let launch = std::env::args_os().nth(1);
+    let background = launch.as_deref().is_some_and(|v| v == "--startup-tray");
+    if shell::activate_existing(!background) {
         return Ok(());
     }
     unsafe {
@@ -1415,6 +1529,10 @@ fn run() -> Result<(), String> {
     let placement = data.join("window.json");
     let (main, window) = Surface::new(&tx, false, &placement)?;
     let tray = None;
+    let start_hidden = background && session.is_some();
+    if start_hidden {
+        window.ui.window().set_minimized(true);
+    }
     let mut app = App {
         updater: update::Center::new(&data),
         runtime,
@@ -1422,6 +1540,7 @@ fn run() -> Result<(), String> {
         windows: HashMap::from([(main, window)]),
         main,
         tray,
+        start_hidden,
         api: Api::new(),
         session,
         vault,

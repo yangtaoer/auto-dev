@@ -192,14 +192,36 @@ html[data-motion=paused] :is(.engine-plane,.phone-rig) { transform: none; scale:
   .engine-pin::after { animation: none; }
 }
 
-/* Desktop edition, between the architecture and handset spreads. */
+/* Windows edition */
 .windows {
   background: radial-gradient(ellipse at 90% 64%, #dec9b5 0%, transparent 56%), #f2f0e9;
   padding-block: clamp(62px,7.4vw,125px);
   color: #252625;
   --story-copper: #94502d;
 }
-.win-spread { display: grid; grid-template-columns: minmax(320px, .81fr) 1.3fr; gap: 7%; align-items: center; }
+.win-spread {
+  display: grid; grid-template-columns: minmax(320px, .84fr) 1.34fr;
+  grid-template-areas: "copy demo" "tour demo"; gap: 26px 6%; align-items: center;
+}
+.win-copy { grid-area: copy; align-self: end; }
+.win-demo { grid-area: demo; min-width: 0; }
+.win-tour { grid-area: tour; align-self: start; }
+.win-tour a {
+  display: block; padding: 14px 0 14px 22px; position: relative;
+  border-top: 1px solid #ccc9bd; color: #52504a;
+}
+.win-tour a::before {
+  position: absolute; content: ""; left: 0; top: 23px; height: 8px; width: 8px;
+  border: 1px solid #948b80; border-radius: 50%; transition: background .25s;
+}
+.win-tour strong { display: block; font-size: clamp(16px,1.25vw,20px); font-weight: 560; line-height: 1.45; }
+.win-tour a:is(:hover, [aria-selected=true]) { color: #221d19; }
+.win-tour a[aria-selected=true]::before { background: #e95317; border-color: #d8430b; }
+.win-tour span { display: block; margin-top: 4px; font-size: 14px; line-height: 1.6; color: #605a51; }
+.win-preview .expand {
+  position: absolute; right: 12px; bottom: 12px; color: #1a1a19;
+  background: #fffef7; border-radius: 50%; box-shadow: 0 0 0 7px #fffef7, 0 1px 12px 7px #2525291c;
+}
 .win-copy h2 { margin: 18px 0; }
 .win-copy .scene-note { color: #55544e; max-width: 26em; }
 .win-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 25px; margin-top: clamp(22px,2.8vw,44px); }
@@ -225,15 +247,25 @@ html[data-motion=paused] :is(.engine-plane,.phone-rig) { transform: none; scale:
 .win-preview { transition: box-shadow .24s; }
 .win-preview:hover { box-shadow: 0 1px 3px #53331844, 0 25px 62px -10px #47322662; }
 @media (max-width: 850px) {
-  .win-spread { grid-template-columns: 1fr; gap: 36px; }
+  .win-spread {
+    grid-template-columns: minmax(0,1fr); grid-template-areas: "copy" "tour" "demo"; gap: 20px;
+  }
+  .win-tour { display: flex; gap: 16px; padding-bottom: 66px; position: relative; }
+  .win-tour a { padding: 12px 0 0; position: static; flex: 1; text-align: center; }
+  .win-tour a[aria-selected=true] { border-color: #e95317; }
+  .win-tour a::before { display: none; }
+  .win-tour a strong { font-size: clamp(13px,3.6vw,17px); }
+  .win-tour span { position: absolute; inset: auto 0 0; height: 56px; font-size: 13px; text-align: left; }
+  .win-tour a[aria-selected=false] span { display: none; }
   .win-copy .scene-note, .win-info { max-width: 100%; }
   .win-copy h2 { margin: 12px 0; }
-  .win-preview { width: 97%; }
+  .win-preview { width: 100%; }
   .win-actions { gap: 9px 16px; }
   .win-actions .button { gap: 9px; padding-inline: 15px; }
 }
 @media (max-width: 400px) {
-  .hero-actions { gap: 17px; }
+  .hero-actions { gap: 13px; }
+  .hero-actions .button { padding-inline: 13px; gap: 7px; font-size: 13px; }
   .hero-actions .hero-link { gap: 6px; font-size: 13px; }
   .masthead-tools .header-download { padding-inline: 10px; gap: 6px; }
   .masthead-tools .motion-toggle { width: 30px; height: 30px; }

@@ -1,0 +1,133 @@
+import { Slider } from "std-widgets.slint";
+import { Studio, Label, Symbol, Pill } from "design.slint";
+
+export struct DesktopOptions {
+    registered: bool, hidden: bool, startup-error: string,
+    tray: bool, has-tray: bool, popup: bool, reduce: bool,
+    sound: bool, voice: bool, quiet: bool, volume: int,
+}
+
+// The switch is controlled by Rust. A failed write must leave the previous state visible.
+component OptionSwitch inherits Rectangle {
+    in property <string> label;
+    in property <string> note;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    in property <bool> reduced;
+    callback change(int);
+    height: 54px;
+    accessible-role: checkbox; accessible-label: label; accessible-checkable: true;
+    accessible-checked: active; accessible-enabled: enabled;
+    accessible-action-default => { flip(); }
+    function flip() { if enabled { change(active ? 0 : 1); } }
+    forward-focus: keyboard;
+    keyboard := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { root.flip(); return accept; }
+            return reject;
+        }
+    }
+    border-width: 1px; border-radius: 9px; border-color: keyboard.has-focus ? Studio.green : transparent;
+    background: hit.has-hover && enabled ? #e3f5ea97 : transparent;
+    opacity: enabled ? 1 : 0.58;
+    VerticalLayout {
+        x: 4px; width: parent.width - 57px; alignment: center; spacing: 3px;
+        Label { text: root.label; font-size: 14px; font-weight: 600; }
+        Label { text: root.note; color: Studio.muted; font-size: 12px; }
+    }
+    Rectangle {
+        width: 39px; height: 22px; border-radius: 11px; x: parent.width - self.width - 4px;
+        background: root.active ? Studio.green : #c8d6d2;
+        animate background { duration: root.reduced ? 0ms : 140ms; }
+        Rectangle {
+            width: 16px; height: 16px; border-radius: 8px; background: white;
+            x: root.active ? 20px : 3px; drop-shadow-color: #12342e2b; drop-shadow-blur: 3px;
+            animate x { duration: root.reduced ? 0ms : 150ms; easing: ease-out; }
+        }
+    }
+    hit := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.flip(); } }
+}
+
+component GroupTitle inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> glyph;
+    in property <bool> warm;
+    spacing: 11px; height: 39px; padding-left: 3px;
+    Rectangle {
+        width: 36px; height: 36px; border-radius: 11px;
+        background: root.warm ? #ffe5d5 : #d4eddf;
+        Symbol { text: root.glyph; font-size: 18px; color: root.warm ? Studio.ember : Studio.green; }
+    }
+    Label { text: root.title; font-weight: 700; font-size: 17px; horizontal-stretch: 1; }
+}
+
+export component DesktopSettings inherits Rectangle {
+    in property <DesktopOptions> options;
+    callback edit(string,int);
+    callback preview(string);
+    private property <bool> stacked: self.width < 745px;
+    private property <length> pane: stacked ? self.width : (self.width - 16px)/2;
+    height: stacked ? 742px : 372px;
+    Rectangle {
+        x: 0px; y: 0px; width: root.pane; height: 356px; border-radius: 18px;
+        background: @linear-gradient(151deg, #e8f8ee, #fffefa 57%);
+        border-color: #cddfd3; border-width: 1px;
+        VerticalLayout {
+            padding: 17px; spacing: 2px; alignment: space-between;
+            GroupTitle { title: "启动与窗口"; glyph: "\u{e7f8}"; }
+            OptionSwitch { label: "开机自启动"; active: root.options.registered;
+                enabled: root.options.startup-error == ""; reduced: root.options.reduce;
+                note: self.enabled ? "登录当前 Windows 账号时打开工作台" : root.options.startup-error;
+                change(v) => { root.edit("startup", v); } }
+            OptionSwitch { label: "自启动时收至托盘"; active: root.options.hidden;
+                enabled: root.options.registered && root.options.has-tray; reduced: root.options.reduce;
+                note: !root.options.registered ? "开启自启动后可用" : "需保持登录，单击托盘图标恢复窗口";
+                change(v) => { root.edit("hidden", v); } }
+            OptionSwitch { label: "关闭后驻留系统托盘"; active: root.options.tray;
+                enabled: root.options.has-tray; reduced: root.options.reduce;
+                note: self.enabled ? "后台接收任务提醒，右键可彻底退出" : "当前系统托盘不可用";
+                change(v) => { root.edit("tray", v); } }
+            OptionSwitch { label: "任务弹窗"; active: root.options.popup; reduced: root.options.reduce;
+                note: "交付、失败或需要处理时显示通知";
+                change(v) => { root.edit("popup", v); } }
+            OptionSwitch { label: "减少动态效果"; active: root.options.reduce; reduced: root.options.reduce;
+                note: "暂停登录短片、角色动画和波纹";
+                change(v) => { root.edit("reduce", v); } }
+        }
+    }
+    Rectangle {
+        x: root.stacked ? 0px : parent.width - self.width;
+        y: root.stacked ? 370px : 0px; width: root.pane; height: 356px; border-radius: 18px;
+        background: @linear-gradient(151deg, #fff3e8, #fffefa 57%);
+        border-color: #ebddc8; border-width: 1px;
+        VerticalLayout {
+            padding: 17px; spacing: 4px; alignment: space-between;
+            GroupTitle { title: "声音与提醒"; glyph: "\u{e767}"; warm: true; }
+            OptionSwitch { label: "任务提示音"; active: root.options.sound; reduced: root.options.reduce;
+                note: "任务状态有变化时播放轻提示音";
+                change(v) => { root.edit("sound", v); } }
+            OptionSwitch { label: "中文语音播报"; active: root.options.voice; reduced: root.options.reduce;
+                note: "只播报任务状态，不朗读需求正文";
+                change(v) => { root.edit("voice", v); } }
+            OptionSwitch { label: "夜间静音"; active: root.options.quiet; reduced: root.options.reduce;
+                note: "22:00 至次日 08:00 暂停提示音和语音";
+                change(v) => { root.edit("quiet", v); } }
+            HorizontalLayout { height: 37px; spacing: 12px; padding-left: 4px; padding-right: 4px;
+                Label { text: "提醒音量"; font-weight: 600; width: 62px; }
+                volume := Slider {
+                    accessible-label: "提醒音量"; minimum: 0; maximum: 100; step: 5;
+                    value: root.options.volume;
+                    released(v) => { root.edit("volume", round(v)); }
+                }
+                Label { text: round(volume.value) + "%"; width: 45px; color: Studio.green;
+                    font-weight: 700; horizontal-alignment: right; }
+            }
+            HorizontalLayout { height: 36px; spacing: 10px; alignment: start; padding-left: 4px; padding-right: 4px;
+                Pill { label: "试听提示音"; glyph: "\u{e768}"; clicked => { root.preview("chime"); } }
+                Pill { label: "试听中文语音"; glyph: "\u{e720}"; clicked => { root.preview("preview"); } }
+            }
+        }
+    }
+    changed options => { volume.value = self.options.volume; }
+}

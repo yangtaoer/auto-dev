@@ -84,7 +84,20 @@ with TestClient(main.app) as client:
     assert windows in links.direct_files and 'href="#windows"' in page.text
     assert catalog[windows]["media_type"] == "application/octet-stream"
     assert catalog[windows]["sha256"] in page.text
-    assert "/assets/windows-workspace.webp" in links.assets
+    assert page.text.index('id="windows"') < page.text.index('id="workflow"')
+    assert f'id="hero-windows" href="./downloads/{windows}" download' in page.text
+    assert f'id="download-windows" href="./downloads/{windows}" download' in page.text
+    assert "media-src 'self'" in page.headers["Content-Security-Policy"]
+    assert "/assets/folded-circuit.webp" in links.assets and 'preload="none"' in page.text
+    assert 'data-src="./assets/folded-circuit.mp4"' in page.text
+    film = client.get("/official/assets/folded-circuit.mp4", headers={"Range":"bytes=0-31"})
+    assert film.status_code == 206 and film.content[4:8] == b"ftyp"
+    assert film.headers["content-type"] == "video/mp4"
+    for shot in ("workspace","settings","update"):
+        path = f"/assets/windows-{shot}.webp"
+        assert f'href=".{path}"' in page.text
+        links.assets.add(path)
+    assert "开机自启动" in page.text and "夜间静音" in page.text
     assert "Slint" in page.text and "WebView2" not in page.text
     assert client.get("/official/downloads/AutoDev.exe").status_code == 404
     assert "原生 IPA 尚未发布" in page.text

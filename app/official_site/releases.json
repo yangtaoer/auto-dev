@@ -1,24 +1,24 @@
 {
-  "version": "1.0-Beta.107",
+  "version": "1.0-Beta.108",
   "packages": {
-    "AutoDev-1.0-Beta.107-Android-debug.apk": {
+    "AutoDev-1.0-Beta.108-Android-debug.apk": {
       "bytes": 98791,
-      "sha256": "d41bec7e373d6c05da84d5349215fede2ae8c28f716ce599a1bc18b2494693d1",
+      "sha256": "3efceb58706b15d5981f666d8ca9f2c9f07c79214ff721651808bdb046dbed03",
       "media_type": "application/vnd.android.package-archive"
     },
-    "AutoDev-1.0-Beta.107-HarmonyOS-unsigned.hap": {
+    "AutoDev-1.0-Beta.108-HarmonyOS-unsigned.hap": {
       "bytes": 116170,
-      "sha256": "8dc38cf8fa43ac0b429695e25dc4333048ec2866bb3a8ed3d536bac25ea948a0",
+      "sha256": "6896ad9c4dbd7359cb228b829649958f4bb2369486b68667246c2cc5db21a174",
       "media_type": "application/octet-stream"
     },
-    "AutoDev-1.0-Beta.107-iOS-Source.zip": {
-      "bytes": 175530,
-      "sha256": "1023a357aa6dfb248e8280b52d9334fd12ba5b521e3ce9544b129eb3b3527f41",
+    "AutoDev-1.0-Beta.108-iOS-Source.zip": {
+      "bytes": 175607,
+      "sha256": "9c9657468a5cbc73a5a2bda76826eb23f561820eab25117dee734a2606971ff7",
       "media_type": "application/zip"
     },
-    "AutoDev-1.0-Beta.107-Windows-x64-Setup.exe": {
-      "bytes": 24812796,
-      "sha256": "90b1061265ea7eda5e8134d43e292e0853f001c8b8d642f1504fc8fc8b02b1ec",
+    "AutoDev-1.0-Beta.108-Windows-x64-Setup.exe": {
+      "bytes": 24879984,
+      "sha256": "879496857484c9c79b5eb95d54f09073ee9ca2f77db3e4da67d850525e6e2984",
       "media_type": "application/octet-stream"
     }
   },
@@ -777,15 +777,35 @@
       "bytes": 12038499,
       "sha256": "d68a323e504d2aa6d7ab3a306a60657b75a699a161a8c5854530f3f09021dc54",
       "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.107-Android-debug.apk": {
+      "bytes": 98791,
+      "sha256": "d41bec7e373d6c05da84d5349215fede2ae8c28f716ce599a1bc18b2494693d1",
+      "media_type": "application/vnd.android.package-archive"
+    },
+    "AutoDev-1.0-Beta.107-HarmonyOS-unsigned.hap": {
+      "bytes": 116170,
+      "sha256": "8dc38cf8fa43ac0b429695e25dc4333048ec2866bb3a8ed3d536bac25ea948a0",
+      "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.107-iOS-Source.zip": {
+      "bytes": 175530,
+      "sha256": "1023a357aa6dfb248e8280b52d9334fd12ba5b521e3ce9544b129eb3b3527f41",
+      "media_type": "application/zip"
+    },
+    "AutoDev-1.0-Beta.107-Windows-x64-Setup.exe": {
+      "bytes": 24812796,
+      "sha256": "90b1061265ea7eda5e8134d43e292e0853f001c8b8d642f1504fc8fc8b02b1ec",
+      "media_type": "application/octet-stream"
     }
   },
   "windows_update": {
-    "version": "1.0-Beta.107",
-    "bytes": 24812796,
-    "sha256": "90b1061265ea7eda5e8134d43e292e0853f001c8b8d642f1504fc8fc8b02b1ec",
-    "media_offset": 13850642,
+    "version": "1.0-Beta.108",
+    "bytes": 24879984,
+    "sha256": "879496857484c9c79b5eb95d54f09073ee9ca2f77db3e4da67d850525e6e2984",
+    "media_offset": 13917772,
     "media_bytes": 10895794,
     "media_sha256": "15d5de36879e80fb123bd3f6684d8bb0616817beafce295dc064d8cd31a28573",
-    "signature": "AQXd+o4bpsYTbMmbbBv2RW2bLiUHmQJQsBFCeoMCIBqqFOUXvd2cS98kudR7d1V9YOKKd70BoBF+f8e+OFwXv8VF5j6vKabd82l4aOXxRXQYXhhdjbxUOabrN1Zs+QnjKurWcKEd5CgV38AdnBwQag08o6+ynXUBDuVHvtr11RqpzPmaNa95/5rMRens141mRJQ5mQ63hqHmwf3aVuKIz3Fi9qMPdQjxMHRi+awJp2sagWbYCY6j4s4jU+nSgaCJ7TLbtxkhX5GWldX/5LRQHts+Qrdt0by2oyI+bbKX6iN+uMaLfUh8vyS22zV0S4W+YgUr5GkUD0+rvGidHEAJ+PFGge4Ajo3zT/dPMwHahszImUh1E4XQUJBpMEaXTgkIovV5luStJ6E4wjMYuRkpyBNlJSi35PUkXMOsVU9SOhO0HNQToEjoWGWfiKyiNeUUs/NckAJ93/VxG/rphoP20dezJsQDtSuY2E+sxd9KHCRLJwrVbbytGhL8fvS6dgEl"
+    "signature": "NNBqmuEUbuosSLIbfirrjRykvq3HKvTxRcfDMm4lmqwfXu+ktFNlXUeqzluu+ErP8eaHdZLSRjo0BOeGnKrc4lF2DFnWevDxUFFEwONC7Gkq7Ni7M/dxYNlYQ3AtL3jUFGkKNpLrBdkOyANq6tGxNQ1acQf+gRxVykDSbingp9vYDGY1QPeBZ4xBnQhGT9NlzEJTSSoNgTdrKaRzV4q5ZEObwswEwvsj+y/m/3FKol19ZzYpLrx+W915JZH+ky+ilWkhP+rUtl2Q0oGy44PC80f+7pkY5Cq8//lDfH/kX8jPR2q8jTVkfwr0hnqY9rnjdWMgM/s+gBgSVELna7Ta2yZ/qygMMVMPasGC4B768utv1Ij2Ofr2Zg5KqJZyuE7lipnY0Vvyq9V4/CNSR3DyzcK9wj08/bL2rW3+h3rxsTtSTbX60mCzwUHNl6CRZe3O/E1HRPX6ug+o/hHaNkVO4XNjm2WNCLpyb3bluROseXo7gbI9GlgkiCfdqytflCFb"
   }
 }

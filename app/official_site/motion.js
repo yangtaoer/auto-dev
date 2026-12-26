@@ -30,6 +30,53 @@ function lazyScene(canvas, load, applyView) {
   };
 }
 
+// The geometry, moving reflection and turntable are rendered together in Blender.
+// Scrubbing seeks the original frames. No frame decoding while offscreen.
+function brandFilm(art) {
+  const video = art.querySelector("video");
+  let playing = false;
+  let drag = null;
+  let failed = false;
+
+  function sync() {
+    if (!playing || drag || failed) {
+      video.pause();
+      return;
+    }
+    if (!video.hasAttribute("src")) video.src = video.dataset.src;
+    video.play().catch((error) => {
+      // Interruption by a scroll or a dialog is normal. Keep the still on autoplay denial.
+      if (error.name !== "AbortError") art.classList.remove("film-ready");
+    });
+  }
+  video.addEventListener("playing", () => art.classList.add("film-ready"));
+  video.addEventListener("error", () => {
+    failed = true;
+    art.classList.remove("film-ready");
+  });
+  art.addEventListener("pointerdown", (event) => {
+    if (!playing || !event.isPrimary || event.button !== 0 || !Number.isFinite(video.duration)) return;
+    drag = { id: event.pointerId, x: event.clientX, time: video.currentTime };
+    art.setPointerCapture(event.pointerId);
+    sync();
+  });
+  art.addEventListener("pointermove", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const dx = (event.clientX - drag.x) / art.clientWidth;
+    video.currentTime = ((drag.time / video.duration + dx) % 1 + 1) % 1 * video.duration;
+  });
+  art.addEventListener("lostpointercapture", () => { drag = null; sync(); });
+
+  return {
+    setActive(active) {
+      if (playing === active) return;
+      playing = active;
+      if (!active) drag = null;
+      sync();
+    },
+  };
+}
+
 export function createMotionScenes() {
   const root = document.documentElement;
   const masthead = document.querySelector(".masthead");
@@ -41,26 +88,21 @@ export function createMotionScenes() {
   const downloads = document.getElementById("download");
   const phone = downloads.querySelector(".mobile-crop");
   const sections = [hero, product, architecture, downloads];
-  const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
   const observed = "IntersectionObserver" in window;
   let active = false;
   let scrollFrame = 0;
   let heroVisible = false;
   let engineVisible = false;
   let exit = 0;
-  let pointerX = 0;
-  let pointerY = 0;
   let phase = 0;
 
-  const copper = lazyScene(document.getElementById("hero-loop"),
-    () => import("./copper-loop.js?v=51").then((module) => module.createCopperLoop),
-    (scene) => scene.setView(exit, pointerX, pointerY));
+  const film = brandFilm(art);
   const optics = lazyScene(document.getElementById("engine-optics"),
     () => import("./architecture-scene.js?v=52").then((module) => module.createArchitectureScene),
     (scene) => scene.setStage(phase));
 
   function syncScenes() {
-    copper.setActive(active && heroVisible);
+    film.setActive(active && heroVisible);
     optics.setActive(active && engineVisible);
   }
 
@@ -89,7 +131,6 @@ export function createMotionScenes() {
     architecture.style.setProperty("--engine-zoom", (.973 + arrival * .027).toFixed(4));
     architecture.style.setProperty("--engine-lift", ((1 - arrival) * 12).toFixed(1) + "px");
     downloads.style.setProperty("--metal-travel", ((travel(phoneBox) - .5) * Math.min(18, phoneBox.height * .025)).toFixed(1) + "px");
-    copper.updateView();
   }
 
   function queueScroll() {
@@ -109,17 +150,6 @@ export function createMotionScenes() {
     for (const node of [...sections, art, relay]) visibility.observe(node);
   }
 
-  hero.addEventListener("pointermove", (event) => {
-    if (!active || !finePointer.matches) return;
-    const box = hero.getBoundingClientRect();
-    pointerX = clamp((event.clientX - box.left) / box.width) * 2 - 1;
-    pointerY = clamp((event.clientY - box.top) / box.height) * 2 - 1;
-    copper.updateView();
-  });
-  hero.addEventListener("pointerleave", () => {
-    pointerX = pointerY = 0;
-    copper.updateView();
-  });
   window.addEventListener("scroll", queueScroll, { passive: true });
   window.addEventListener("resize", queueScroll);
   if ("ResizeObserver" in window) new ResizeObserver(queueScroll).observe(document.body);
