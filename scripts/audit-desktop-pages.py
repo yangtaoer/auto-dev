@@ -246,13 +246,21 @@ def review(ui, role, password, ids, db, captured):
 
         preview("model-options", main.model_settings.current()["model"])
         visit("admin-stories", "需求助手", "审阅对话")
-        visit("story-review", "审阅对话", "管理员只读视图")
+        visit("story-review", "审阅对话", "管理员只读审阅")
         preview("story-filter", "筛选")
         visit("story-review-detail", "【", "只读")
+        assert (
+            not ui.find("发送") and not ui.find("添加附件") and not ui.find("编辑草稿")
+        )
         visit("admin-qa", "系统问答", "审阅对话")
-        visit("qa-review", "审阅对话", "管理员只读视图")
+        visit("qa-review", "审阅对话", "管理员只读审阅")
         preview("qa-filter", "筛选")
         visit("qa-review-detail", "交付文件说明", "管理员只读审阅")
+        assert (
+            not ui.find("发送")
+            and not ui.find("上传附件")
+            and not ui.find("重命名与分组")
+        )
         return
     visit("runners", "执行器", "执行器状态")
     ui.press_last("关闭")
@@ -295,7 +303,7 @@ def review(ui, role, password, ids, db, captured):
     for i, value in enumerate(
         ["导出字段核对", "导出清单需要按栏目显示", "项目交付列表", "列名显示正确"], 1
     ):
-        ui.enter(i, value)
+        ui.enter(i - 5, value)
     ui.press_last("保存")
     wait(
         lambda: db.row("SELECT id FROM story_drafts WHERE title LIKE '%导出字段核对%'")
@@ -306,7 +314,9 @@ def review(ui, role, password, ids, db, captured):
         for node in ui.nodes()
         if node.ControlTypeName == "TabItemControl"
     )
-    preview("story-dialog", "继续对话")
+    editor = next(e for e in ui.edits() if "需求描述或补充内容" in e.Name)
+    editor.GetValuePattern().SetValue("还需要补充自动化验收条件")
+    shot("story-dialog", "调研")
     preview("story-import", "导入 TFS")
     preview("story-check", "核对创建")
     visit("qa", "系统问答", "交付文件说明")
@@ -314,7 +324,9 @@ def review(ui, role, password, ids, db, captured):
     preview("qa-new", "新建会话")
     preview("qa-search", "搜索会话")
     visit("chat", "交付文件说明", "上传附件")
-    preview("question", "提问")
+    editor = next(e for e in ui.edits() if "问题或绘图描述" in e.Name)
+    editor.GetValuePattern().SetValue("还有哪些注意事项？")
+    shot("question", "生成图片")
     preview("qa-edit", "重命名与分组")
     visit("daily-new", "每日填报", "设置工作身份")
     visit("daily-profile", "设置工作身份", "工时")

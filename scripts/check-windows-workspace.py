@@ -6,6 +6,7 @@ Requires the Python server dependencies, Pillow and uiautomation.
 from __future__ import annotations
 
 import argparse
+from _ctypes import COMError
 import ctypes
 from contextlib import contextmanager
 import os
@@ -34,7 +35,13 @@ PORT = 28941
 def wait(fn, timeout=14):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        result = fn()
+        try:
+            result = fn()
+        except COMError as err:
+            # A conversation poll can replace an automation node mid-read.
+            if err.hresult != -2147220991:
+                raise
+            result = None
         if result:
             return result
         time.sleep(0.15)
@@ -344,11 +351,11 @@ def test(root, exe, out):
             ui.click("编辑草稿")
             ui.expect("保存")
             ui.shot("story-form")
-            assert len(ui.edits()) == 5
-            ui.enter(1, "任务对话验收")
-            ui.enter(2, "导出时需要按照栏目显示")
-            ui.enter(3, "项目交付列表")
-            ui.enter(4, "列名显示正确")
+            assert len(ui.edits()) >= 4
+            ui.enter(-4, "任务对话验收")
+            ui.enter(-3, "导出时需要按照栏目显示")
+            ui.enter(-2, "项目交付列表")
+            ui.enter(-1, "列名显示正确")
             ui.press_last("保存")
             ui.expect("任务对话验收")
             wait(
@@ -362,10 +369,9 @@ def test(root, exe, out):
             ui.click("新建会话")
             ui.click("开始")
             ui.expect("上传附件")
-            ui.click("提问")
-            ui.expect("问题或绘图描述")
-            ui.enter(-1, "请说明项目交付需要哪些步骤")
-            ui.press_last("发送")
+            editor = next(e for e in ui.edits() if "问题或绘图描述" in e.Name)
+            editor.GetValuePattern().SetValue("请说明项目交付需要哪些步骤")
+            ui.click("发送")
             wait(lambda: db.row("select id from project_qa_turns"))
             ui.shot("qa")
             print("Q&A turn persisted", flush=True)

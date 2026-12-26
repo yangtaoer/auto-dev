@@ -3,6 +3,7 @@ mod admin;
 mod alerts;
 mod api;
 mod assistants;
+mod conversation;
 mod daily;
 mod motion;
 mod shell;
@@ -56,6 +57,9 @@ enum Action {
     Tab(Id, i32, bool),
     Key(Id, &'static str),
     Tool(Id, String),
+    Compose(Id, bool),
+    CopyLine(Id, i32),
+    Composed(Id, u64, conversation::Response),
     Preference(Id, String, i32),
     SoundResult(Id, bool),
     Pick(Id, i32, bool),
@@ -106,6 +110,7 @@ struct Surface {
     tabs: Vec<Page>,
     index: usize,
     panel: Panel,
+    notebook: conversation::Notebook,
     filtered: Vec<usize>,
     form: Option<Rc<Dialog>>,
     next: Option<Next>,
@@ -122,6 +127,7 @@ impl Surface {
         placement: &std::path::Path,
     ) -> Result<(Id, Self), String> {
         let ui = Desk::new().map_err(|e| e.to_string())?;
+        ui.on_matches(|label, q| label.to_lowercase().contains(&q.trim().to_lowercase()));
         ui.set_secondary(child);
         ui.set_caption(shell::TITLE.into());
         ui.set_prefix(
@@ -159,6 +165,14 @@ impl Surface {
         let sender = tx.clone();
         ui.on_tool(move |name| {
             let _ = sender.send(Action::Tool(id, name.to_string()));
+        });
+        let sender = tx.clone();
+        ui.on_compose(move |file| {
+            let _ = sender.send(Action::Compose(id, file));
+        });
+        let sender = tx.clone();
+        ui.on_copy_line(move |i| {
+            let _ = sender.send(Action::CopyLine(id, i));
         });
         let sender = tx.clone();
         ui.on_preference(move |name, value| {
@@ -201,6 +215,7 @@ impl Surface {
                 tabs: vec![],
                 index: 0,
                 panel: Panel::new("", ""),
+                notebook: conversation::Notebook::default(),
                 filtered: vec![],
                 form: None,
                 next: None,
@@ -503,6 +518,7 @@ impl App {
         w.seq += 1;
         w.pending = false;
         w.watcher = None;
+        w.notebook.cleared(&w.ui);
         w.tabs.clear();
         w.next = None;
         w.close_form();
@@ -527,7 +543,11 @@ impl App {
     }
     fn go(&mut self, id: Id, page: Page) {
         let w = self.windows.get_mut(&id).unwrap();
-        if let Some(pos) = w.tabs.iter().position(|t| t.path == page.path) {
+        let family = conversation::Family::parse(&page.path);
+        if let Some(pos) = w.tabs.iter().position(|t| {
+            t.path == page.path
+                || (family.is_some() && conversation::Family::parse(&t.path) == family)
+        }) {
             w.tabs[pos] = page;
             w.index = pos
         } else {
@@ -544,6 +564,8 @@ impl App {
         self.stop_watcher(id);
         let w = self.windows.get_mut(&id).unwrap();
         w.close_form();
+        let path = w.page().path.clone();
+        w.notebook.select(&w.ui, &path);
         w.ui.set_search("".into());
         w.ui.invoke_top();
         w.ui.set_tabs(strings(w.tabs.iter().map(Page::tab_label)));
@@ -551,7 +573,16 @@ impl App {
         let nav = routes(self.session.as_ref().unwrap().admin);
         w.ui.set_selected(
             nav.iter()
-                .position(|(n, _)| n.title == w.page().name)
+                .position(|(n, _)| {
+                    n.title == w.page().name
+                        || match conversation::Family::parse(&path) {
+                            Some(
+                                conversation::Family::Story | conversation::Family::StoryReview,
+                            ) => n.title == "需求助手",
+                            Some(_) => n.title == "系统问答",
+                            None => false,
+                        }
+                })
                 .map_or(-1, |i| i as i32),
         );
         w.render(Panel::new(&w.page().name, ""));
@@ -580,12 +611,14 @@ impl App {
         w.ui.set_busy(show);
         w.pending = true;
         let api = self.api.clone();
-        self.spawn(async move { api.get(&page.path).await }, move |r| {
-            Action::Page(id, seq, r)
-        });
+        self.spawn(
+            async move { conversation::fetch(&api, &page.path, show).await },
+            move |r| Action::Page(id, seq, r),
+        );
     }
     fn cached(&mut self, id: Id) {
         let w = self.windows.get_mut(&id).unwrap();
+        w.ui.set_room(ChatData::default());
         let session = self.session.as_ref().unwrap();
         let page = w.page();
         if let Some((saved, v)) = self.store.read(session, &page.path) {
@@ -1253,6 +1286,7 @@ impl App {
                         }
                         let w = self.windows.get_mut(&id).unwrap();
                         let message = e.text();
+                        w.ui.set_room(ChatData::default());
                         w.render(Panel::new(&w.page().name, &message));
                         w.message(message)
                     }
@@ -1266,7 +1300,14 @@ impl App {
                             self.local(id, "local:watch");
                         } else if let Some(session) = &self.session {
                             self.store.save(session, &w.page().path, &data);
-                            let panel = (w.page().draw)(&data, session);
+                            let mut panel = (w.page().draw)(&data, session);
+                            let path = w.page().path.clone();
+                            if let Some(interval) =
+                                w.notebook.show(&w.ui, &path, &mut panel, &data, session)
+                            {
+                                w.tabs[w.index].interval = interval;
+                                w.due = Instant::now() + Duration::from_secs(interval);
+                            }
                             w.render(panel);
                         }
                     }
@@ -1394,6 +1435,94 @@ impl App {
                     }
                 }
             }
+            Action::Compose(id, attach) if self.interactive(id) => {
+                let w = self.windows.get_mut(&id).unwrap();
+                if self.offline {
+                    w.message("连接恢复后再发送。");
+                    return;
+                }
+                let target = match w.notebook.target(&w.ui, attach) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        w.message(e);
+                        return;
+                    }
+                };
+                let file = if attach {
+                    let Some(path) =
+                        shell::choose_file(shell::handle(w.ui.window()).unwrap_or_default(), None)
+                    else {
+                        return;
+                    };
+                    Some(path)
+                } else {
+                    None
+                };
+                w.seq += 1;
+                let seq = w.seq;
+                // Use the same in-flight guard as native forms. A second click
+                // or a stale polling response cannot supersede a submission.
+                w.next = Some(Rc::new(|_| Cmd::None));
+                w.pending = false;
+                w.ui.set_sending(true);
+                w.ui.set_busy(true);
+                w.message("");
+                let (api, prompt, special, project) = (
+                    self.api.clone(),
+                    w.ui.get_prompt().trim().to_string(),
+                    w.ui.get_special_mode(),
+                    w.ui.get_project_index(),
+                );
+                self.spawn(
+                    target.submit(api, prompt, special, project, file),
+                    move |res| Action::Composed(id, seq, res),
+                );
+            }
+            Action::Composed(id, seq, res) => {
+                let Some(w) = self.windows.get_mut(&id).filter(|w| w.seq == seq) else {
+                    return;
+                };
+                w.next = None;
+                w.ui.set_busy(false);
+                w.ui.set_sending(false);
+                let error = match res.result {
+                    Err(Error::Unauthorized) => {
+                        self.clear("登录已失效，请重新登录。");
+                        return;
+                    }
+                    Err(e) => Some(e.text()),
+                    Ok(_) => {
+                        if !res.attached {
+                            w.ui.set_answer_index(-1);
+                            w.ui.set_prompt("".into());
+                            w.ui.set_special_mode(false);
+                        }
+                        None
+                    }
+                };
+                if let Some((story, key)) = res.created {
+                    let dest = if story {
+                        assistants::story(&key)
+                    } else {
+                        assistants::chat(&key, false)
+                    };
+                    w.notebook.transfer(&w.ui, &dest.path);
+                    self.go(id, dest);
+                } else {
+                    self.load(id, true);
+                }
+                if let Some(error) = error {
+                    w_message(&mut self.windows, id, &error)
+                }
+            }
+            Action::CopyLine(id, n) if self.interactive(id) => {
+                let w = self.windows.get_mut(&id).unwrap();
+                match w.notebook.copy(&w.ui, n) {
+                    Ok(()) => w.message("消息已复制"),
+                    Err(error) => w.message(error),
+                }
+            }
+            Action::Compose(..) | Action::CopyLine(..) => {}
             Action::Filter(id) => {
                 if let Some(w) = self.windows.get_mut(&id) {
                     w.filter();

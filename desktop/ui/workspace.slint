@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Label, Studio, Pill, Symbol, Orange, Badge, Input, Stat, Nav, FieldData, RowData, Volume } from "design.slint";
 import { UpgradeSheet, UpdateBadge } from "upgrades.slint";
+import { Dialogue,ChatData } from "conversation.slint";
 import { DesktopSettings, DesktopOptions } from "settings.slint";
 import { Sheet } from "forms.slint";
 import { Login } from "login.slint";
@@ -61,6 +62,14 @@ export component Desk inherits Window {
     in property <bool> sending;
     in-out property <[FieldData]> fields;
     in-out property <string> search;
+    in property <ChatData> room;
+    in-out property <string> prompt;
+    in-out property <bool> special-mode;
+    in-out property <int> project-index;
+    in-out property <int> answer-index:-1;
+    pure callback matches(string,string)->bool;
+    callback compose(bool);
+    callback copy-line(int);
     callback login(string, string, bool);
     callback navigate(int);
     callback switch-tab(int);
@@ -74,7 +83,10 @@ export component Desk inherits Window {
     callback filter(string);
     callback submit();
     public function top() { list.content-y = 0; }
-    public function focus-search() { keyword.focus-input(); }
+    private property <int> search-pulse;
+    public function focus-search() {
+        if root.room.key!="" {root.search-pulse+=1;}else{keyword.focus-input();}
+    }
     public function clear-password() { login-pane.clear-password(); }
 
     in property <string> initial;
@@ -166,6 +178,8 @@ export component Desk inherits Window {
             Label { text: "已离线，显示本机缓存。恢复连接后自动同步，写入操作已暂停。";
                 font-size: 13px; color: #874615; horizontal-alignment: center; }
         }
+        Rectangle {
+            VerticalLayout { visible: root.room.key=="";
         HorizontalLayout {
             height: root.dashboard ? 74px : (root.narrow ? 70px : 78px); padding-top: 15px; spacing: 9px;
             if root.dashboard: Rectangle {
@@ -298,6 +312,19 @@ export component Desk inherits Window {
                 }
             }
         }
+            }
+            if root.room.key!="": Dialogue {
+                y: 10px; height:parent.height - 10px; width:parent.width; data:root.room;
+                search-pulse:root.search-pulse;
+                prompt <=> root.prompt; mode <=> root.special-mode;project-index <=> root.project-index;
+                answer-index <=> root.answer-index; sending:root.sending || root.busy;offline:root.offline;
+                matches(label,q)=>{root.matches(label,q)}
+                compose(file)=>{root.compose(file);}
+                copy(i)=>{root.copy-line(i);}
+                reload=>{root.tool("refresh");}
+                fire(item)=>{if item.button {root.run(item.slot);}else{root.pick(item.slot);}}
+            }
+        }
         HorizontalLayout { height: 35px;
             Label { text: root.busy ? "正在同步…" : root.offline ? "离线只读" : root.dashboard && root.available <= 900px ? root.subtitle : "AutoDev  ·  Windows";
                 color: #587269; font-size: 11px; }
@@ -323,7 +350,7 @@ export component Desk inherits Window {
     }
     if root.message != "" && root.signed-in: Rectangle {
         width: min(460px,root.width - 32px); height: 80px;
-        x: root.width - self.width - 18px; y: root.dialog-title == "" ? root.height - 99px : 15px;
+        x: root.width - self.width - 18px; y: root.dialog-title == "" && root.room.key=="" ? root.height - 99px : 15px;
         background: #173e36; border-radius: 11px;
         drop-shadow-offset-y: 6px; drop-shadow-blur: 18px; drop-shadow-color: #12353133;
         HorizontalLayout { padding: 14px; spacing: 12px;

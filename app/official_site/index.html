@@ -13,10 +13,10 @@
   <link rel="icon" type="image/png" sizes="512x512" href="/static/brand/autodev-app-icon.png">
   <link rel="preload" as="image" href="./assets/folded-circuit.webp" fetchpriority="high">
   <link rel="preload" as="font" type="font/woff2" href="./assets/instrument-sans-latin.woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=108">
-  <link rel="stylesheet" href="./exhibits.css?v=108">
-  <link rel="stylesheet" href="./story.css?v=53">
-  <script type="module" src="./site.js?v=108"></script>
+  <link rel="stylesheet" href="./style.css?v=111">
+  <link rel="stylesheet" href="./exhibits.css?v=111">
+  <link rel="stylesheet" href="./story.css?v=111">
+  <script type="module" src="./site.js?v=111"></script>
   <title>AutoDev · 自主研发交付平台</title>
 </head>
 <body id="top">
@@ -43,7 +43,7 @@
         <h1 id="hero-title"><span class="hero-name" lang="en">AutoDev</span><span class="hero-name-cn">自主研发交付平台</span></h1>
         <p>提交 TFS 需求，跟进代码审查与构建。<br>交付完成，直接在 Windows 桌面查收。</p>
         <div class="hero-actions">
-          <a class="button button-light" id="hero-windows" href="https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com/autodev-static/v1/windows/e46f321006011b89aa2691e22bed7a815854cf6fdc2bf296652e98d27f11106a/AutoDev-1.0-Beta.110-Windows-x64-Setup.exe" download>
+          <a class="button button-light" id="hero-windows" href="https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com/autodev-static/v1/windows/a1c4243b84bd620c287b2ffbf7384c7fb33d2a2c2df2050171add4ac371e98ea/AutoDev-1.0-Beta.111-Windows-x64-Setup.exe" download>
             <svg width="16" height="16" viewBox="0 0 17 17" fill="currentColor" aria-hidden="true"><path d="M0 0h8v8H0zm9 0h8v8H9zM0 9h8v8H0zm9 0h8v8H9z"/></svg>
             下载 Windows 版 <i class="icon down" aria-hidden="true"></i>
           </a>
@@ -55,15 +55,15 @@
     <section class="windows section" id="windows" aria-labelledby="windows-title">
       <div class="frame win-spread">
         <div class="win-copy">
-          <p class="case-line"><span>Windows 10 / 11</span><i aria-hidden="true"></i>x64 &nbsp;·&nbsp; 1.0-Beta.110</p>
+          <p class="case-line"><span>Windows 10 / 11</span><i aria-hidden="true"></i>x64 &nbsp;·&nbsp; 1.0-Beta.111</p>
           <h2 id="windows-title">桌面工作台</h2>
-          <p class="scene-note">管理员和项目经理使用原账号登录。提交需求、跟进任务、查收产物，都在一个原生窗口里。</p>
+          <p class="scene-note">管理员和项目经理用原账号登录。边聊边完善需求，切换会话、核对交付，留在同一个工作台。</p>
           <div class="win-actions">
-            <a class="button button-dark" id="download-windows" href="https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com/autodev-static/v1/windows/e46f321006011b89aa2691e22bed7a815854cf6fdc2bf296652e98d27f11106a/AutoDev-1.0-Beta.110-Windows-x64-Setup.exe" download>
+            <a class="button button-dark" id="download-windows" href="https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com/autodev-static/v1/windows/a1c4243b84bd620c287b2ffbf7384c7fb33d2a2c2df2050171add4ac371e98ea/AutoDev-1.0-Beta.111-Windows-x64-Setup.exe" download>
               <svg width="16" height="16" viewBox="0 0 17 17" fill="currentColor" aria-hidden="true"><path d="M0 0h8v8H0zm9 0h8v8H9zM0 9h8v8H0zm9 0h8v8H9z"/></svg>
               下载 Windows 版 <i class="icon down" aria-hidden="true"></i>
             </a>
-            <a class="text-link" id="windows-backup" href="./downloads/AutoDev-1.0-Beta.110-Windows-x64-Setup.exe" download>备用下载</a>
+            <a class="text-link" id="windows-backup" href="./downloads/AutoDev-1.0-Beta.111-Windows-x64-Setup.exe" download>备用下载</a>
             <a class="text-link" href="#download">获取移动版 <i class="icon down" aria-hidden="true"></i></a>
           </div>
           <details class="win-info">
@@ -72,7 +72,7 @@
             <p>Beta.106 及更早版本需先退出托盘，再安装一次新版。此后点击顶栏升级图标或在「设置 → 在线升级」下载更新，确认重启后会沿用当前目录和登录偏好。</p>
             <p>按 Ctrl + , 打开桌面设置。开机自启动默认关闭。登录凭据由 Windows 保存，任务快照加密保留最多 7 天。</p>
             <p>应用内更新会验证发布签名和文件摘要。独立安装包暂未做 Windows 代码签名，可用 Get-FileHash 核对 SHA-256。</p>
-            <code id="windows-sha256">e46f321006011b89aa2691e22bed7a815854cf6fdc2bf296652e98d27f11106a</code>
+            <code id="windows-sha256">a1c4243b84bd620c287b2ffbf7384c7fb33d2a2c2df2050171add4ac371e98ea</code>
           </details>
         </div>
         <div class="win-demo">
@@ -84,17 +84,24 @@
             </a>
           </div>
         </div>
-        <div class="win-tour" role="tablist" aria-label="桌面功能预览" aria-orientation="vertical">
+        <div class="win-tour" role="tablist" aria-label="桌面功能预览" aria-orientation="horizontal">
           <a href="./assets/windows-workspace.webp" id="win-tab-0" role="tab" aria-selected="true" aria-controls="win-view">
             <strong>任务看板</strong><span>正在执行的任务优先显示，可另开窗口对照详情。</span>
           </a>
-          <a href="./assets/windows-settings.webp" id="win-tab-1" role="tab" aria-selected="false" aria-controls="win-view">
+          <a href="./assets/windows-stories.webp" id="win-tab-1" role="tab" aria-selected="false" aria-controls="win-view">
+            <strong>需求助手</strong><span>左侧回看历史，中间继续对话，右侧随时核对需求草稿和验收条件。</span>
+          </a>
+          <a href="./assets/windows-qa.webp" id="win-tab-2" role="tab" aria-selected="false" aria-controls="win-view">
+            <strong>系统问答</strong><span>直接提问，附上项目资料，再沿着上一轮回答追问。</span>
+          </a>
+          <a href="./assets/windows-settings.webp" id="win-tab-3" role="tab" aria-selected="false" aria-controls="win-view">
             <strong>启动与声音</strong><span>开机自启动、托盘驻留、中文播报和夜间静音，按需开启。</span>
           </a>
-          <a href="./assets/windows-update.webp" id="win-tab-2" role="tab" aria-selected="false" aria-controls="win-view">
+          <a href="./assets/windows-update.webp" id="win-tab-4" role="tab" aria-selected="false" aria-controls="win-view">
             <strong>在线升级</strong><span>顶栏出现升级图标后，点击下载并确认重启，保留原目录和登录偏好。</span>
           </a>
         </div>
+        <p class="win-description" aria-live="polite">正在执行的任务优先显示，可另开窗口对照详情。</p>
       </div>
     </section>
 
@@ -188,7 +195,7 @@
           <div class="phone-rig" id="tour-view" role="tabpanel" aria-labelledby="tour-tab-0">
             <img class="studio-photo" src="./assets/mobile-atelier.webp" width="1860" height="809" loading="lazy" alt="">
             <a class="handset" data-enlarge="phone" href="./assets/tour-submit.webp" aria-label="放大提交任务">
-              <img id="tour-image" class="actual-screen" src="./assets/tour-submit.webp" width="780" height="1560" loading="lazy" alt="手机提交任务，TFS 需求编号为 2048">
+              <img id="tour-image" class="actual-screen" src="./assets/tour-submit.webp" width="780" height="1760" loading="lazy" alt="手机提交任务，TFS 需求编号为 2048">
             </a>
           </div>
         </div>
@@ -200,17 +207,17 @@
               <summary aria-label="获取 HarmonyOS 版">HarmonyOS <i class="icon outward" aria-hidden="true"></i></summary>
               <div class="platform-content">
                 <h3>HarmonyOS 版</h3>
-                <div class="release-choice"><h4>HarmonyOS 4.2</h4><p>使用兼容 APK 安装 AutoDev。</p><a class="button button-dark" href="./downloads/AutoDev-1.0-Beta.110-Android-debug.apk" download>下载兼容 APK <i class="icon down" aria-hidden="true"></i></a></div>
-                <div class="release-choice"><h4>HarmonyOS 5.0 及以上</h4><p>原生版暂未开放直接安装。可使用手机工作台，或获取未签名的开发包。</p><div class="sheet-links"><a href="/mobile/">打开手机工作台</a><a href="./downloads/AutoDev-1.0-Beta.110-HarmonyOS-unsigned.hap" download>下载 HAP 开发包</a></div></div>
+                <div class="release-choice"><h4>HarmonyOS 4.2</h4><p>使用兼容 APK 安装 AutoDev。</p><a class="button button-dark" href="./downloads/AutoDev-1.0-Beta.111-Android-debug.apk" download>下载兼容 APK <i class="icon down" aria-hidden="true"></i></a></div>
+                <div class="release-choice"><h4>HarmonyOS 5.0 及以上</h4><p>原生版暂未开放直接安装。可使用手机工作台，或获取未签名的开发包。</p><div class="sheet-links"><a href="/mobile/">打开手机工作台</a><a href="./downloads/AutoDev-1.0-Beta.111-HarmonyOS-unsigned.hap" download>下载 HAP 开发包</a></div></div>
               </div>
             </details>
-            <a class="platform-option platform-direct" id="download-apk" href="./downloads/AutoDev-1.0-Beta.110-Android-debug.apk" download aria-label="下载 Android 版 APK">Android <i class="icon down" aria-hidden="true"></i></a>
+            <a class="platform-option platform-direct" id="download-apk" href="./downloads/AutoDev-1.0-Beta.111-Android-debug.apk" download aria-label="下载 Android 版 APK">Android <i class="icon down" aria-hidden="true"></i></a>
             <details class="platform-option">
               <summary aria-label="获取 iOS 版">iOS <i class="icon outward" aria-hidden="true"></i></summary>
               <div class="platform-content">
                 <h3>iOS 版</h3>
                 <div class="release-choice"><h4>主屏幕网页版</h4><p>原生 IPA 尚未发布。用 Safari 打开工作台，选择「分享 → 添加到主屏幕」。</p><a class="button button-dark" href="/mobile/">打开手机工作台 <i class="icon outward" aria-hidden="true"></i></a></div>
-                <div class="sheet-links"><a href="./downloads/AutoDev-iOS-Web-App.mobileconfig">下载主屏幕描述文件</a><a href="./downloads/AutoDev-1.0-Beta.110-iOS-Source.zip" download>下载 Xcode 工程</a></div>
+                <div class="sheet-links"><a href="./downloads/AutoDev-iOS-Web-App.mobileconfig">下载主屏幕描述文件</a><a href="./downloads/AutoDev-1.0-Beta.111-iOS-Source.zip" download>下载 Xcode 工程</a></div>
               </div>
             </details>
           </div>

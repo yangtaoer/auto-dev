@@ -1,8 +1,8 @@
-import { createMotionScenes } from "./motion.js?v=108";
+import { createMotionScenes } from "./motion.js?v=111";
 import { createDeliveryStory } from "./story.js?v=54";
 
 const byId = (id) => document.getElementById(id);
-const asset = (frame) => "./assets/" + frame.file + ".webp";
+const asset = (frame) => window.officialAsset?.(frame.file + ".webp") || "./assets/" + frame.file + ".webp";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const effects = createMotionScenes();
 const story = createDeliveryStory(byId("workflow"));
@@ -13,6 +13,8 @@ const preferenceKey = "autodev-official-motion";
 
 const desktopFrames = [
   { file: "windows-workspace", title: "Windows 原生工作台", alt: "Windows 版任务总览，项目经理查看进行中的任务和交付进展" },
+  { file: "windows-stories", title: "需求助手", alt: "Windows 上的需求对话、待确认问题和同步草稿" },
+  { file: "windows-qa", title: "系统问答", alt: "Windows 上的历史会话、多轮项目问答和常驻输入框" },
   { file: "windows-settings", title: "启动与声音", alt: "桌面设置，开机自启动、托盘、任务提示音、语音与夜间静音开关" },
   { file: "windows-update", title: "在线升级", alt: "客户端检查新版本，校验文件，确认后重启安装" },
   { file: "tour-desktop", title: "任务总览", alt: "团队任务总览，需求卡片显示任务编号、当前进展和执行阶段" },
@@ -150,16 +152,13 @@ const winTabs = [...windowsRoot.querySelectorAll('[role="tab"]')];
 const windowsTour = {
   root: windowsRoot, index: 0, count: winTabs.length,
   render(index) {
+    const selected = winTabs[index];
+    windowsRoot.querySelector(".win-description").textContent = selected.querySelector("span").textContent;
+    selected.parentElement.scrollLeft = selected.offsetLeft - (selected.parentElement.clientWidth - selected.offsetWidth) / 2;
     showScreen(windowsRoot, windowsRoot.querySelector(".win-screen"), byId("win-view"),
       winTabs, index, desktopFrames[index]);
   },
 };
-const compactWindows = matchMedia("(max-width: 850px)");
-function syncWindowsTabs() {
-  winTabs[0].parentElement.setAttribute("aria-orientation", compactWindows.matches ? "horizontal" : "vertical");
-}
-compactWindows.addEventListener("change", syncWindowsTabs);
-syncWindowsTabs();
 bindTabs(winTabs, windowsTour);
 windowsTour.render(0);
 
@@ -256,7 +255,7 @@ document.querySelectorAll("[data-enlarge]").forEach((link) => {
     event.preventDefault();
     lightbox.dataset.gallery = isDesk ? "desk" : "phone";
     slides = isDesk
-      ? (windowsRoot.contains(link) ? desktopFrames.slice(0, 3) : desktopFrames.slice(3))
+      ? (windowsRoot.contains(link) ? desktopFrames.slice(0, winTabs.length) : desktopFrames.slice(winTabs.length))
       : mobileGallery;
     thumbnails.replaceChildren(...slides.map((frame, index) => {
       const button = document.createElement("button");

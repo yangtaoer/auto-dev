@@ -19,6 +19,7 @@ from pathlib import Path
 from hashlib import sha256
 from html.parser import HTMLParser
 import plistlib
+import json
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from app import main
@@ -72,8 +73,32 @@ with TestClient(main.app) as client:
         revalidated = client.get(path, headers={"If-None-Match": fresh.headers["etag"]})
         assert revalidated.status_code == 304 and revalidated.headers["cache-control"] == "no-cache", path
     assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
+    # Validate the live OSS URLs as well as every self-hosted fallback. The
+    # public catalog remains same-origin so updates are backward compatible.
+    site=main.OFFICIAL_SITE
+    local=main.official_assets.document(site,False).body.decode()
+    active=main.official_assets.document(site,True)
+    assert active.body==page.content or not main.settings.ui_media_enabled
+    assets=json.loads((site/"oss.json").read_text("utf8"))["files"]
+    origin=f"{main.official_assets.ORIGIN}/{main.official_assets.PREFIX}/{main.official_assets.revision(assets)}/"
+    html=active.body.decode()
+    assert len(assets)==25 and 'official.css' in assets and 'official.js' in assets
+    with patch.object(main.official_assets,"sources",return_value="changed"):
+        assert main.official_assets.document(site,True).body.decode()==local
+    assert all(f'src="./assets/{name}"' not in html for name in main.official_assets.MEDIA)
+    assert f'href="./downloads/AutoDev-{main.app.version}-Android-debug.apk"' in html
+    assert all(f'id="win-tab-{i}"' in html for i in range(5))
+    assert f'data-official-root="{origin}"' in html
+    assert f'src="{origin}official.js"' in html and f'href="{origin}official.css"' in html
+    assert origin + "official.js" in active.csp and "'unsafe-inline'" not in active.csp
+    for name in main.official_assets.MEDIA:
+        assert origin+"assets/"+name in html or name in {"tour-admin.webp"}
+        assert sha256((site/"assets"/name).read_bytes()).hexdigest()==assets["assets/"+name]
+    for name in main.official_assets.downloads(main._official_catalog)+[main.official_assets.PROFILE]:
+        assert f'href="{origin}downloads/{name}"' in html
+    assert 'href="./downloads/' in html and local.count('id="win-tab-')==5
     links = Links()
-    links.feed(page.text)
+    links.feed(local)
     assert links.chapter_links == links.chapters == ["story-intake", "story-validation", "story-receipt"]
     profile_name = "AutoDev-iOS-Web-App.mobileconfig"
     catalog = client.get("/official/releases.json").json()["packages"]
@@ -93,14 +118,14 @@ with TestClient(main.app) as client:
     assert f'id="download-windows" href="{primary}" download' in page.text
     assert f'id="windows-backup" href="{origin}" download' in page.text
     assert "media-src 'self'" in page.headers["Content-Security-Policy"]
-    assert "/assets/folded-circuit.webp" in links.assets and 'preload="none"' in page.text
-    assert 'data-src="./assets/folded-circuit.mp4"' in page.text
+    assert "/assets/folded-circuit.webp" in links.assets and 'preload="none"' in local
+    assert 'data-src="./assets/folded-circuit.mp4"' in local
     film = client.get("/official/assets/folded-circuit.mp4", headers={"Range":"bytes=0-31"})
     assert film.status_code == 206 and film.content[4:8] == b"ftyp"
     assert film.headers["content-type"] == "video/mp4"
-    for shot in ("workspace","settings","update"):
+    for shot in ("workspace","stories","qa","settings","update"):
         path = f"/assets/windows-{shot}.webp"
-        assert f'href=".{path}"' in page.text
+        assert f'href=".{path}"' in local
         links.assets.add(path)
     assert "开机自启动" in page.text and "夜间静音" in page.text
     assert "Slint" in page.text and "WebView2" not in page.text

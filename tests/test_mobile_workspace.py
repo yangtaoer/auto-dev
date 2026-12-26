@@ -47,8 +47,14 @@ def check(response, status):
                     assert "App 版本" in page.text and 'href="/official/#download"' in page.text
                 official = client.get("/official/").text
                 assert 'id="download"' in official
+                from app import main
+                import json
+                dist = main.official_assets
+                manifest = json.loads((main.OFFICIAL_SITE / "oss.json").read_text("utf8"))
+                mirror = f"{dist.ORIGIN}/{dist.PREFIX}/{dist.revision(manifest['files'])}/"
                 for package in ("Android-debug.apk", "HarmonyOS-unsigned.hap", "iOS-Source.zip"):
-                    assert f'href="./downloads/AutoDev-{app.version}-{package}"' in official
+                    base = "./" if package.endswith(".apk") or not main.settings.ui_media_enabled else mirror
+                    assert f'href="{base}downloads/AutoDev-{app.version}-{package}"' in official
         ''')
 
     def test_mobile_login_persists_and_authenticates_the_shared_workspaces(self):

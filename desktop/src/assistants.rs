@@ -71,7 +71,7 @@ fn start_story(list: Choices, key: &str) -> Cmd {
         },
     )
 }
-fn story(id: &str) -> Page {
+pub(crate) fn story(id: &str) -> Page {
     let url = format!("/api/stories/{id}");
     Page::new("需求草稿",url.clone(),move|v,_|{
         let mut p=Panel::new(s(v,"title"),line([s(v,"project"),format!("修订 {}",s(v,"revision")),when(v)]));
@@ -83,12 +83,6 @@ fn story(id: &str) -> Page {
         }else if !s(v,"created_item").is_empty(){
             p.btn("发起研发",tasks::new_task(s(v,"created_item")));p.btn("查看 TFS",Cmd::Website(s(v,"item_url")));
         }else if !yes(v,"locked"){
-            let j=jobs.clone();let version=rev.clone();
-            p.btn("继续对话",form("与需求助手对话","已上传的待处理附件将随问题一起提交。","发送",vec![
-                field("text","需求描述或补充内容","").kind("body"),
-                select("kind","处理方式",choices(&[("ask","整理需求"),("research","调研项目资料")]),"")],move|a|{
-                Ok(save(Method::POST,&j,json!({"id":new_id(),"revision":version,"kind":a.string("kind"),"text":a.string("text")})))
-            }));
             let questions=arr(v,"pending");
             if !questions.is_empty(){
                 let fields=questions.iter().enumerate().map(|(i,q)|field(&i.to_string(),text(q),"").kind("body")).collect::<Vec<_>>();
@@ -108,7 +102,6 @@ fn story(id: &str) -> Page {
             p.btn("编辑草稿",form("编辑需求","保留版本校验，避免覆盖其他终端的修改。","保存",fields,move|a|{
                 Ok(save(Method::PATCH,&edit,json!({"revision":version,"resolved":a.on("resolved"),"document":{"title":a.string("title"),"background":a.string("background"),"scope":a.string("scope"),"checks":a.lines("checks")}})))
             }));
-            p.btn("添加附件",upload(Method::POST,format!("{url}/assets?revision={rev}"),V::Null));
             let j=jobs.clone();let version=rev.clone();
             p.btn("导入 TFS",form("导入用户情景","请核对当前草稿和导入的用户情景。","导入",vec![field("item","TFS 编号","")],move|a|{
                 if a.number("item")<=0{return Err("请输入有效的 TFS 编号".into())}
@@ -317,7 +310,7 @@ fn chats(search: String, offset: i64) -> Page {
         },
     )
 }
-fn chat(id: &str, review: bool) -> Page {
+pub(crate) fn chat(id: &str, review: bool) -> Page {
     let url = format!("{QA}/{id}");
     let path = if review {
         format!("/api/project-qa/review/conversations/{id}")
@@ -329,14 +322,6 @@ fn chat(id: &str, review: bool) -> Page {
         let mut p=Panel::new(s(conversation,"title"),if review{"管理员只读审阅"}else{"新消息与处理进度自动同步"});
         let mut attachments=arr(v,"draft_assets").iter().collect::<Vec<_>>();
         if !review{
-            let target=format!("{url}/turns");
-            let ids=attachments.iter().map(|a|s(a,"id")).collect::<Vec<_>>();
-            let project=s(conversation,"project_key");
-            p.btn("提问",form("向系统提问","待发送的附件将一起提交。","发送",vec![field("q","问题或绘图描述","").kind("body"),check("img","生成图片",false)],move|f|{
-                if ids.is_empty()&&f.string("q").is_empty(){return Err("请填写问题或添加附件".into())}
-                Ok(save(Method::POST,&target,json!({"id":new_id(),"question":f.string("q"),"assets":ids,"imagegen":f.on("img"),"project_key":project})))
-            }));
-            p.btn("上传附件",upload(Method::PUT,format!("{url}/assets/{}",new_id()),V::Null));
             let c=conversation.clone();let target=url.clone();
             p.btn("重命名与分组",get(QA,move|result|{
                 let mut groups=vec![(String::new(),"不分组".to_string())];groups.extend(options(arr(result,"groups"),"id","name"));
@@ -373,7 +358,7 @@ fn chat(id: &str, review: bool) -> Page {
         p.empty=if review {"这段会话还没有问答记录。"}else{"点击「提问」开始会话。"}.into();p
     }).auto(if review{0}else{6})
 }
-fn reviews(story_review: bool, offset: i64, owner: String, search: String) -> Page {
+pub(crate) fn reviews(story_review: bool, offset: i64, owner: String, search: String) -> Page {
     let base = if story_review {
         "/api/stories/review/conversations"
     } else {

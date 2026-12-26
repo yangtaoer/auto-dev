@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import html
 import hmac
-import plistlib
 import re
 import secrets
 import sqlite3
@@ -75,7 +74,7 @@ from .services.delivery_sql import JOINT_SQL_BUNDLE_NAME, delivery_script_proble
 from .services.blocker_summary import summarize_blocker
 from .services import task_execution, task_start_mail
 from .services.tfs import TfsClient, recoverable_preflight_failure
-from .services import windows_distribution
+from .services import official_assets, windows_distribution
 from .services import business_logic_diagrams, project_learning, model_settings, release_coordination, stage_recovery, task_controls, task_workbench, request_followups, ui_preferences, ui_media
 from .services.system_release_catalog import PackageTarget, ReleaseTarget, TargetKey
 
@@ -97,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.110",
+    version="1.0-Beta.111",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -109,6 +108,7 @@ templates = Jinja2Templates(directory=ROOT / "app" / "templates")
 templates.env.globals.update(ui_media_url=ui_media.url, ui_media_bundle=ui_media.bundle)
 OFFICIAL_SITE = ROOT / "app" / "official_site"
 _official_catalog = json.loads((OFFICIAL_SITE / "releases.json").read_text(encoding="utf-8"))
+OFFICIAL_DOCUMENT = official_assets.document(OFFICIAL_SITE, settings.ui_media_enabled)
 OFFICIAL_PACKAGES = {**_official_catalog["archive"], **_official_catalog["packages"]}
 
 
@@ -125,10 +125,7 @@ async def measure_read(request: Request, call_next):
             response.headers["Cache-Control"] = "no-cache"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'none'; img-src 'self'; media-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; "
-            "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
-        )
+        response.headers["Content-Security-Policy"] = OFFICIAL_DOCUMENT.csp
     if request.method == "GET" and (path.startswith("/api/") or path == "/"):
         timing = f"app;dur={(time.perf_counter()-started)*1000:.2f}"
         cache = response.headers.get("X-AutoDev-Cache")
@@ -3201,31 +3198,8 @@ def download_artifact(
 
 @app.get("/official/downloads/AutoDev-iOS-Web-App.mobileconfig", include_in_schema=False)
 def official_ios_web_clip() -> Response:
-    clip = {
-        "PayloadType": "com.apple.webClip.managed",
-        "PayloadVersion": 1,
-        "PayloadIdentifier": "com.yangtaoer.autodev.webclip.bookmark",
-        "PayloadUUID": "9C265E65-2431-4493-95B5-BACDB7210B0C",
-        "PayloadDisplayName": "AutoDev",
-        "Label": "AutoDev",
-        "URL": "https://auto.yangtaoer.com.cn/mobile/",
-        "Icon": (ROOT / "app/static/brand/apple-touch-icon.png").read_bytes(),
-        "FullScreen": True,
-        "IsRemovable": True,
-    }
-    profile = {
-        "PayloadType": "Configuration",
-        "PayloadVersion": 1,
-        "PayloadIdentifier": "com.yangtaoer.autodev.webclip",
-        "PayloadUUID": "F5CC39A0-DD3A-41EB-8AD8-846B8E773152",
-        "PayloadDisplayName": "AutoDev · 主屏幕网页版",
-        "PayloadDescription": "在主屏幕添加打开 AutoDev 手机工作台的图标。",
-        "PayloadOrganization": "AutoDev",
-        "PayloadRemovalDisallowed": False,
-        "PayloadContent": [clip],
-    }
     return Response(
-        plistlib.dumps(profile), media_type="application/x-apple-aspen-config",
+        official_assets.web_clip((ROOT / "app/static/brand/apple-touch-icon.png").read_bytes()), media_type="application/x-apple-aspen-config",
         headers={"Content-Disposition": 'attachment; filename="AutoDev-iOS-Web-App.mobileconfig"'},
     )
 
@@ -3314,6 +3288,18 @@ def mobile_update(response: Response, platform: Literal["android", "web"] = "and
         return {"update": None}
     return {"update": {**update, "download_path": f"/official/downloads/{filename}",
                        "sha256": package["sha256"], "bytes": size}}
+
+
+@app.api_route("/official/", methods=["GET", "HEAD"], include_in_schema=False)
+@app.api_route("/official/index.html", methods=["GET", "HEAD"], include_in_schema=False)
+def official_entry(request: Request) -> Response:
+    doc = OFFICIAL_DOCUMENT
+    headers = {"ETag": doc.etag}
+    tags = [token.strip().removeprefix("W/") for token in request.headers.get("if-none-match", "").split(",")]
+    if doc.etag in tags or "*" in tags:
+        return Response(status_code=304, headers=headers)
+    headers["Content-Length"] = str(len(doc.body))
+    return Response(doc.body if request.method=="GET" else b"", headers=headers, media_type="text/html")
 
 
 app.mount("/official", StaticFiles(directory=OFFICIAL_SITE, html=True), name="official_site")

@@ -1,0 +1,30 @@
+{
+  "files": {
+    "assets/autodev-app-icon.png": "8d099f791bfddae4dc33d24b8c651b9e364f3bfd5951606ff699e80e1046e5ab",
+    "assets/core-exploded.webp": "a36ccd45aff8fb0fbc27295441022520f73a0448c271ac7654250fdfaf36560a",
+    "assets/desk-atelier.webp": "59fce64b6d30a124abb3103ff3ce600bacf244c9aa09418b360c2f31533ddb97",
+    "assets/desk-delivery.webp": "33991c3f45b65f8d9ad5c8767446b6c02a2b9f7213c7c2c10f33913feb231155",
+    "assets/desk-execution.webp": "ca605ac48100664142c1df60b3e29aef7d8379606f5425e7c68c230836f92e00",
+    "assets/folded-circuit.mp4": "a0a30477769ec6195e436efb4dd0fda79eec12bbd58896997f25ad350c5d8fad",
+    "assets/folded-circuit.webp": "77625c3e8b0d6a22950a19626415d12349dd4a8c2fb9cbcaecced72870815060",
+    "assets/mark.png": "0122da79320c2c67285ca83380dcb029e84cea7c0f558624bc41cd5613967909",
+    "assets/mobile-atelier.webp": "01c8c74143426560bb0808964123499a8515ce387dada5ec2f376352de030749",
+    "assets/receipt-studio.webp": "ae43178b3fa0df0b527a011b13675ac2ed9f611f9d9b0e10c6aceedfcef03141",
+    "assets/tour-admin.webp": "ff2ae21e8053d8beb2f814f58f9697bfe46129d66c5a070ac6da83334485efb9",
+    "assets/tour-board.webp": "e054935fd806fa23f0f922c02082044779c2761ff06ee814422f589d53f5153b",
+    "assets/tour-delivery.webp": "34edc088a2aeeb17523d2d433415f80a7ae7678121606eb0fc325cd7f5fcf900",
+    "assets/tour-desktop.webp": "ab6a56f6d22400a71c0beb2b9e85b0efc6bd58755c4b25d2e97bdd7ea29bb07d",
+    "assets/tour-submit.webp": "c721f920c786cc5c00eec4ef8e6b03f1f91b84cb035887fb377cb514a9c11715",
+    "assets/windows-qa.webp": "cdcbfc2a96b382e44d4691c6c99153338360c76ae3ce973e5d7cff45f9ef6365",
+    "assets/windows-settings.webp": "373312a1015b14c6c006afcb25843b6daa189bb5817f19cb18cf8bfa5c63fd05",
+    "assets/windows-stories.webp": "78ccc8acb6e70a953f4bd729240fae3efa2488d39800122a76bea412a820a4a0",
+    "assets/windows-update.webp": "93269ad4a0fbd47c20f73f8711326043da7244fde295ba783e691d8ec285b864",
+    "assets/windows-workspace.webp": "4cbaad39235a5eff45f6968580933544cd8e87fad40e585c3bbb69ce97363c86",
+    "downloads/AutoDev-1.0-Beta.111-HarmonyOS-unsigned.hap": "8eb08e42010047aaef47cf18f06718488805f8a7d18e74dccb7d7508a149c0b2",
+    "downloads/AutoDev-1.0-Beta.111-iOS-Source.zip": "759cda6d0151aeedf9775ef9a1de06343754c354e4899ae41450427201ea25a1",
+    "downloads/AutoDev-iOS-Web-App.mobileconfig": "a2d197fda3e65377feb4bd3c7d17c971809002f5003a2ed0925986f700e8e1c8",
+    "official.css": "7b84478d9a96ef8aaa7de20108a58821408120170d1e0ea07bf0d76ce0afd1af",
+    "official.js": "f3ace30cbaca9de7e9f3dc8836d150c250a6bdec0216b10dd1ec150577ded580"
+  },
+  "source": "4c426bd94d53879a95aded573213408144f976550b8906a1407a52e622e0f199"
+}
