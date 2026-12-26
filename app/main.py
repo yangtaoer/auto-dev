@@ -75,6 +75,7 @@ from .services.delivery_sql import JOINT_SQL_BUNDLE_NAME, delivery_script_proble
 from .services.blocker_summary import summarize_blocker
 from .services import task_execution, task_start_mail
 from .services.tfs import TfsClient, recoverable_preflight_failure
+from .services import windows_distribution
 from .services import business_logic_diagrams, project_learning, model_settings, release_coordination, stage_recovery, task_controls, task_workbench, request_followups, ui_preferences, ui_media
 from .services.system_release_catalog import PackageTarget, ReleaseTarget, TargetKey
 
@@ -96,7 +97,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.109",
+    version="1.0-Beta.110",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -3278,7 +3279,12 @@ def desktop_update() -> dict:
             return {"update": None}
     except OSError:
         return {"update": None}
-    return {"update": update}
+    # Legacy clients deny unknown fields in the signed manifest. The optional
+    # top-level hint selects a pinned origin and cannot override a URL.
+    result = {"update": update}
+    if _official_catalog.get("windows_oss") == windows_distribution.public_url(update["version"],package["sha256"]):
+        result["windows_oss"] = True
+    return result
 
 
 @app.get("/api/mobile/update", include_in_schema=False)

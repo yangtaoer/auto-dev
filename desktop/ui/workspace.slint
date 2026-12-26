@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Label, Studio, Pill, Symbol, Orange, Badge, Input, Stat, Nav, FieldData, RowData, Volume } from "design.slint";
-import { UpgradeSheet } from "upgrades.slint";
+import { UpgradeSheet, UpdateBadge } from "upgrades.slint";
 import { DesktopSettings, DesktopOptions } from "settings.slint";
 import { Sheet } from "forms.slint";
 import { Login } from "login.slint";
@@ -25,7 +25,10 @@ export component Desk inherits Window {
     in property <bool> offline;
     in property <bool> busy;
     in property <string> version;
-    in property <bool> new-version;
+    in property <string> update-version;
+    private property <bool> new-version: update-version != "";
+    private property <bool> icon-upgrade: root.available < 1000px;
+    private property <length> update-width: !root.new-version ? 0px : root.icon-upgrade ? 43px : 115px;
     in property <string> update-heading;
     in property <string> update-details;
     in property <string> update-button;
@@ -115,7 +118,7 @@ export component Desk inherits Window {
                 if !root.use-summary: HorizontalLayout {
                     spacing: 5px; alignment: start;
                     for name[i] in root.tabs: Rectangle {
-                        width: min(158px, (root.available - (root.narrow ? 190px : 407px) - 5px * root.tabs.length) / max(1, root.tabs.length));
+                        width: min(158px, (root.available - (root.narrow ? 190px : 407px) - root.update-width - 5px * root.tabs.length) / max(1, root.tabs.length));
                         height: 36px; border-radius: 11px; clip: true;
                         background: root.tab == i ? #e0eee4 : tab-hit.has-hover ? #eaf2ea : transparent;
                         accessible-role: AccessibleRole.tab; accessible-label: name;
@@ -150,6 +153,10 @@ export component Desk inherits Window {
                     icon-only: root.narrow || root.use-summary; clicked => { root.tool("detach"); } }
                 Pill { label: "下载"; glyph: "\u{e896}"; height: 35px; quiet: true;
                     icon-only: root.narrow || root.use-summary; clicked => { root.tool("downloads"); } }
+                if root.new-version: UpdateBadge {
+                    target:root.update-version; percent:root.update-percent; compact:root.icon-upgrade;
+                    open => { root.tool("updates"); }
+                }
                 Pill { label: "设置"; glyph: "\u{e713}"; height: 35px; quiet: true;
                     icon-only: root.narrow || root.use-summary; clicked => { root.tool("settings"); } }
             }
@@ -294,7 +301,7 @@ export component Desk inherits Window {
         HorizontalLayout { height: 35px;
             Label { text: root.busy ? "正在同步…" : root.offline ? "离线只读" : root.dashboard && root.available <= 900px ? root.subtitle : "AutoDev  ·  Windows";
                 color: #587269; font-size: 11px; }
-            Label { text: root.new-version ? "" : root.version; color: #587269; horizontal-alignment: right; font-size: 11px; }
+            Label { text: root.version; color: #587269; horizontal-alignment: right; font-size: 11px; }
         }
     }
     login-pane := Login {
@@ -329,10 +336,11 @@ export component Desk inherits Window {
         }
     }
 
-    if root.new-version: Rectangle {
-        x: root.width - 131px; y: root.height - 34px; width: 121px; height: 31px;
-        Pill { label: root.update-percent == 100 ? "重启升级" : root.update-percent >= 0 ? "更新 " + root.update-percent + "%" : "发现新版本";
-            glyph: "\u{e895}"; primary: true; clicked => { root.tool("updates"); } }
+    if root.new-version && !root.signed-in: UpdateBadge {
+        x: parent.width - self.width - 16px; y: 13px;
+        compact: root.height < 670px;
+        target: root.update-version; percent:root.update-percent;
+        open => { root.tool("updates"); }
     }
     if root.update-open: UpgradeSheet {
         heading: root.update-heading; body: root.update-details; button: root.update-button;

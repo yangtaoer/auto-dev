@@ -23,6 +23,7 @@ const TRAY: u32 = WM_APP + 414;
 const RAISE: u32 = WM_APP + 415;
 
 thread_local! {
+    static UPDATE: std::cell::RefCell<String> = const {std::cell::RefCell::new(String::new())};
     static EVENTS: OnceCell<Sender<Action>> = const { OnceCell::new() };
 }
 
@@ -71,6 +72,14 @@ fn menu(hwnd: HWND) -> Option<Action> {
         }
         AppendMenuW(menu, MF_STRING, 1, w!("打开 AutoDev"));
         AppendMenuW(menu, MF_STRING, 2, w!("桌面偏好设置"));
+        let update = UPDATE.with_borrow(|version| {
+            if version.is_empty() {
+                "在线升级".to_owned()
+            } else {
+                format!("可升级至 {version}")
+            }
+        });
+        AppendMenuW(menu, MF_STRING, 4, wide(&update).as_ptr());
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         AppendMenuW(menu, MF_STRING, 3, w!("退出工作台"));
         let mut at = POINT::default();
@@ -91,6 +100,7 @@ fn menu(hwnd: HWND) -> Option<Action> {
             1 => Some(Action::Show),
             2 => Some(Action::Settings),
             3 => Some(Action::Exit),
+            4 => Some(Action::Updates),
             _ => None,
         }
     }
@@ -177,13 +187,41 @@ impl Tray {
         }
     }
 
+    fn tip() -> [u16; 128] {
+        UPDATE.with_borrow(|version| {
+            if version.is_empty() {
+                buffer("AutoDev · 研发工作台")
+            } else {
+                buffer(&format!("AutoDev · 可升级至 {version}"))
+            }
+        })
+    }
+    pub fn set_update(&self, target: &str) {
+        let changed = UPDATE.with_borrow_mut(|previous| {
+            if previous == target {
+                return false;
+            }
+            *previous = target.to_owned();
+            true
+        });
+        if changed {
+            let data = NOTIFYICONDATAW {
+                uFlags: NIF_TIP,
+                szTip: Self::tip(),
+                ..self.data()
+            };
+            unsafe {
+                Shell_NotifyIconW(NIM_MODIFY, &data);
+            }
+        }
+    }
     pub fn add(&self) -> bool {
         unsafe {
             let data = NOTIFYICONDATAW {
                 uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
                 uCallbackMessage: TRAY,
                 hIcon: LoadIconW(GetModuleHandleW(null()), std::ptr::without_provenance(1)),
-                szTip: buffer("AutoDev · 研发工作台"),
+                szTip: Self::tip(),
                 ..self.data()
             };
             Shell_NotifyIconW(NIM_ADD, &data) != 0

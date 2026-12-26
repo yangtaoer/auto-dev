@@ -6,6 +6,11 @@
 }
 .mint-ui.login-body, .mint-ui.login-body * { font-family: var(--ui-font) !important; }
 .mint-ui .login-film video { opacity: 1; transition: none; }
+/* Match the native 1256 / 1920 picture aperture, including the video poster.
+   The unused right field stays outside the stage even on ultra-wide monitors. */
+.mint-ui .login-shell[data-login-layout="delivery-line"] .login-film {
+  clip-path: inset(0 34.584% 0 0);
+}
 .mint-ui .login-panel, .mint-ui .login-shell.is-authenticating .login-panel { background: var(--skin-surface,#fffef9) !important; opacity: 1 !important; }
 .mint-ui .login-panel-logo strong { letter-spacing: -.045em; }
 .mint-ui .login-panel-tagline { letter-spacing: -.025em; font-weight: 500; }

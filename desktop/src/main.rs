@@ -64,6 +64,7 @@ enum Action {
     Close(Id),
     Show,
     Settings,
+    Updates,
     Exit,
     OpenNotice,
     TaskbarCreated,
@@ -1004,6 +1005,9 @@ impl App {
     }
     fn tick(&mut self) {
         if self.updater.tick(&self.runtime) {
+            if let Some(tray) = &self.tray {
+                tray.set_update(self.updater.target());
+            }
             for w in self.windows.values() {
                 self.updater.paint(&w.ui);
             }
@@ -1017,6 +1021,9 @@ impl App {
             {
                 if id == self.main {
                     self.tray = shell::Tray::new(hwnd, self.tx.clone());
+                    if let Some(tray) = &self.tray {
+                        tray.set_update(self.updater.target());
+                    }
                     if self.start_hidden {
                         self.start_hidden = false;
                         shell::visible(hwnd, self.tray.is_none());
@@ -1416,6 +1423,10 @@ impl App {
                 shell::handle(self.windows[&self.main].ui.window()).unwrap_or_default(),
                 true,
             ),
+            Action::Updates => {
+                self.handle(Action::Show);
+                self.tool(self.main, "updates");
+            }
             Action::Settings => {
                 self.handle(Action::Show);
                 self.tool(self.main, "settings");

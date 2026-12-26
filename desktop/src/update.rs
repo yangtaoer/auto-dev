@@ -34,6 +34,9 @@ pub struct Manifest {
     media_bytes: u64,
     media_sha256: String,
     signature: String,
+    // A routing hint cannot select an arbitrary URL or change any signed field.
+    #[serde(skip)]
+    use_oss: bool,
 }
 
 fn version(v: &str) -> Option<(u32, u32, u32)> {
@@ -96,6 +99,16 @@ impl Manifest {
             self.bytes as f64 / 1_000_000.
         )
     }
+    fn mirror(&self) -> String {
+        #[cfg(not(feature = "local-fixture"))]
+        let origin = "https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com";
+        #[cfg(feature = "local-fixture")]
+        let origin = crate::api::ORIGIN;
+        format!(
+            "{origin}/autodev-static/v1/windows/{}/AutoDev-{}-Windows-x64-Setup.exe",
+            self.sha256, self.version
+        )
+    }
     fn local_film(&self, dir: &Path) -> Option<Vec<u8>> {
         let path = dir.join("login.mjpg");
         if fs::metadata(&path).ok()?.len() != self.media_bytes {
@@ -118,6 +131,8 @@ fn client() -> Result<Client, String> {
 #[derive(Deserialize)]
 struct Feed {
     update: Option<Manifest>,
+    #[serde(default)]
+    windows_oss: bool,
 }
 pub async fn check() -> Result<Option<Manifest>, String> {
     let mut response = client()?
@@ -135,11 +150,10 @@ pub async fn check() -> Result<Option<Manifest>, String> {
         }
         bytes.extend_from_slice(&chunk);
     }
-    let info = serde_json::from_slice::<Feed>(&bytes)
-        .map_err(|_| "更新清单格式错误")?
-        .update
-        .ok_or("尚未发布签名更新包")?;
+    let feed = serde_json::from_slice::<Feed>(&bytes).map_err(|_| "更新清单格式错误")?;
+    let mut info = feed.update.ok_or("尚未发布签名更新包")?;
     info.verify()?;
+    info.use_oss = feed.windows_oss;
     Ok((version(&info.version) > version(crate::VERSION.trim())).then_some(info))
 }
 
@@ -168,6 +182,11 @@ async fn read_part(
     let mut res = req.send().await.map_err(|_| "下载连接失败，请检查网络")?;
     if partial {
         let range = format!("bytes {}-{end}/{size}", part.start);
+        // Only a real 200 indicates that the server ignored Range. On an error
+        // response try the other origin without requesting a second full file.
+        if res.status() == StatusCode::OK {
+            return Err("服务器不支持分段更新".into());
+        }
         if res.status() != StatusCode::PARTIAL_CONTENT
             || res
                 .headers()
@@ -175,7 +194,7 @@ async fn read_part(
                 .and_then(|x| x.to_str().ok())
                 != Some(range.as_str())
         {
-            return Err("服务器不支持分段更新".into());
+            return Err("更新分段响应无效".into());
         }
     } else if res.status() != StatusCode::OK {
         return Err("更新文件暂不可用".into());
@@ -224,31 +243,8 @@ pub async fn download(
             progress(percent)
         }
     };
-    let mut reused = 0;
-    let parts = if let Some(mut film) = meta.local_film(&dir) {
-        let start = meta.media_offset;
-        let end = start + meta.media_bytes;
-        match read_part(&http, &url, 0..start, meta.bytes, &report).await {
-            Ok(mut data) => {
-                data.append(&mut film);
-                report(end);
-                data.extend(read_part(&http, &url, end..meta.bytes, meta.bytes, &report).await?);
-                reused = meta.media_bytes;
-                Some(data)
-            }
-            Err(e) if e == "服务器不支持分段更新" => None,
-            Err(e) => return Err(e),
-        }
-    } else {
-        None
-    };
-    let data = match parts {
-        Some(d) => d,
-        None => read_part(&http, &url, 0..meta.bytes, meta.bytes, &report).await?,
-    };
-    if !data.starts_with(b"MZ") || data.len() as u64 != meta.bytes || digest(&data) != meta.sha256 {
-        return Err("更新文件校验失败，原版本未改动".into());
-    }
+    let film = meta.local_film(&dir);
+    let (data, reused) = fetch_installation(&http, &meta, &url, film.as_deref(), &report).await?;
     let mut file = tempfile::Builder::new()
         .prefix("AutoDev-")
         .suffix(".exe")
@@ -263,6 +259,59 @@ pub async fn download(
         sha256: meta.sha256,
         reused,
     })
+}
+
+async fn fetch_installation(
+    http: &Client,
+    meta: &Manifest,
+    original: &str,
+    film: Option<&[u8]>,
+    report: &impl Fn(u64),
+) -> Result<(Vec<u8>, u64), String> {
+    // Never combine bytes from different origins. A bad mirror response or a
+    // checksum failure discards the whole attempt before trying the primary.
+    if meta.use_oss {
+        match fetch_verified(http, meta, &meta.mirror(), film, report).await {
+            Ok(verified) => return Ok(verified),
+            Err(_) => report(0),
+        }
+    }
+    fetch_verified(http, meta, original, film, report).await
+}
+
+async fn fetch_verified(
+    http: &Client,
+    meta: &Manifest,
+    url: &str,
+    film: Option<&[u8]>,
+    report: &impl Fn(u64),
+) -> Result<(Vec<u8>, u64), String> {
+    let mut reused = 0;
+    let parts = if let Some(film) = film {
+        let start = meta.media_offset;
+        let end = start + meta.media_bytes;
+        match read_part(http, url, 0..start, meta.bytes, report).await {
+            Ok(mut data) => {
+                data.extend_from_slice(film);
+                report(end);
+                data.extend(read_part(http, url, end..meta.bytes, meta.bytes, report).await?);
+                reused = meta.media_bytes;
+                Some(data)
+            }
+            Err(e) if e == "服务器不支持分段更新" => None,
+            Err(e) => return Err(e),
+        }
+    } else {
+        None
+    };
+    let data = match parts {
+        Some(d) => d,
+        None => read_part(http, url, 0..meta.bytes, meta.bytes, report).await?,
+    };
+    if !data.starts_with(b"MZ") || data.len() as u64 != meta.bytes || digest(&data) != meta.sha256 {
+        return Err("更新文件校验失败，原版本未改动".into());
+    }
+    Ok((data, reused))
 }
 
 impl Ready {
@@ -320,6 +369,7 @@ pub struct Center {
     serial: u64,
     next: Instant,
     dirty: bool,
+    target: String,
 }
 impl Center {
     pub fn new(home: &Path) -> Self {
@@ -344,12 +394,16 @@ impl Center {
             next: Instant::now(),
             state: State::Idle,
             dirty: true,
+            target: String::new(),
         }
+    }
+    pub fn target(&self) -> &str {
+        &self.target
     }
     fn probe(&mut self, rt: &Runtime) {
         self.state = State::Checking;
         self.dirty = true;
-        self.next = Instant::now() + Duration::from_secs(6 * 3600);
+        self.next = Instant::now() + Duration::from_secs(30 * 60);
         let sender = self.tx.clone();
         rt.spawn(async move {
             let _ = sender.send(Event::Checked(check().await));
@@ -367,9 +421,19 @@ impl Center {
         while let Ok(event) = self.rx.try_recv() {
             self.dirty = true;
             match event {
-                Event::Checked(Ok(Some(m))) => self.state = State::Available(m),
-                Event::Checked(Ok(None)) => self.state = State::Current,
-                Event::Checked(Err(e)) => self.state = State::Failed(e),
+                Event::Checked(Ok(Some(m))) => {
+                    self.target = m.version.clone();
+                    self.state = State::Available(m)
+                }
+                Event::Checked(Ok(None)) => {
+                    self.target.clear();
+                    self.state = State::Current;
+                }
+                Event::Checked(Err(e)) => {
+                    // A transient outage must not erase a previously verified offer.
+                    self.next = Instant::now() + Duration::from_secs(5 * 60);
+                    self.state = State::Failed(e)
+                }
                 Event::Progress(n, p) if n == self.serial => {
                     if let State::Receiving(_, value, _) = &mut self.state {
                         *value = p;
@@ -430,10 +494,7 @@ impl Center {
             ),
             State::Failed(e) => ("暂时无法更新".into(), e.clone(), "重试", -1),
         };
-        ui.set_new_version(matches!(
-            self.state,
-            State::Ready(_) | State::Receiving(..) | State::Available(_)
-        ));
+        ui.set_update_version(self.target.as_str().into());
         ui.set_update_heading(heading.into());
         ui.set_update_details(body.into());
         ui.set_update_button(button.into());
@@ -491,6 +552,64 @@ mod tests {
         signature::{SignatureEncoding, Signer},
     };
     #[test]
+    fn offer_survives_recheck_but_is_cleared_on_current() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut center = Center::new(folder.path());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        center.next = Instant::now() + Duration::from_secs(3600);
+        let mut meta: Manifest = serde_json::from_value(serde_json::json!({
+            "version":"1.2-Beta.3","bytes":1024,"media_offset":320,"media_bytes":100,
+            "sha256":"a".repeat(64),"media_sha256":"b".repeat(64),"signature":"test"
+        }))
+        .unwrap();
+        assert!(!meta.use_oss);
+        meta.use_oss = true;
+        assert!(meta.mirror().ends_with(&format!(
+            "/autodev-static/v1/windows/{}/AutoDev-1.2-Beta.3-Windows-x64-Setup.exe",
+            meta.sha256
+        )));
+        center.tx.send(Event::Checked(Ok(Some(meta)))).unwrap();
+        assert!(center.tick(&rt));
+        assert_eq!(center.target(), "1.2-Beta.3");
+        center
+            .tx
+            .send(Event::Checked(Err("offline".into())))
+            .unwrap();
+        assert!(center.tick(&rt));
+        assert_eq!(center.target(), "1.2-Beta.3");
+        center.tx.send(Event::Checked(Ok(None))).unwrap();
+        assert!(center.tick(&rt));
+        assert!(center.target().is_empty());
+    }
+
+    #[cfg(not(feature = "local-fixture"))]
+    #[tokio::test]
+    #[ignore = "requires an already published OSS mirror and network access"]
+    async fn public_mirror_reassembles_the_signed_installer() {
+        let site = Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/official_site/releases.json");
+        let catalog: serde_json::Value = serde_json::from_slice(&fs::read(site).unwrap()).unwrap();
+        let info: Manifest = serde_json::from_value(catalog["windows_update"].clone()).unwrap();
+        info.verify().unwrap();
+        assert_eq!(info.mirror(), catalog["windows_oss"]);
+        let http = client().unwrap();
+        let url = info.mirror();
+        let start = info.media_offset;
+        let end = start + info.media_bytes;
+        let media = read_part(&http, &url, start..end, info.bytes, &|_| {})
+            .await
+            .unwrap();
+        assert_eq!(digest(&media), info.media_sha256);
+        let (complete, reused) = fetch_verified(&http, &info, &url, Some(&media), &|_| {})
+            .await
+            .unwrap();
+        assert_eq!(reused, info.media_bytes);
+        assert_eq!(digest(&complete), info.sha256);
+    }
+
+    #[test]
     fn versions_are_numeric_and_strict() {
         assert!(version("1.0-Beta.107") > version("1.0-Beta.99"));
         for v in ["v1", "1.0-Beta.01", "1.0-Beta.2/../../x", "1.0-Beta.-2"] {
@@ -509,6 +628,7 @@ mod tests {
         );
         let mut m = Manifest {
             version: "1.2-Beta.3".into(),
+            use_oss: true,
             bytes: 1000,
             sha256: "a".repeat(64),
             media_bytes: 333,

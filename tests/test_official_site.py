@@ -85,8 +85,13 @@ with TestClient(main.app) as client:
     assert catalog[windows]["media_type"] == "application/octet-stream"
     assert catalog[windows]["sha256"] in page.text
     assert page.text.index('id="windows"') < page.text.index('id="workflow"')
-    assert f'id="hero-windows" href="./downloads/{windows}" download' in page.text
-    assert f'id="download-windows" href="./downloads/{windows}" download' in page.text
+    origin = f"./downloads/{windows}"
+    primary = main._official_catalog.get("windows_oss",origin)
+    if primary != origin:
+        assert primary == main.windows_distribution.public_url(main.app.version, catalog[windows]["sha256"])
+    assert f'id="hero-windows" href="{primary}" download' in page.text
+    assert f'id="download-windows" href="{primary}" download' in page.text
+    assert f'id="windows-backup" href="{origin}" download' in page.text
     assert "media-src 'self'" in page.headers["Content-Security-Policy"]
     assert "/assets/folded-circuit.webp" in links.assets and 'preload="none"' in page.text
     assert 'data-src="./assets/folded-circuit.mp4"' in page.text
@@ -138,7 +143,12 @@ with TestClient(main.app) as client:
     path.write_bytes(installer)
     with patch.dict(main.OFFICIAL_PACKAGES, {windows:record}), patch.dict(main._official_catalog,
             {"windows_update":manifest, "packages":{windows:record}}):
-        assert client.get(update_url).json()["update"] == manifest
+        assert client.get(update_url).json()=={"update":manifest}
+        oss=main.windows_distribution.public_url(main.app.version,record["sha256"])
+        with patch.dict(main._official_catalog,{"windows_oss":oss}):
+            assert client.get(update_url).json()=={"update":manifest,"windows_oss":True}
+        with patch.dict(main._official_catalog,{"windows_oss":oss.replace("https://","https://example.invalid/")}):
+            assert client.get(update_url).json()=={"update":manifest}
         url = "/official/downloads/" + windows
         first = client.get(url, headers={"Range": "bytes=0-8"})
         second = client.get(url, headers={"Range": "bytes=13-"})

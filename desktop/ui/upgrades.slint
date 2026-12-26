@@ -1,5 +1,53 @@
 import { Label, Pill, Symbol, Studio, Orange } from "design.slint";
 
+// Native toolbar control. The icon remains visible when the window is too narrow for its caption.
+export component UpdateBadge inherits Rectangle {
+    in property <string> target;
+    in property <int> percent;
+    in property <bool> compact;
+    private property <bool> ready: percent == 100;
+    private property <bool> active: percent >= 0 && !ready;
+    private property <string> caption: ready ? "重启升级" : active ? percent + "%" : "可升级";
+    callback open();
+    width: compact ? 36px : 108px;
+    height: 35px;
+    border-radius: 11px;
+    background: ready ? #d6f2df : hit.has-hover ? #ffe4ce : #fff2e3;
+    border-width: 1px; border-color: keyboard.has-focus ? Studio.green : ready ? #83c4a5 : #f5b985;
+    accessible-role: button;
+    accessible-label: (ready ? "重启升级至 " : active ? "正在下载更新 " + percent + "% " : "可升级至 ") + target;
+    accessible-action-default => { root.open(); }
+    forward-focus: keyboard;
+    keyboard := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { root.open(); return accept; }
+            return reject;
+        }
+    }
+    Path {
+        width: 20px; height: 20px; x: root.compact ? 8px : 12px; y: 8px;
+        viewbox-width: 24; viewbox-height: 24; stroke-width: 2px;
+        stroke: root.ready ? Studio.green : #a84412;
+        commands: root.ready ? "M4 12 L10 18 L20 6" :
+            "M12 17 V3 M5 10 L12 3 L19 10 M3 16 V20 Q3 21 4 21 H20 Q21 21 21 20 V16";
+    }
+    if !root.compact: Label {
+        x: 36px; width: 64px; text: root.caption; font-size: 13px; font-weight: 650;
+        horizontal-alignment: center; color: root.ready ? Studio.green : #893409;
+    }
+    if root.active: Rectangle {
+        height: 3px; x: 6px; y: parent.height - 5px; background: #efdac3; border-radius: 2px;
+        width: parent.width - 12px;
+        Rectangle { x: 0px; width: parent.width * root.percent / 100; background: #e5662d; border-radius: 2px; }
+    }
+    if !root.active: Rectangle {
+        width: 12px; height: 12px; border-radius: 6px; x: parent.width - 9px; y: -3px;
+        background: root.ready ? Studio.green : #ed4b23;
+        border-width: 2px; border-color: Studio.paper;
+    }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+}
+
 export component UpgradeSheet inherits Rectangle {
     in property <string> heading;
     in property <string> body;
