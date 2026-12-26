@@ -1,24 +1,24 @@
 {
-  "version": "1.0-Beta.105",
+  "version": "1.0-Beta.106",
   "packages": {
-    "AutoDev-1.0-Beta.105-Android-debug.apk": {
+    "AutoDev-1.0-Beta.106-Android-debug.apk": {
       "bytes": 98791,
-      "sha256": "3623d83cf5b2099211a514918e3471edec54d375edc45fe8248d8939b482f9c2",
+      "sha256": "440766e9e601ad87b7621d229c466edbe7770a9e6cc4925478b72d7aa8fa6b47",
       "media_type": "application/vnd.android.package-archive"
     },
-    "AutoDev-1.0-Beta.105-HarmonyOS-unsigned.hap": {
+    "AutoDev-1.0-Beta.106-HarmonyOS-unsigned.hap": {
       "bytes": 116170,
-      "sha256": "c78ca60d1e9d66fc52a5f1823039eb0dfe571c53078e3644b434ec7f009b1d57",
+      "sha256": "37c3165b837ca7701e28bd37e6fa07a300d73625395376ddb17e082eb3bb0e04",
       "media_type": "application/octet-stream"
     },
-    "AutoDev-1.0-Beta.105-iOS-Source.zip": {
-      "bytes": 175607,
-      "sha256": "0f7b23bc09b9f0355f2ffa4c20249ce195d904254dfb25416d38319c48898d27",
+    "AutoDev-1.0-Beta.106-iOS-Source.zip": {
+      "bytes": 175529,
+      "sha256": "bef13999197b39deac41cebcd655ea05204e7e65dad5d7542ac669756537d33f",
       "media_type": "application/zip"
     },
-    "AutoDev-1.0-Beta.105-Windows-x64-Setup.exe": {
-      "bytes": 12046794,
-      "sha256": "08b073341060d25301cafd7cc0baa77ca380bfbd09de7d6acab6d9c387bb1203",
+    "AutoDev-1.0-Beta.106-Windows-x64-Setup.exe": {
+      "bytes": 12038499,
+      "sha256": "d68a323e504d2aa6d7ab3a306a60657b75a699a161a8c5854530f3f09021dc54",
       "media_type": "application/octet-stream"
     }
   },
@@ -736,6 +736,26 @@
     "AutoDev-1.0-Beta.104-Windows-x64-Setup.exe": {
       "bytes": 10141248,
       "sha256": "fc73d0a3ac9635b6ef4291f5c420e68cf3d9d0ab28814a54841fccea7efd495c",
+      "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.105-Android-debug.apk": {
+      "bytes": 98791,
+      "sha256": "3623d83cf5b2099211a514918e3471edec54d375edc45fe8248d8939b482f9c2",
+      "media_type": "application/vnd.android.package-archive"
+    },
+    "AutoDev-1.0-Beta.105-HarmonyOS-unsigned.hap": {
+      "bytes": 116170,
+      "sha256": "c78ca60d1e9d66fc52a5f1823039eb0dfe571c53078e3644b434ec7f009b1d57",
+      "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.105-iOS-Source.zip": {
+      "bytes": 175607,
+      "sha256": "0f7b23bc09b9f0355f2ffa4c20249ce195d904254dfb25416d38319c48898d27",
+      "media_type": "application/zip"
+    },
+    "AutoDev-1.0-Beta.105-Windows-x64-Setup.exe": {
+      "bytes": 12046794,
+      "sha256": "08b073341060d25301cafd7cc0baa77ca380bfbd09de7d6acab6d9c387bb1203",
       "media_type": "application/octet-stream"
     }
   }

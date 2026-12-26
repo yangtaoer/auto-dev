@@ -56,9 +56,7 @@
     entry,
     currentDay,
     projectKey,
-    screen = "main",
-    loaded = false,
-    loading = false;
+    screen = "main";
   let records = [],
     prefsParents = {},
     prefProject,
@@ -82,7 +80,10 @@
     box.textContent = message;
     box.dataset.error = bad;
     if (popup.open) $("dialog-error").textContent = message;
-    else if (bad) box.scrollIntoView({ block: "center" });
+    else if (bad) {
+      if (!data?.config.role) box.append(" ", button("重新加载", open));
+      box.scrollIntoView({ block: "center" });
+    }
   };
   function report(error) {
     notice(
@@ -98,7 +99,8 @@
     notice();
     const panel = root.querySelector(".dy-wrap");
     panel.inert = true;
-    $("yes").disabled = true;
+    const confirming = popup.open;
+    if (confirming) $("yes").disabled = true;
     try {
       await fn();
     } catch (e) {
@@ -106,7 +108,7 @@
     } finally {
       busy = false;
       panel.inert = false;
-      if (popup.open && !$("dialog-body").querySelector(".dy-pick")) $("yes").disabled = false;
+      if (confirming && popup.open) $("yes").disabled = false;
     }
   }
   function show(name) {
@@ -176,7 +178,7 @@
   function defaults(role) {
     return {
       role,
-      project_key: data.projects[0]?.project_key || "",
+      project_key: projectKey,
       kind: "任务",
       parents: {},
       time: "17:30",
@@ -193,6 +195,7 @@
     const cards = text("div", "", "dy-pick");
     roles.forEach((role, i) => {
       const pick = button("", () => {
+        if (busy) return;
         chosen = role;
         for (const b of cards.children) b.setAttribute("aria-pressed", String(b === pick));
         $("yes").disabled = false;
@@ -347,9 +350,20 @@
     const params = new URLSearchParams();
     if (day) params.set("day", day);
     if (project) params.set("project_key", project);
-    data = await get("?" + params);
+    if (!data?.config.role) notice("正在加载每日填报…");
+    const next = await get(day || project ? "?" + params : "");
+    if (
+      !Array.isArray(next?.projects) ||
+      next.projects.some((p) => !p?.project_key) ||
+      !next.config ||
+      !next.templates ||
+      !next.today ||
+      !Number.isInteger(next.revision)
+    )
+      throw Error("填报信息不完整，请重新加载。");
+    if (!next.projects.length) throw Error("还没有可用项目，请联系管理员。");
+    data = next;
     top();
-    if (!data.projects.length) throw Error("还没有可用项目，请联系管理员。");
     currentDay = day || data.today;
     projectKey = project || data.config.project_key || data.projects[0].project_key;
     if (!data.projects.some((p) => p.project_key === projectKey)) projectKey = data.projects[0].project_key;
@@ -360,10 +374,10 @@
     $("month").value = currentDay.slice(0, 7);
     if (!data.config.role) {
       $("main").hidden = true;
-      chooseRole();
+      notice();
+      if (root.classList.contains("active")) chooseRole();
       return;
     }
-    loaded = true;
     show("main");
     display(data.entry);
     tab("today");
@@ -742,12 +756,17 @@
       }),
   );
   all("[name=dy-pref-kind]").forEach((r) => (r.onchange = prefsStatus));
-  $("settings").onclick = () =>
-    work(async () => {
-      if (!loaded) return chooseRole();
+  function openPanel(render) {
+    return work(async () => {
+      if (!data?.config.role) {
+        await load();
+        if (!data.config.role) return;
+      }
       await save();
-      settingsPage();
+      render();
     });
+  }
+  $("settings").onclick = () => openPanel(settingsPage);
   async function savePrefs() {
     const config = prefConfig();
     if (data.enabled && !confirm("保存变更会暂停原自动计划，需重新确认启用。是否继续？")) return false;
@@ -896,12 +915,7 @@
     $("template-kind").value = kind;
     switchTemplate();
   }
-  $("templates").onclick = () =>
-    work(async () => {
-      if (!loaded) return chooseRole();
-      await save();
-      templates($("role").value, selected("kind"), "main");
-    });
+  $("templates").onclick = () => openPanel(() => templates($("role").value, selected("kind"), "main"));
   $("setup-template").onclick = () =>
     work(async () => {
       if (await savePrefs()) templates(selected("pref-role"), selected("pref-kind"), "prefs");
@@ -993,16 +1007,8 @@
         else show("main");
       }),
   );
-  async function open() {
-    if (loading) return;
-    loading = true;
-    try {
-      if (!loaded || (!dirty && !busy && screen === "main")) await load(currentDay, projectKey);
-    } catch (e) {
-      report(e);
-    } finally {
-      loading = false;
-    }
+  function open() {
+    if (!dirty && screen === "main" && !popup.open) return work(() => load(currentDay, projectKey));
   }
   window.DailyReports = { open };
   window.addEventListener("beforeunload", (event) => {
@@ -1011,5 +1017,6 @@
       event.returnValue = "";
     }
   });
-  if (!document.body.dataset.phoneView && location.hash === "#daily") switchView("daily");
+  if (root.classList.contains("active")) open();
+  else if (!document.body.dataset.phoneView && location.hash === "#daily") switchView("daily");
 })();

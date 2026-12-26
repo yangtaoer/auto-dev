@@ -59,6 +59,69 @@ def model(messages, tools, progress):
     }
 
 
+def check_initial_load(page, url):
+    # The menu can be active before the deferred daily script registers its handler.
+    scripts = []
+    page.route("**/static/daily.js*", lambda route: scripts.append(route), times=1)
+    page.goto(url + "/", wait_until="commit")
+    page.wait_for_function("typeof workspaceLoaded !== 'undefined' && workspaceLoaded")
+    page.locator('.nav-item[data-view="daily"]').click()
+    page.locator("#view-daily.active").wait_for()
+
+    # Delay the dashboard, then exercise both entry points without a usable profile.
+    pending = []
+    page.route("**/api/daily*", lambda route: pending.append(route), times=1)
+    with page.expect_request("**/api/daily*"):
+        scripts[0].continue_()
+    page.locator("#view-daily .dy-wrap[inert]").wait_for()
+    page.locator("#dy-settings").evaluate("button => button.click()")
+    assert not page.locator("#dy-dialog").is_visible()
+    pending[0].fulfill(status=503, json={"detail": "暂时无法获取项目"})
+    notice = page.locator("#dy-notice")
+    notice.filter(has_text="暂时无法获取项目").wait_for()
+
+    page.route("**/api/daily*", lambda route: route.fulfill(json={}), times=1)
+    page.click("#dy-settings")
+    notice.filter(has_text="填报信息不完整").wait_for()
+    assert not page.locator("#dy-dialog").is_visible()
+
+    def no_projects(route):
+        dashboard = route.fetch().json()
+        route.fulfill(json={**dashboard, "projects": []})
+
+    page.route("**/api/daily*", no_projects, times=1)
+    page.click("#dy-templates")
+    notice.filter(has_text="还没有可用项目").wait_for()
+    assert not page.locator("#dy-dialog").is_visible()
+    notice.get_by_role("button", name="重新加载").click()
+    page.locator(".dy-pick").wait_for()
+    assert page.locator("#dy-yes").is_disabled()
+    for entry in ("settings", "templates"):
+        page.click("#dy-cancel")
+        page.click("#dy-" + entry)
+        page.locator(".dy-pick").wait_for()
+
+
+def check_role_retry(page, project_key):
+    page.locator(".dy-pick button").first.click()
+    page.route(
+        "**/api/daily/profile",
+        lambda route: route.fulfill(status=503, json={"detail": "暂时无法保存身份"}),
+        times=1,
+    )
+    with page.expect_request("**/api/daily/profile") as write:
+        page.click("#dy-yes")
+    page.locator("#dy-dialog-error").filter(has_text="暂时无法保存身份").wait_for()
+    assert write.value.post_data_json["config"]["project_key"] == project_key
+    assert write.value.post_data_json["config"]["role"] == "研发"
+    assert page.locator("#dy-yes").is_enabled()
+    page.click("#dy-yes")
+    page.locator("#dy-raw").wait_for()
+    assert page.input_value("#dy-role") == "研发"
+    assert page.input_value("#dy-project") == project_key
+    assert not page.locator("#dy-notice").is_visible()
+
+
 def check(out):
     out.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack:
@@ -211,12 +274,10 @@ def check(out):
             )
 
         try:
-            page.goto(url + "/")
-            page.locator('.nav-item[data-view="daily"]').click()
-            page.locator(".dy-pick").wait_for()
+            check_initial_load(page, url)
             shot("pick")
-            page.locator(".dy-pick button").last.click()
-            page.locator("#dy-yes").click()
+            check_role_retry(page, project["project_key"])
+            page.select_option("#dy-role", label="运维")
             page.fill(
                 "#dy-raw",
                 "早上巡检断面服务，清理磁盘日志从92%降到68%。今天没发版，明天复查备份。",
