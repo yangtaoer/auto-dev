@@ -12,6 +12,7 @@ const sheet = byId("download-sheet");
 const preferenceKey = "autodev-official-motion";
 
 const desktopFrames = [
+  { file: "windows-workspace", title: "Windows 原生工作台", alt: "Windows 版任务总览，项目经理查看进行中的任务和交付进展" },
   { file: "tour-desktop", title: "任务总览", alt: "团队任务总览，需求卡片显示任务编号、当前进展和执行阶段" },
   { file: "desk-execution", title: "研发验证", alt: "需求 2048 正在研发验证，详情页列出执行阶段、耗时和回复" },
   { file: "desk-delivery", title: "交付回执", alt: "需求 2048 的交付详情，含组件 ZIP、索引 SQL、配置 YML 和回执" },

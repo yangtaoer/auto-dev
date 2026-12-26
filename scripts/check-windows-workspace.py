@@ -1,19 +1,16 @@
-"""Exercise the release EXE against a disposable HTTPS AutoDev instance on Windows.
-
-Run with Python, cryptography, the server requirements and Playwright installed.
-The WebView2 profile, local database, certificate and debug port are temporary.
+"""Native Windows UI smoke test. Run after cargo build --release --locked --features local-fixture.
+Uses a loopback-only client, a disposable SQLite database and an isolated Windows credential target.
+Requires the Python server dependencies, Pillow and uiautomation.
 """
+
 from __future__ import annotations
 
 import argparse
-import base64
-from contextlib import contextmanager
 import ctypes
-from datetime import UTC, datetime, timedelta
-import hashlib
+from contextlib import contextmanager
 import os
 from pathlib import Path
-import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -21,234 +18,452 @@ import threading
 import time
 from uuid import uuid4
 
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from playwright.sync_api import expect, sync_playwright
+from PIL import ImageGrab
+import uiautomation as auto
 import uvicorn
-
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-HOST = "auto.yangtaoer.com.cn"
-WIN = ctypes.windll.user32
-WIN.FindWindowW.restype = ctypes.c_void_p
+win = ctypes.windll.user32
+win.FindWindowW.restype = ctypes.c_void_p
+TITLE = "AutoDev · 研发工作台"
+PORT = 28941
 
 
-def wait_for(test, seconds=18):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if value := test():
-            return value
-        time.sleep(.1)
-    raise TimeoutError("Timed out waiting for the isolated workspace")
-
-
-def port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def wait(fn, timeout=14):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        result = fn()
+        if result:
+            return result
+        time.sleep(0.15)
+    raise AssertionError("Timed out: " + repr(fn))
 
 
 @contextmanager
-def server(root, app):
-    key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, HOST)])
-    now = datetime.now(UTC)
-    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
-            .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(minutes=1))
-            .not_valid_after(now + timedelta(hours=1))
-            .add_extension(x509.SubjectAlternativeName([x509.DNSName(HOST)]), critical=False)
-            .sign(key, hashes.SHA256()))
-    pem = serialization.Encoding.PEM
-    (root/"cert.pem").write_bytes(cert.public_bytes(pem))
-    (root/"key.pem").write_bytes(key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-    pin = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
-    listen = port()
-    instance = uvicorn.Server(uvicorn.Config(
-        app, host="127.0.0.1", port=listen, log_level="error",
-        ssl_certfile=str(root/"cert.pem"), ssl_keyfile=str(root/"key.pem")))
-    thread = threading.Thread(target=instance.run, daemon=True)
+def server(app):
+    config = uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="error")
+    srv = uvicorn.Server(config)
+    thread = threading.Thread(target=srv.run, daemon=True)
     thread.start()
     try:
-        wait_for(lambda: instance.started)
-        yield listen, base64.b64encode(hashlib.sha256(pin).digest()).decode()
+        wait(lambda: srv.started)
+        yield srv
     finally:
-        instance.should_exit = True
-        thread.join(8)
+        srv.should_exit = True
+        thread.join(6)
 
 
-def window():
-    return WIN.FindWindowW("AutoDev.Workspace.Windows", None)
+class UI:
+    def __init__(self, handle, folder):
+        self.handle = handle
+        self.root = auto.ControlFromHandle(handle)
+        self.folder = folder
+
+    def nodes(self):
+        return [node for node, level in auto.WalkControl(self.root, includeTop=True)]
+
+    def find(self, name):
+        return next(
+            (
+                node
+                for node in self.nodes()
+                if node.ControlTypeName == "ButtonControl"
+                and node.Name.strip().startswith(name)
+            ),
+            None,
+        )
+
+    def has(self, name):
+        return any(
+            name in node.Name
+            for node in self.nodes()
+            if node.ControlTypeName != "EditControl"
+        )
+
+    def expect(self, name):
+        try:
+            wait(lambda: self.has(name))
+        except AssertionError:
+            raise AssertionError("Not displayed: " + name) from None
+
+    def get(self, name):
+        return wait(lambda: self.find(name))
+
+    def press_last(self, name):
+        btn = next(
+            c
+            for c in reversed(self.nodes())
+            if c.ControlTypeName == "ButtonControl" and c.Name.strip() == name
+        )
+        btn.GetInvokePattern().Invoke()
+        time.sleep(0.4)
+
+    def toggle(self, name):
+        btn = next(
+            c
+            for c in self.nodes()
+            if c.ControlTypeName == "CheckBoxControl"
+            and c.Name.strip().startswith(name)
+        )
+        btn.GetTogglePattern().Toggle()
+        time.sleep(0.2)
+
+    def dump(self):
+        for node in self.nodes()[:82]:
+            if node.ControlTypeName == "EditControl":
+                continue
+            print(
+                node.ControlTypeName, node.Name[:60], node.BoundingRectangle, flush=True
+            )
+
+    def shot(self, name):
+        if self.folder:
+            time.sleep(0.4)
+            ImageGrab.grab(window=self.handle).save(self.folder / (name + ".png"))
+
+    def click(self, name):
+        self.get(name).GetInvokePattern().Invoke()
+        time.sleep(0.35)
+
+    def edits(self):
+        return [node for node in self.nodes() if node.ControlTypeName == "EditControl"]
+
+    def enter(self, n, value):
+        entry = self.edits()[n]
+        entry.GetValuePattern().SetValue(value)
+        time.sleep(0.2)
 
 
 @contextmanager
-def launch(pw, exe, root, relay, output):
-    listen, pin = relay
-    debug = port()
-    args = (f"--remote-debugging-port={debug} --remote-debugging-address=127.0.0.1 "
-            f'--host-resolver-rules="MAP {HOST} 127.0.0.1:{listen}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" '
-            f"--no-proxy-server --ignore-certificate-errors-spki-list={pin}")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("WEBVIEW2_")}
-    env.update(LOCALAPPDATA=str(root), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=args)
-    assert not window(), "Close other instances before testing"
-    proc = subprocess.Popen([exe], cwd=root, env=env)
-    page = None
+def launch(root, exe, out):
+    if win.FindWindowW(None, TITLE):
+        raise RuntimeError("Another workspace is open")
+    proc = subprocess.Popen(
+        [exe],
+        env=dict(os.environ, LOCALAPPDATA=str(root), SLINT_BACKEND="winit-software"),
+        cwd=root,
+    )
+    ui = None
     try:
-        def ready():
-            assert proc.poll() is None
-            with socket.socket() as conn:
-                return conn.connect_ex(("127.0.0.1", debug)) == 0
 
-        wait_for(ready)
-        browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{debug}")
-        page = wait_for(lambda: browser.contexts[0].pages)[0]
-        page.set_default_timeout(12000)
-        page.wait_for_function("window.autoDevDesktop && document.readyState !== 'loading'")
-        hwnd = ctypes.c_void_p(wait_for(window))
+        def handle():
+            assert proc.poll() is None, proc.returncode
+            return win.FindWindowW(None, TITLE)
+
+        hwnd = wait(handle)
         pid = ctypes.c_ulong()
-        WIN.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        win.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
         assert pid.value == proc.pid
-        yield page, hwnd
-        WIN.PostMessageW(hwnd, 0x10, 0, 0)
-        assert proc.wait(timeout=10) == 0
+        ui = UI(hwnd, out)
+        time.sleep(0.85)
+        yield ui
     except Exception:
-        if page and not page.is_closed():
-            print("Page", page.url, page.title())
-            if output:
-                page.screenshot(path=output/"failure.png")
+        if ui and proc.poll() is None:
+            ui.shot("failure")
+            ui.dump()
         raise
     finally:
+        if ui and proc.poll() is None:
+            win.PostMessageW(ctypes.c_void_p(ui.handle), 16, 0, 0)
+            try:
+                proc.wait(timeout=6)
+            except subprocess.TimeoutExpired:
+                pass
         if proc.poll() is None:
             proc.terminate()
-            proc.wait(timeout=8)
+        proc.wait(timeout=5)
 
 
-def check(root, exe, output, preview):
+def test(root, exe, out):
+    # No external service, no production account and no production credentials.
+    assert b"http://127.0.0.1:28941" in exe.read_bytes(), "Use the local-fixture build"
+    ctypes.windll.advapi32.CredDeleteW("AutoDev.Workspace/TestFixture", 1, 0)
+    admin, pm = uuid4().hex, uuid4().hex
     os.environ.update(
-        AUTODEV_DATA_DIR=str(root/"data"), AUTODEV_SEED_DEMO="1", AUTODEV_ENV="development",
-        AUTODEV_ENV_FILE=str(root/"no.env"), AUTODEV_ALLOWED_HOSTS=HOST, AUTODEV_SECURE_COOKIES="1",
-        AUTODEV_WORKER_ENABLED="0", AUTODEV_REDIS_URL="", SMTP_HOST="",
-        BOOTSTRAP_ADMIN_PASSWORD=uuid4().hex, BOOTSTRAP_PM_PASSWORD=uuid4().hex,
+        AUTODEV_ENV="development",
+        AUTODEV_ENV_FILE=str(root / "none"),
+        AUTODEV_DATA_DIR=str(root / "db"),
+        AUTODEV_WORKER_ENABLED="0",
+        AUTODEV_REDIS_URL="",
+        AUTODEV_SEED_DEMO="1",
+        AUTODEV_ALLOWED_HOSTS="127.0.0.1",
+        BOOTSTRAP_ADMIN_PASSWORD=admin,
+        BOOTSTRAP_PM_PASSWORD=pm,
+        SMTP_HOST="",
     )
-    from app import main, db
-    assert main.settings.data_dir == root/"data"
-    marker = uuid4().hex
+    from app import db, main
 
-    @main.app.get("/fixture")
-    def fixture():
-        return {"marker": marker}
+    assert main.settings.data_dir == root / "db"
+    calls = []
 
-    def login(page, name, keep):
-        expect(page.locator("#desktop-remember")).to_be_visible()
-        assert page.evaluate("fetch('/fixture').then(r => r.json()).then(x => x.marker)") == marker
-        page.locator('[name=username]').fill(name)
-        page.locator("#login-password").fill(os.environ[f"BOOTSTRAP_{name.upper()}_PASSWORD"])
-        page.locator("#desktop-remember input").set_checked(keep)
-        page.locator("#login-form button[type=submit]").click()
-        expect(page.locator("#desktop-settings")).to_be_visible()
-        assert page.evaluate("window.__USER__.role") == name
+    @main.app.middleware("http")
+    async def verify_native_api(request, call_next):
+        assert request.url.path.startswith("/api/"), request.url.path
+        calls.append(request.url.path)
+        return await call_next(request)
 
-    def shot(page, name):
-        if output:
-            page.screenshot(path=output/(name+".png"))
+    with server(main.app):
+        project = db.row("SELECT * FROM projects ORDER BY id LIMIT 1")
+        actor = db.row("SELECT * FROM users WHERE role='pm'")
+        with db.transaction() as c:
+            c.execute("UPDATE users SET display_name='陈明' WHERE role='pm'")
+        for i, (title, state, pct) in enumerate(
+            [
+                ("补充日志检索条件", "failed", 25),
+                ("新增批量导入校验", "delivered", 100),
+                ("导出清单按项目归档", "delivered", 100),
+                ("修复审批单附件预览", "waiting_input", 65),
+                ("调整工单查询和导出字段", "developing", 41),
+            ]
+        ):
+            task = db.create_delivery_request(
+                project, actor["id"], 2044 + i, "local_package", []
+            )
+            with db.transaction() as c:
+                c.execute(
+                    "UPDATE delivery_requests SET title=?,status=?,progress=? WHERE id=?",
+                    (title, state, pct, task),
+                )
+        with db.transaction() as c:
+            c.execute(
+                "INSERT INTO runners(runner_id,hostname,version,last_seen_at) VALUES(?,?,?,?)",
+                (project["runner_id"], "DEMO", main.app.version, db.utc_now()),
+            )
+        source = main.settings.delivery_dir / "fixture.zip"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        import zipfile
 
-    with server(root, main.app) as relay, sync_playwright() as pw:
-        with launch(pw, exe, root, relay, output) as (page, hwnd):
-            assert page.evaluate("window.autoDevDesktop") == main.app.version
-            shot(page, "login")
-            login(page, "pm", True)
-            expect(page.locator('[data-view=users]')).to_have_count(0)
-            cookie, = [c for c in page.context.cookies() if c["name"] == "autodev_session"]
-            assert cookie["httpOnly"] and cookie["secure"] and cookie["expires"] > time.time() + 86400*300
-            page.keyboard.press("Control+n")
-            expect(page.locator("#request-modal")).to_be_visible()
-            page.keyboard.press("Escape")
-            expect(page.locator("#request-modal")).to_be_hidden()
-            page.keyboard.press("Control+2")
-            expect(page.locator("#view-requests")).to_be_visible()
-            page.keyboard.press("Control+1")
-            expect(page.locator("#view-dashboard")).to_be_visible()
-            for section in ("daily", "system-releases", "dashboard"):
-                page.locator(f'button[data-view="{section}"]').click()
-                expect(page.locator(f"#view-{section}")).to_be_visible()
-                if section == "daily":
-                    page.locator("#dy-dismiss").click()
-            page.route("**/api/desktop/pulse*", lambda route: route.abort())
-            page.evaluate("desktopUI.poll()")
-            expect(page.locator("#desktop-offline")).to_be_visible()
-            page.unroute("**/api/desktop/pulse*")
-            page.locator("#desktop-offline").click()
-            expect(page.locator("#desktop-offline")).to_be_hidden()
-            page.locator("#desktop-settings").click()
-            expect(page.locator("#desktop-panel")).to_be_visible()
-            if preview:
-                page.locator("[data-preview]").click()
-                page.wait_for_timeout(800)
-                print("SAPI preview accepted:", page.locator("#desktop-panel p").is_hidden())
-            shot(page, "preferences")
-            tray = page.locator('#desktop-panel [name=tray]')
-            tray.check()
-            page.keyboard.press("Escape")
-            WIN.PostMessageW(hwnd, 0x10, 0, 0)
-            wait_for(lambda: not WIN.IsWindowVisible(hwnd))
-            subprocess.run([exe], timeout=8, check=True)
-            wait_for(lambda: WIN.IsWindowVisible(hwnd))
-            page.locator("#desktop-settings").click()
-            tray.uncheck()
-            page.keyboard.press("Escape")
-            print("PM, hotkeys, daily, release, reconnection, persistent cookie, tray, single instance OK")
-            project = db.row("SELECT * FROM projects LIMIT 1")
-            pm = db.row("SELECT id FROM users WHERE role='pm'")
-            task = db.create_delivery_request(project, pm["id"], 43210, "local_package", [])
-            page.evaluate("desktopUI.poll()")
-            with db.transaction() as conn:
-                conn.execute("UPDATE delivery_requests SET status='waiting_input' WHERE id=?", (task,))
-            page.evaluate("desktopUI.poll()")
-            expect(page.locator("#desktop-notice")).to_contain_text("补充信息")
-            shot(page, "notice")
-            page.locator("#desktop-notice [data-dismiss]").click()
-            page.evaluate("desktopUI.poll()")
-            expect(page.locator("#desktop-notice")).to_be_hidden()
-            page.keyboard.press("Control+,")
-            popup = page.locator('#desktop-panel [name=popup]')
-            popup.uncheck()
-            page.keyboard.press("Escape")
-            with db.transaction() as conn:
-                conn.execute("UPDATE delivery_requests SET status='failed' WHERE id=?", (task,))
-            page.evaluate("desktopUI.poll()")
-            page.wait_for_timeout(300)
-            expect(page.locator("#desktop-notice")).to_be_hidden()
-            page.locator("#desktop-settings").click()
-            popup.check()
-            page.keyboard.press("Escape")
-            with db.transaction() as conn:
-                conn.execute("UPDATE delivery_requests SET status='delivered' WHERE id=?", (task,))
-            # Leave the browser idle. Only the Rust timer should trigger this check.
-            expect(page.locator("#desktop-notice")).to_contain_text("已交付", timeout=22000)
-            page.locator("#desktop-notice [data-open]").click()
-            expect(page.locator("#detail-content")).to_contain_text("43210")
-            print("Native periodic notifications, mute, deduplication and task link OK")
-        with launch(pw, exe, root, relay, output) as (page, hwnd):
-            expect(page.locator("#desktop-settings")).to_be_visible()
-            assert page.evaluate("window.__USER__.role") == "pm"
-            for path, selector in (("/requirements", "#sendForm"), ("/project-qa", "#qa-form"), ("/", "#profile-trigger")):
-                page.goto(f"https://{HOST}{path}", wait_until="domcontentloaded")
-                expect(page.locator(selector)).to_have_count(1)
-                expect(page.locator("#desktop-settings")).to_be_visible()
-            page.locator("#profile-trigger").click()
-            page.locator("#logout").click()
-            expect(page.locator("#desktop-remember")).to_be_visible()
-            assert not any(c["name"] == "autodev_session" for c in page.context.cookies())
-            login(page, "admin", False)
-            page.locator(".sidebar-nav-group summary").last.click()
-            page.locator('button[data-view=users]').click()
-            expect(page.locator("#view-users")).to_be_visible()
-            shot(page, "admin")
-            print("Restart, both assistants, logout, admin user management OK")
-        with launch(pw, exe, root, relay, output) as (page, hwnd):
-            expect(page.locator("#desktop-remember")).to_be_visible()
-            print("Session-only login discarded on restart OK")
+        with zipfile.ZipFile(source, "w") as pack:
+            pack.writestr("sample.txt", "fixture delivery")
+        db.add_artifact(task, "package", "fixture.zip", str(source))
+        with launch(root, exe, out) as ui:
+            ui.shot("login")
+
+            ui.enter(0, "pm")
+            ui.enter(1, pm)
+            ui.click("进入工作台")
+            time.sleep(1.5)
+            ui.expect("调整工单查询和导出字段")
+            assert not ui.has("账号管理")
+            ui.shot("home")
+            if out:
+                ImageGrab.grab(window=ui.handle).save(
+                    out / "windows-workspace.webp", quality=96, method=6
+                )
+
+            ui.click("#2048")
+            ui.expect("验收与反馈")
+            ui.shot("detail")
+            ui.click("fixture.zip")
+            handle = wait(
+                lambda: win.FindWindowW("#32770", "保存文件 · 请选择未占用的文件名")
+            )
+            popup = auto.ControlFromHandle(handle)
+            assert popup.ProcessId == ui.root.ProcessId
+            file_name = popup.EditControl(AutomationId="1001")
+            file_name.GetValuePattern().SetValue(str(root / "downloaded.zip"))
+            popup.ButtonControl(AutomationId="1").GetInvokePattern().Invoke()
+            wait(lambda: (root / "downloaded.zip").exists())
+            assert (root / "downloaded.zip").read_bytes() == source.read_bytes()
+            ui.click("下载")
+            ui.expect("下载完成")
+            ui.shot("downloads")
+            print("Native download and byte equality OK", flush=True)
+            ui.click("发起任务")
+            ui.expect("提交任务")
+            ui.shot("submit")
+            assert len(ui.edits()) == 2
+            ui.enter(-1, "330291")
+            ui.click("提交任务")
+            ui.expect("项目识别  #330291")
+            assert (
+                db.row(
+                    "select requester_id from request_intakes where work_item_id=330291"
+                )["requester_id"]
+                == actor["id"]
+            )
+            print("Submission persisted", flush=True)
+            ui.click("需求助手")
+            ui.expect("新建需求")
+            ui.click("新建需求")
+            ui.expect("创建草稿")
+            ui.click("创建草稿")
+            ui.expect("编辑草稿")
+            ui.click("编辑草稿")
+            ui.expect("保存")
+            ui.shot("story-form")
+            assert len(ui.edits()) == 5
+            ui.enter(1, "任务对话验收")
+            ui.enter(2, "导出时需要按照栏目显示")
+            ui.enter(3, "项目交付列表")
+            ui.enter(4, "列名显示正确")
+            ui.press_last("保存")
+            ui.expect("任务对话验收")
+            wait(
+                lambda: db.row(
+                    "SELECT id FROM story_drafts WHERE title LIKE '%任务对话验收%'"
+                )
+            )
+            print("Story creation and edit OK", flush=True)
+            ui.click("系统问答")
+            ui.expect("新建会话")
+            ui.click("新建会话")
+            ui.click("开始")
+            ui.expect("上传附件")
+            ui.click("提问")
+            ui.expect("问题或绘图描述")
+            ui.enter(-1, "请说明项目交付需要哪些步骤")
+            ui.press_last("发送")
+            wait(lambda: db.row("select id from project_qa_turns"))
+            ui.shot("qa")
+            print("Q&A turn persisted", flush=True)
+            ui.click("每日填报")
+            ui.expect("设置工作身份")
+            ui.click("设置工作身份")
+            ui.expect("工时")
+            ui.press_last("保存")
+            ui.expect("填写日报")
+            ui.click("填写日报")
+            ui.expect("原始工作记录")
+            ui.enter(4, "完成原生客户端数据核对")
+            ui.press_last("保存草稿")
+            wait(
+                lambda: db.row(
+                    "SELECT * FROM daily_entries WHERE raw=?",
+                    ("完成原生客户端数据核对",),
+                )
+            )
+            ui.expect("完成原生客户端数据核对")
+            print("Daily draft saved", flush=True)
+            ui.click("系统发版")
+            ui.expect("按已登记的项目")
+            ui.click("创意工坊")
+            ui.expect("新建作品")
+            ui.click("新建作品")
+            ui.expect("作品名")
+            ui.enter(-1, "测试原创工作台")
+            ui.press_last("创建")
+            ui.expect("继续设计")
+            print("Workshop saved", flush=True)
+            ui.click("任务总览")
+            ui.expect("调整工单查询和导出字段")
+            ui.click("新窗口")
+            other = wait(lambda: win.FindWindowW(None, "AutoDev · 任务总览"))
+            assert other != ui.handle
+            assert win.PostMessageW(ctypes.c_void_p(other), 16, 0, 0)
+            ui.click("设置")
+            ui.expect("任务通知与托盘")
+            if args.preview_voice:
+                ui.click("试听中文语音")
+                ui.expect("已请求系统播放中文语音")
+            ui.click("任务通知与托盘")
+            ui.expect("中文语音播报")
+            ui.shot("settings")
+            ui.toggle("关闭后驻留")
+            ui.press_last("保存")
+            ui.expect("托盘 开启")
+            win.PostMessageW(ctypes.c_void_p(ui.handle), 16, 0, 0)
+            wait(lambda: not win.IsWindowVisible(ctypes.c_void_p(ui.handle)))
+            child = subprocess.run(
+                [exe], cwd=root, env=dict(os.environ, LOCALAPPDATA=str(root)), timeout=8
+            )
+            assert child.returncode == 0
+            wait(lambda: win.IsWindowVisible(ctypes.c_void_p(ui.handle)))
+            ui.click("任务通知与托盘")
+            ui.toggle("关闭后驻留")
+            ui.press_last("保存")
+            ui.expect("托盘 关闭")
+            print("Native tabs, second window, tray and reactivation OK", flush=True)
+            ui.click("任务总览")
+            with db.transaction() as c:
+                c.execute(
+                    "update delivery_requests set status='delivered' where id=?",
+                    (task,),
+                )
+            wait(lambda: ui.has("任务已交付，请查收"), timeout=24)
+            ui.shot("notice")
+            ui.press_last("查看")
+            ui.expect("验收与反馈")
+        with launch(root, exe, out) as ui:
+            ui.expect("调整工单查询和导出字段")
+            assert not ui.has("账号管理")
+            ui.click("交付记录")
+            ui.expect("查询全部记录")
+            print("Stored credential restart OK", flush=True)
+    with launch(root, exe, out) as ui:
+        ui.expect("离线只读")
+        ui.expect("调整工单查询和导出字段")
+        ui.shot("offline")
+        ui.click("#2048")
+        ui.expect("验收与反馈")
+        ui.click("任务追问")
+        ui.expect("没有可用的离线快照")
+        print("Offline authenticated dashboard and cached details OK", flush=True)
+    with server(main.app):
+        with launch(root, exe, out) as ui:
+            ui.expect("任务总览")
+            ui.click("退出登录")
+            ui.press_last("退出登录")
+            ui.expect("登录 AutoDev")
+            wait(
+                lambda: not db.row(
+                    "SELECT * FROM sessions WHERE user_id=?", (actor["id"],)
+                )
+            )
+            with sqlite3.connect(
+                root / "AutoDev/Workspace/Fixture/workspace.sqlite3"
+            ) as local:
+                assert not local.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0]
+            ui.enter(0, "admin")
+            ui.enter(1, admin)
+            ui.toggle("在此电脑保持登录")
+            ui.click("进入工作台")
+            ui.expect("账号管理")
+            ui.shot("admin")
+            for nav, marker in [
+                ("自主项目", "已启用项目"),
+                ("项目经验", "筛选经验"),
+                ("统计看板", "按日趋势"),
+                ("研发设置", "当前配置"),
+                ("账号管理", "新增账号"),
+            ]:
+                ui.click(nav)
+                ui.expect(marker)
+            ui.click("新增账号")
+            ui.expect("初始密码")
+            ui.enter(1, "pm-local")
+            ui.enter(2, "测试项目经理")
+            ui.enter(3, "local-pm@example.invalid")
+            ui.enter(4, uuid4().hex)
+            ui.press_last("保存账号")
+            ui.expect("测试项目经理")
+            assert (
+                db.row("SELECT role FROM users WHERE username='pm-local'")["role"]
+                == "pm"
+            )
+            ui.shot("accounts")
+            print("Logout, cache purge, admin pages, user creation OK", flush=True)
+        with launch(root, exe, out) as ui:
+            ui.expect("登录 AutoDev")
+            print("Session-only login discarded after exit OK", flush=True)
+        assert all(path.startswith("/api/") for path in calls)
+        assert {
+            "/api/desktop/login",
+            "/api/desktop/pulse",
+            "/api/requests",
+            "/api/users",
+            "/api/me",
+            "/api/stories",
+            "/api/workshop",
+            "/api/daily",
+            "/api/auth/logout",
+        } <= set(calls)
+        print(
+            len(calls),
+            "direct API requests. No website, HTML, CSS or JS requested.",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":
@@ -256,8 +471,11 @@ if __name__ == "__main__":
     parser.add_argument("exe", type=Path)
     parser.add_argument("--screenshots", type=Path)
     parser.add_argument("--preview-voice", action="store_true")
-    options = parser.parse_args()
-    if options.screenshots:
-        options.screenshots.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
-        check(Path(temp), options.exe.resolve(strict=True), options.screenshots, options.preview_voice)
+    args = parser.parse_args()
+    if args.screenshots:
+        args.screenshots.mkdir(parents=True, exist_ok=True)
+    try:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+            test(Path(temp), args.exe.resolve(strict=True), args.screenshots)
+    finally:
+        ctypes.windll.advapi32.CredDeleteW("AutoDev.Workspace/TestFixture", 1, 0)

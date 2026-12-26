@@ -1,6 +1,13 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
 fn main() {
+    slint_build::compile_with_config(
+        "ui/workspace.slint",
+        slint_build::CompilerConfiguration::new()
+            .with_style("fluent-light".into())
+            .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles),
+    )
+    .unwrap();
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let icon = "../app/static/brand/favicon.ico";
     println!("cargo:rerun-if-changed={icon}");

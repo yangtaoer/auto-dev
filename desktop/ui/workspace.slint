@@ -1,0 +1,421 @@
+import { LineEdit, TextEdit, CheckBox, ComboBox, ScrollView, ListView, Spinner } from "std-widgets.slint";
+
+export struct Nav { title: string, icon: string, group: string }
+export struct Stat { label: string, value: string, tone: int }
+export struct RowData {
+    title: string, sub: string, note: string, badge: string, stamp: string, tone: int,
+    kind: string, clickable: bool, progress: int, picture: image
+}
+export struct FieldData {
+    label: string, hint: string, kind: string, value: string, choices: [string],
+    choice: int, checked: bool
+}
+
+component Label inherits Text {
+    font-family: "Microsoft YaHei UI"; font-size: 14px; color: #173832;
+    vertical-alignment: center; overflow: elide;
+}
+component Symbol inherits Text {
+    font-family: "Segoe MDL2 Assets"; font-size: 16px; color: #45625c;
+    horizontal-alignment: center; vertical-alignment: center;
+}
+component Pill inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> primary;
+    in property <bool> disabled;
+    in property <bool> danger;
+    callback clicked();
+    accessible-role: button; accessible-label: root.label;
+    accessible-action-default => { if !root.disabled { root.clicked(); } }
+    accessible-enabled: !disabled;
+    horizontal-stretch: 0; min-height: 32px; preferred-height: 36px;
+    preferred-width: line.preferred-width + 26px;
+    min-width: line.min-width + 20px;
+    background: primary ? (danger ? #b53826 : (hit.has-hover ? #ce451f : #e65126)) :
+        hit.has-hover ? #e6efeb : #ffffff;
+    border-color: primary ? transparent : #d9e2dd; border-width: 1px; border-radius: 8px;
+    opacity: disabled ? 0.48 : hit.pressed ? 0.78 : 1;
+    line := HorizontalLayout {
+        alignment: center; spacing: 7px;
+        if root.glyph != "": Symbol { text: root.glyph; color: root.primary ? white : #34534c; }
+        Label { text: root.label; color: root.primary ? white : root.danger ? #b53826 : #264740;
+            font-weight: 600; font-size: 13px; horizontal-alignment: center; }
+    }
+    hit := TouchArea { enabled: !root.disabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Login inherits Rectangle {
+    in property <string> version;
+    in property <bool> busy;
+    in property <string> message;
+    callback login(string, string, bool);
+    public function clear-password() { password.text = ""; }
+    private property <bool> compact: self.width < 850px;
+    background: #fcfdfb;
+    HorizontalLayout { x: 0; width: root.width; height: root.height;
+        if !root.compact: stage := Rectangle {
+            background: @linear-gradient(144deg, #102d29 0%, #194c45 100%);
+            clip: true;
+            for i in 5: Rectangle {
+                width: stage.width * 0.55 + i * 104px; height: self.width; border-radius: self.width/2;
+                border-width: 1px; border-color: #d1e8d41f; x: (stage.width - self.width)/2;
+                y: stage.height * 0.39 - self.height / 2;
+            }
+            Rectangle {
+                y: parent.height * 0.39 - self.height / 2; width: min(258px, parent.width * 0.50);
+                height: self.width; border-radius: self.width / 2;
+                drop-shadow-blur: 46px; drop-shadow-offset-y: 16px; drop-shadow-color: #0a201c55;
+                background: #fff9f0;
+                Image { source: @image-url("../../app/static/brand/autodev-sidebar-mark.png"); width: parent.width * 0.76; height: parent.height * 0.5; image-fit: contain; }
+            }
+            VerticalLayout {
+                padding: 46px; spacing: 10px;
+                Label { text: "AUTODEV      /      WORKSPACE"; font-size: 13px; color: #dfefdf; letter-spacing: 2px; }
+                Rectangle { }
+                Label { text: "从需求到交付"; color: #fffdf7; font-weight: 700; font-size: 35px; height: 56px; }
+                Label { text: "提交任务，跟进研发，查收交付成果。"; color: #d1e9dc; font-size: 16px; height: 32px; }
+            }
+        }
+        Rectangle {
+            width: root.compact ? root.width : min(root.width * 0.52, 610px);
+            VerticalLayout {
+                width: min(352px,parent.width - 76px);
+                alignment: center; spacing: 13px;
+                Image { source: @image-url("../../app/static/brand/autodev-sidebar-mark.png");
+                    image-fit: contain; width: 90px; height: 40px; }
+                Label { text: "登录 AutoDev"; font-weight: 700; font-size: 30px; height: 50px; }
+                Label { text: "使用平台的管理员或项目经理账号"; color: #647770; height: 24px; }
+                Rectangle { height: 5px; }
+                username := LineEdit { height: 44px; font-size: 15px; placeholder-text: "用户名"; enabled: !root.busy;
+                    accepted => { password.focus(); } }
+                password := LineEdit { height: 44px; font-size: 15px; placeholder-text: "密码"; enabled: !root.busy;
+                    input-type: InputType.password; accepted => { if !root.busy { root.login(username.text, self.text, remember.checked); } } }
+                remember := CheckBox { text: "在此电脑保持登录"; checked: true; enabled: !root.busy; }
+                Pill { label: root.busy ? "正在连接…" : "进入工作台"; primary: true; height: 46px; disabled: root.busy;
+                    clicked => { root.login(username.text, password.text, remember.checked); } }
+                Label { height: 48px; text: root.message; color: #ad3822; wrap: word-wrap; font-size: 13px; }
+            }
+            Label { text: "Windows  x64     ·     " + root.version; font-size: 12px; color: #677974;
+                y: parent.height - 37px; height: 20px; horizontal-alignment: center; }
+        }
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <RowData> item;
+    callback picked();
+    accessible-role: button; accessible-enabled: root.item.clickable;
+    accessible-label: root.item.title + " " + root.item.sub + " " + root.item.badge;
+    accessible-action-default => { if root.item.clickable { root.picked(); } }
+    private property <bool> section: root.item.kind == "section";
+    private property <bool> long: root.item.kind == "text";
+    private property <color> ink: root.item.tone == 1 ? #127558 : root.item.tone == 2 ? #b43c2c :
+        root.item.tone == 3 ? #945910 : #395e83;
+    min-height: section ? 38px : long ? max(60px, flow.preferred-height + 24px) :
+        item.note != "" ? 98px : item.sub == "" ? 54px : 76px;
+    background: section ? transparent : hit.has-hover && root.item.clickable ? #f0f8f4 : white;
+    border-width: section ? 0px : 1px; border-radius: 10px;
+    border-color: hit.has-hover && root.item.clickable ? #88b3a6 : #e2e8e3;
+    if !section: Rectangle {
+        width: 3px; height: 20px; border-radius: 2px; x: 1px; background: root.ink;
+        opacity: root.item.badge != "" ? 0.8 : 0;
+    }
+    flow := HorizontalLayout {
+        padding-left: root.section ? 2px : 18px; padding-right: 16px; spacing: 16px;
+        if root.item.kind == "image": Image { source: root.item.picture; width: 82px; image-fit: contain; }
+        VerticalLayout {
+            alignment: center; spacing: 4px;
+            Label { text: root.item.title; font-size: root.section ? 13px : 15px;
+                color: root.section ? #5f746d : #153a32; font-weight: 600; }
+            if root.item.sub != "": Label { text: root.item.sub; font-size: root.long ? 14px : 13px;
+                color: root.long ? #324d45 : #61736d; wrap: root.long ? word-wrap : no-wrap; }
+            if root.item.note != "": Label { text: root.item.note; color: #62736e; font-size: 12px; }
+        }
+        if root.item.stamp != "" && root.width > 620px: Label {
+            text: root.item.stamp; color: #6c7e77; font-size: 12px;
+            horizontal-alignment: right; max-width: 180px; horizontal-stretch: 0;
+        }
+        if root.item.badge != "": VerticalLayout {
+            alignment: center; spacing: 7px; horizontal-stretch: 0;
+            Rectangle {
+                height: 26px; border-radius: 7px; width: max(72px, min(154px, status.preferred-width + 20px));
+                background: root.ink.transparentize(0.91);
+                status := Label { text: root.item.badge; color: root.ink; font-size: 12px;
+                    font-weight: 600; horizontal-alignment: center; }
+            }
+            if root.item.progress >= 0: Rectangle {
+                height: 4px; border-radius: 2px; background: #e2ebe7;
+                Rectangle { width: parent.width * root.item.progress / 100; x: 0; background: root.ink; border-radius: 2px; }
+            }
+        }
+        if root.item.clickable: Symbol { text: "\u{e76c}"; font-size: 12px; color: #78958c; width: 14px; }
+    }
+    hit := TouchArea { enabled: root.item.clickable; mouse-cursor: pointer; clicked => { root.picked(); } }
+}
+export component Desk inherits Window {
+    title: root.secondary ? "AutoDev · " + root.heading : "AutoDev · 研发工作台";
+    icon: @image-url("../../app/static/brand/autodev-app-icon.png");
+    preferred-width: 1280px; preferred-height: 810px;
+    min-width: 800px; min-height: 520px;
+    default-font-family: "Microsoft YaHei UI"; default-font-size: 14px;
+    background: #f5f7f5;
+    in property <bool> secondary;
+    in property <bool> signed-in;
+    in property <bool> offline;
+    in property <bool> busy;
+    in property <string> version;
+    in property <string> account;
+    in property <string> role;
+    in property <string> heading;
+    in property <string> subtitle;
+    in property <string> empty;
+    in property <color> rail: #133e36;
+    in property <[Nav]> nav;
+    in property <int> selected;
+    in property <[string]> tabs;
+    in property <int> tab;
+    in property <[Stat]> stats;
+    in property <[string]> buttons;
+    in property <[RowData]> rows;
+    in property <string> message;
+    in property <bool> has-link;
+    in property <bool> show-image;
+    in property <image> preview;
+    in property <string> dialog-title;
+    in property <string> dialog-note;
+    in property <string> commit-label;
+    in property <bool> destructive;
+    in property <bool> sending;
+    in-out property <[FieldData]> fields;
+    in-out property <string> search;
+    callback login(string, string, bool);
+    callback navigate(int);
+    callback switch-tab(int);
+    callback close-tab(int);
+    callback tool(string);
+    callback run(int);
+    callback pick(int);
+    callback filter(string);
+    callback submit();
+    public function top() { list.content-y = 0; }
+    public function focus-search() { keyword.focus(); }
+    public function clear-password() { login-pane.clear-password(); }
+    private property <bool> narrow: root.width < 1080px;
+    private property <length> pad: root.narrow ? 17px : 30px;
+    HorizontalLayout { x: 0; width: root.width; height: root.height;
+        visible: root.signed-in;
+        if !root.secondary: Rectangle {
+            width: root.narrow ? 164px : 202px; background: root.rail;
+            VerticalLayout {
+                padding: 12px; spacing: 5px;
+                HorizontalLayout {
+                    height: 58px; alignment: center; spacing: 8px;
+                    Image { source: @image-url("../../app/static/brand/autodev-sidebar-mark.png"); width: 45px; image-fit: contain; }
+                    Label { text: "AutoDev"; color: #fffdf5; font-size: 22px; font-weight: 700; font-family: "Segoe UI"; }
+                }
+                Rectangle { height: 1px; background: #ffffff20; }
+                nav-list := ScrollView {
+                    horizontal-scrollbar-policy: always-off;
+                    VerticalLayout {
+                        width: nav-list.visible-width; spacing: 3px; alignment: start;
+                        for item[i] in root.nav: VerticalLayout {
+                            if item.group != "": Label { height: 35px; text: "   " + item.group; color: #c6ddd4;
+                                font-size: 11px; vertical-alignment: center; }
+                            Rectangle {
+                                height: root.height < 750px ? 34px : 39px; border-radius: 7px;
+                                background: root.selected == i ? #f0f7ee : nav-hit.has-hover ? #ffffff20 : transparent;
+                                accessible-role: button; accessible-label: item.title;
+                                accessible-action-default => { root.navigate(i); }
+                                HorizontalLayout {
+                                    padding-left: 12px; spacing: 13px;
+                                    Symbol { width: 20px; text: item.icon; color: root.selected == i ? #185846 : #cee4dc; }
+                                    Label { text: item.title; font-weight: root.selected == i ? 700 : 400;
+                                        color: root.selected == i ? #164a40 : white; }
+                                }
+                                nav-hit := TouchArea { mouse-cursor: pointer; clicked => { root.navigate(i); } }
+                            }
+                        }
+                    }
+                }
+                Rectangle { background: #ffffff30; height: 1px; }
+                HorizontalLayout {
+                    height: 54px; spacing: 8px; padding-left: 6px;
+                    VerticalLayout { alignment: center;
+                        Label { text: root.account; color: white; font-weight: 600; }
+                        Label { text: root.role; color: #c9e5da; font-size: 12px; }
+                    }
+                    Rectangle {
+                        width: 34px; accessible-role: button; accessible-label: "退出登录";
+                        accessible-action-default => { root.tool("logout"); }
+                        Symbol { text: "\u{e8ac}"; color: out-hit.has-hover ? #ffc596 : white; }
+                        out-hit := TouchArea { mouse-cursor: pointer; clicked => { root.tool("logout"); } }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            Rectangle {
+                height: 53px; background: #ffffff;
+                HorizontalLayout {
+                    padding-left: 14px; padding-right: 14px; padding-top: 10px; padding-bottom: 9px; spacing: 7px;
+                    tabs-row := HorizontalLayout {
+                        horizontal-stretch: 1; spacing: 4px; alignment: start;
+                        for name[i] in root.tabs: Rectangle {
+                            width: min(156px, (root.width - (root.secondary ? 290px : (root.width > 1140px ? 613px : 500px)) - 4px * root.tabs.length) / max(1, root.tabs.length));
+                            height: 34px; border-radius: 7px; clip: true;
+                            background: root.tab == i ? #e6efea : tab-hit.has-hover ? #f1f5f3 : white;
+                            HorizontalLayout { padding-left: 10px; spacing: 4px;
+                                Label { text: name; font-size: 13px; font-weight: root.tab == i ? 600 : 400; }
+                                Rectangle { width: 25px; }
+                            }
+                            tab-hit := TouchArea { mouse-cursor: pointer; clicked => { root.switch-tab(i); } }
+                            if root.tabs.length > 1: Rectangle {
+                                x: parent.width - 25px; width: 25px;
+                                Label { text: "×"; color: x-hit.has-hover ? #e05023 : #6b7c76; horizontal-alignment: center; }
+                                x-hit := TouchArea { mouse-cursor: pointer; clicked => { root.close-tab(i); } }
+                            }
+                        }
+                    }
+                    if root.width > 1140px: Label { text: root.offline ? "●  离线" : "●  已连接";
+                        color: root.offline ? #a65229 : #14745e; width: 72px; font-size: 12px; }
+                    if !root.secondary: Pill { label: "新窗口"; glyph: "\u{e8a7}"; height: 32px; clicked => { root.tool("detach"); } }
+                    Pill { label: "下载"; glyph: "\u{e896}"; height: 32px; clicked => { root.tool("downloads"); } }
+                    Pill { label: "设置"; glyph: "\u{e713}"; height: 32px; clicked => { root.tool("settings"); } }
+                }
+            }
+            if root.offline: Rectangle {
+                height: 36px; background: #fff0d8;
+                Label { text: "已离线，显示本机缓存。恢复连接后自动同步，写入操作已暂停。";
+                    font-size: 13px; color: #8b4c21; horizontal-alignment: center; }
+            }
+            VerticalLayout {
+                padding-left: root.pad; padding-right: root.pad; padding-top: 16px; padding-bottom: 12px; spacing: 13px;
+                HorizontalLayout {
+                    height: 56px; spacing: 9px;
+                    VerticalLayout { alignment: center; spacing: 4px; horizontal-stretch: 1;
+                        Label { text: root.heading; font-size: 24px; font-weight: 700; }
+                        Label { text: root.subtitle; font-size: 12px; color: #60756d; }
+                    }
+                    keyword := LineEdit {
+                        placeholder-text: "筛选当前内容    Ctrl+F"; height: 36px;
+                        width: root.narrow ? 166px : 225px;
+                        text <=> root.search; edited(v) => { root.filter(v); }
+                    }
+                    Pill { label: "刷新"; glyph: "\u{e72c}"; height: 36px; disabled: root.busy;
+                        clicked => { root.tool("refresh"); } }
+                    if !root.secondary: Pill {
+                        label: "发起任务"; primary: true; glyph: "\u{e710}"; height: 36px; disabled: root.offline;
+                        clicked => { root.tool("new"); }
+                    }
+                }
+                if root.stats.length > 0: HorizontalLayout {
+                    spacing: 12px; height: root.height < 680px ? 70px : 94px;
+                    for entry in root.stats: Rectangle {
+                        border-radius: 11px; background: white; border-width: 1px; border-color: #dee7e1;
+                        VerticalLayout { padding-left: 16px; alignment: center; spacing: 2px;
+                            Label { text: entry.label; font-size: 13px; color: #5c736a; }
+                            Label { text: entry.value; font-size: 28px; font-family: "Segoe UI"; font-weight: 600;
+                                color: entry.tone == 2 ? #b43c2c : entry.tone == 3 ? #b56613 : entry.tone == 1 ? #137559 : #19392f; }
+                        }
+                    }
+                }
+                if root.buttons.length > 0: bar := ScrollView {
+                    height: 42px; vertical-scrollbar-policy: always-off;
+                    HorizontalLayout { alignment: start; spacing: 8px;
+                        for btn[i] in root.buttons: Pill { label: btn; primary: i == 0;
+                            height: 34px; clicked => { root.run(i); } }
+                    }
+                }
+                Rectangle {
+                    if root.rows.length == 0: VerticalLayout { spacing: 14px; alignment: center;
+                        Symbol { text: root.busy ? "\u{e895}" : "\u{e8b7}"; color: #748b81; font-size: 36px; height: 42px; }
+                        Label { text: root.busy ? "正在同步…" : root.empty; horizontal-alignment: center;
+                            color: #61756e; wrap: word-wrap; }
+                    }
+                    list := ScrollView {
+                        horizontal-scrollbar-policy: always-off;
+                        VerticalLayout { width: list.visible-width - 5px; alignment: start; spacing: 8px;
+                            for element[i] in root.rows: Tile { item: element; picked => { root.pick(i); } }
+                        }
+                    }
+                }
+                HorizontalLayout { height: 18px;
+                    Label { text: root.busy ? "正在同步…" : root.offline ? "离线只读" : "AutoDev  ·  Windows";
+                        color: #61766e; font-size: 11px; }
+                    Label { text: root.version; color: #61766e; horizontal-alignment: right; font-size: 11px; }
+                }
+            }
+        }
+    }
+    login-pane := Login {
+        visible: !root.signed-in; busy: root.busy; message: root.message; version: root.version;
+        login(name, pass, save) => { root.login(name, pass, save); }
+    }
+    if root.dialog-title != "": Rectangle {
+        background: #0e282864;
+        TouchArea {}
+        Rectangle {
+            background: white; border-radius: 14px;
+            width: min(610px,root.width - 60px); height: min(root.height - 56px, max(230px, fields-layout.preferred-height + 188px));
+            VerticalLayout {
+                padding: 23px; spacing: 12px;
+                Label { text: root.dialog-title; font-weight: 700; font-size: 21px; height: 32px; }
+                if root.dialog-note != "": Label { text: root.dialog-note; wrap: word-wrap; font-size: 13px; color: #526a61; max-height: 68px; }
+                form-scroll := ScrollView {
+                    horizontal-scrollbar-policy: always-off;
+                    fields-layout := VerticalLayout {
+                        alignment: start; width: form-scroll.visible-width - 12px; spacing: 12px;
+                        for field[i] in root.fields: VerticalLayout {
+                            spacing: 6px;
+                            if field.kind != "bool": Label { text: field.label; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                            if field.kind == "text" || field.kind == "secret": LineEdit {
+                                placeholder-text: field.hint; height: 38px; input-type: field.kind == "secret" ? password : text;
+                                text: field.value; edited(t) => { field.value = t; }
+                            }
+                            if field.kind == "body" || field.kind == "read": TextEdit {
+                                height: field.kind == "read" ? min(root.height - 282px, 430px) : 122px;
+                                placeholder-text: field.hint; read-only: field.kind == "read"; wrap: word-wrap;
+                                text: field.value; edited(t) => { field.value = t; }
+                            }
+                            if field.kind == "bool": CheckBox {
+                                text: field.label; checked: field.checked;
+                                toggled => { field.checked = self.checked; }
+                            }
+                            if field.kind == "choice": ComboBox {
+                                model: field.choices; current-index: field.choice;
+                                selected(t) => { field.choice = self.current-index; }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout { height: 40px; spacing: 10px; alignment: end;
+                    Pill { label: root.commit-label == "" ? "关闭" : "取消"; disabled: root.sending; clicked => { root.tool("cancel"); } }
+                    if root.commit-label != "": Pill { label: root.sending ? "提交中…" : root.commit-label;
+                        disabled: root.sending; primary: true; danger: root.destructive;
+                        clicked => { root.submit(); } }
+                }
+            }
+        }
+    }
+    if root.show-image: Rectangle {
+        background: #071b1be8;
+        TouchArea { clicked => { root.tool("cancel"); } }
+        Image { source: root.preview; width: root.width - 62px; height: root.height - 125px; image-fit: contain; }
+        Pill { label: "关闭预览"; x: root.width - 130px; y: 12px; width: 102px; height:36px; clicked => { root.tool("cancel"); } }
+    }
+    if root.message != "" && root.signed-in: Rectangle {
+        width: min(460px,root.width - 32px); height: 80px;
+        x: root.width - self.width - 18px; y: root.dialog-title == "" ? root.height - 99px : 15px;
+        background: #173e36; border-radius: 11px;
+        drop-shadow-offset-y: 6px; drop-shadow-blur: 18px; drop-shadow-color: #12353133;
+        HorizontalLayout { padding: 14px; spacing: 12px;
+            Label { text: root.message; color: #fff; wrap: word-wrap; }
+            if root.has-link: Pill { label: "查看"; height: 34px; clicked => { root.tool("notice"); } }
+            Rectangle { width: 28px;
+                Label { text: "×"; font-size: 22px; color: #dbeee4; horizontal-alignment: center; }
+                TouchArea { mouse-cursor: pointer; clicked => { root.tool("dismiss"); } }
+            }
+        }
+    }
+}

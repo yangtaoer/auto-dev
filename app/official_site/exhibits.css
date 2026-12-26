@@ -222,23 +222,13 @@ html[data-motion=paused] :is(.engine-plane,.phone-rig) { transform: none; scale:
 .win-titlebar img { width: 4%; height: auto; }
 .win-titlebar span { margin-left: auto; }
 .win-screen { width: 100%; height: auto; display: block; border-radius: 0 0 12px 12px; }
-.win-notice {
-  position: absolute; bottom: -5%; right: -3%; display: flex; align-items: center; gap: 15px;
-  padding: 15px 26px 15px 18px; font-size: clamp(12px,1.1vw,16px); line-height: 1.6;
-  background: #fffef9f7; border: 1px solid #fff; border-radius: 15px; color: #15393d;
-  box-shadow: 0 12px 36px #4d2b1b33; transition: transform .25s;
-}
-.win-notice svg { color: #cb562c; }
-.win-notice b { display: block; }
-@media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion=paused]) .win-preview:hover .win-notice { transform: translateY(-7px); }
-}
+.win-preview { transition: box-shadow .24s; }
+.win-preview:hover { box-shadow: 0 1px 3px #53331844, 0 25px 62px -10px #47322662; }
 @media (max-width: 850px) {
   .win-spread { grid-template-columns: 1fr; gap: 36px; }
   .win-copy .scene-note, .win-info { max-width: 100%; }
   .win-copy h2 { margin: 12px 0; }
   .win-preview { width: 97%; }
-  .win-notice { padding: 9px 16px; gap: 10px; bottom: -10%; }
   .win-actions { gap: 9px 16px; }
   .win-actions .button { gap: 9px; padding-inline: 15px; }
 }

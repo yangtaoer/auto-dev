@@ -84,6 +84,8 @@ with TestClient(main.app) as client:
     assert windows in links.direct_files and 'href="#windows"' in page.text
     assert catalog[windows]["media_type"] == "application/octet-stream"
     assert catalog[windows]["sha256"] in page.text
+    assert "/assets/windows-workspace.webp" in links.assets
+    assert "Slint" in page.text and "WebView2" not in page.text
     assert client.get("/official/downloads/AutoDev.exe").status_code == 404
     assert "原生 IPA 尚未发布" in page.text
     preview = " ".join(links.visible_copy)

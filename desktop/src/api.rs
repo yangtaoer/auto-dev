@@ -1,0 +1,303 @@
+//! The endpoint is fixed in the binary. Only API requests can carry the session cookie.
+use crate::storage::Session;
+use reqwest::{Client, Method, RequestBuilder, Response, Url, header, multipart};
+use serde_json::{Value, json};
+use std::{path::PathBuf, time::Duration};
+use tokio::io::AsyncWriteExt;
+
+#[cfg(not(feature = "local-fixture"))]
+const ORIGIN: &str = "https://auto.yangtaoer.com.cn";
+#[cfg(feature = "local-fixture")]
+const ORIGIN: &str = "http://127.0.0.1:28941";
+
+#[derive(Debug)]
+pub enum Error {
+    Offline,
+    Unauthorized,
+    Message(String),
+}
+impl Error {
+    pub fn text(self) -> String {
+        match self {
+            Self::Offline => "无法连接工作台，请检查网络。".into(),
+            Self::Unauthorized => "登录已失效，请重新登录。".into(),
+            Self::Message(m) => m,
+        }
+    }
+}
+type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Clone)]
+pub struct Api {
+    client: Client,
+    token: String,
+}
+impl Api {
+    pub fn new() -> Self {
+        let client = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(concat!("AutoDev-Workspace/", env!("CARGO_PKG_VERSION")))
+            .retry(reqwest::retry::never())
+            .connect_timeout(Duration::from_secs(9))
+            .read_timeout(Duration::from_secs(35))
+            .build()
+            .expect("Windows TLS");
+        Self {
+            client,
+            token: String::new(),
+        }
+    }
+    pub fn authenticated(&self, session: &Session) -> Self {
+        Self {
+            client: self.client.clone(),
+            token: session.token.clone(),
+        }
+    }
+    fn url(path: &str) -> Result<Url> {
+        if path.starts_with("/api/")
+            && !path.contains(['\\', '#', '\n', '\r'])
+            && let Ok(url) = Url::parse(&format!("{ORIGIN}{path}"))
+            && url.path().starts_with("/api/")
+            && !url.path().starts_with("/api/runner/")
+        {
+            return Ok(url);
+        }
+        Err(Error::Message("接口地址不正确".into()))
+    }
+    fn request(&self, method: Method, path: &str) -> Result<RequestBuilder> {
+        let mut req = self.client.request(method, Self::url(path)?);
+        if !self.token.is_empty() {
+            let mut cookie =
+                header::HeaderValue::from_str(&format!("autodev_session={}", self.token))
+                    .map_err(|_| Error::Unauthorized)?;
+            cookie.set_sensitive(true);
+            req = req.header(header::COOKIE, cookie);
+        }
+        Ok(req)
+    }
+    async fn login_response(response: Response, remember: bool) -> Result<Session> {
+        let token = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|h| h.to_str().ok())
+            .find_map(|s| s.strip_prefix("autodev_session=")?.split(';').next())
+            .map(str::to_owned);
+        let body = decode(response, true).await?;
+        Session::verified(token.unwrap_or_default(), &body["user"], remember)
+            .ok_or_else(|| Error::Message("登录结果缺少会话或账号信息".into()))
+    }
+    pub async fn login(&self, name: String, password: String, remember: bool) -> Result<Session> {
+        let response = self
+            .request(Method::POST, "/api/desktop/login")?
+            .json(&json!({"username":name.trim(),"password":password,"remember":remember}))
+            .timeout(Duration::from_secs(18))
+            .send()
+            .await
+            .map_err(|_| Error::Offline)?;
+        Self::login_response(response, remember).await
+    }
+    pub async fn get(&self, path: &str) -> Result<Value> {
+        let response = self
+            .request(Method::GET, path)?
+            .timeout(Duration::from_secs(30))
+            .send()
+            .await
+            .map_err(|_| Error::Offline)?;
+        if matches!(response.status().as_u16(), 502..=504) {
+            return Err(Error::Offline);
+        }
+        decode(response, false).await
+    }
+    pub async fn send(
+        &self,
+        method: Method,
+        path: String,
+        body: Value,
+        file: Option<PathBuf>,
+    ) -> Result<Value> {
+        let mut req = self.request(method, &path)?;
+        if path == "/api/me/story-pat" {
+            req = req.header("X-Story-Intent", "personal");
+        }
+        if let Some(file) = file {
+            if tokio::fs::metadata(&file)
+                .await
+                .map_err(|_| Error::Message("无法读取附件".into()))?
+                .len()
+                > 64 * 1024 * 1024
+            {
+                return Err(Error::Message("附件超过 64 MB，请选择较小的文件。".into()));
+            }
+            let part = multipart::Part::file(file)
+                .await
+                .map_err(|_| Error::Message("无法打开附件".into()))?;
+            let mut form = multipart::Form::new().part("file", part);
+            if let Some(fields) = body.as_object() {
+                for (k, v) in fields {
+                    form = form.text(k.clone(), v.as_str().unwrap_or("").to_owned());
+                }
+            }
+            req = req.multipart(form);
+        } else if !body.is_null() {
+            req = req.json(&body);
+        }
+        let response = req
+            .timeout(Duration::from_secs(90))
+            .send()
+            .await
+            .map_err(|_| {
+                Error::Message("连接中断，提交结果未知。请刷新核对，未自动重试。".into())
+            })?;
+        decode(response, false).await
+    }
+
+    async fn resource(&self, source: &str) -> Result<Response> {
+        let mut current = if source.starts_with("/api/") {
+            Self::url(source)?
+        } else {
+            Url::parse(source).map_err(|_| Error::Message("无效的下载地址".into()))?
+        };
+        let mut internal = source.starts_with("/api/");
+        for _ in 0..5 {
+            let req = if internal {
+                self.request(Method::GET, source)?
+            } else {
+                if current.scheme() != "https"
+                    || !current.username().is_empty()
+                    || current.password().is_some()
+                {
+                    return Err(Error::Message("下载地址须使用 HTTPS".into()));
+                }
+                self.client.get(current.clone())
+            };
+            let response = req.send().await.map_err(|_| Error::Offline)?;
+            if response.status().is_success() {
+                return Ok(response);
+            }
+            if internal && response.status().as_u16() == 401 {
+                return Err(Error::Unauthorized);
+            }
+            if !response.status().is_redirection() {
+                return Err(Error::Message(format!(
+                    "下载失败 · HTTP {}",
+                    response.status()
+                )));
+            }
+            let next = response
+                .headers()
+                .get(header::LOCATION)
+                .and_then(|h| h.to_str().ok())
+                .and_then(|v| current.join(v).ok());
+            current = next.ok_or_else(|| Error::Message("下载重定向无效".into()))?;
+            // Even a same-site redirect receives no session. Object storage signs its own URLs.
+            internal = false;
+        }
+        Err(Error::Message("下载重定向次数过多".into()))
+    }
+    pub async fn preview(&self, source: &str) -> Result<Vec<u8>> {
+        let mut res = self.resource(source).await?;
+        let mut bytes = Vec::new();
+        while let Some(chunk) = res.chunk().await.map_err(|_| Error::Offline)? {
+            if bytes.len() + chunk.len() > 16 * 1024 * 1024 {
+                return Err(Error::Message("文件较大，请下载后查看".into()));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
+    }
+
+    pub async fn download(
+        &self,
+        source: String,
+        path: PathBuf,
+        progress: impl Fn(u64, Option<u64>),
+    ) -> Result<()> {
+        let mut res = self.resource(&source).await?;
+        let total = res.content_length();
+        let tmp = tempfile::Builder::new()
+            .prefix(".autodev-")
+            .suffix(".part")
+            .tempfile_in(
+                path.parent()
+                    .ok_or_else(|| Error::Message("无效的保存位置".into()))?,
+            )
+            .map_err(|_| Error::Message("无法创建下载文件".into()))?;
+        let (stream, part) = tmp.into_parts();
+        let mut file = tokio::fs::File::from_std(stream);
+        let mut written = 0u64;
+        let mut next = std::time::Instant::now();
+        while let Some(chunk) = res.chunk().await.map_err(|_| Error::Offline)? {
+            file.write_all(&chunk)
+                .await
+                .map_err(|_| Error::Message("写入下载文件失败".into()))?;
+            written += chunk.len() as u64;
+            if next <= std::time::Instant::now() {
+                progress(written, total);
+                next = std::time::Instant::now() + Duration::from_millis(200);
+            }
+        }
+        if total.is_some_and(|n| n != written) {
+            return Err(Error::Message("文件下载不完整".into()));
+        }
+        file.flush()
+            .await
+            .map_err(|_| Error::Message("保存下载文件失败".into()))?;
+        drop(file);
+        part.persist_noclobber(&path)
+            .map_err(|_| Error::Message("文件已存在或目标不可写，请选择其他名称。".into()))?;
+        progress(written, Some(written));
+        Ok(())
+    }
+}
+async fn decode(r: Response, login: bool) -> Result<Value> {
+    let status = r.status();
+    if status.as_u16() == 401 && !login {
+        return Err(Error::Unauthorized);
+    }
+    if status.as_u16() == 204 {
+        return Ok(Value::Null);
+    }
+    let v = r
+        .json::<Value>()
+        .await
+        .map_err(|_| Error::Message(format!("服务暂不可用 · HTTP {status}")))?;
+    if !status.is_success() {
+        let reason = v["detail"]
+            .as_str()
+            .or_else(|| v["detail"][0]["msg"].as_str())
+            .unwrap_or("操作未完成，请核对输入及当前权限");
+        return Err(Error::Message(reason.chars().take(200).collect()));
+    }
+    Ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn authenticated_requests_are_confined_to_api() {
+        for bad in [
+            "//outside.example/api/",
+            "https://outside.example/api/x",
+            "/",
+            "/api/../login",
+            "/api/runner/claim",
+            "/api/..\\x",
+        ] {
+            assert!(Api::url(bad).is_err());
+        }
+        assert!(Api::url("/api/requests/123").is_ok());
+    }
+}
+#[cfg(all(test, not(feature = "local-fixture")))]
+#[tokio::test]
+#[ignore = "Read-only request to the public deployment"]
+async fn public_https_is_reachable_from_native_transport() {
+    let api = Api::new();
+    let r = api.get("/api/desktop/pulse").await;
+    assert!(
+        matches!(r, Err(Error::Unauthorized)),
+        "Public session endpoint must reject anonymous calls: {r:?}"
+    );
+}

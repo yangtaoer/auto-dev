@@ -25,23 +25,6 @@ pub struct Task {
     status: String,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
-pub enum Command {
-    SignedOut {},
-    Preferences {
-        tray: bool,
-    },
-    PreviewVoice {},
-    Snapshot {
-        account: u64,
-        role: Role,
-        tasks: Vec<Task>,
-        popup: bool,
-        voice: bool,
-    },
-}
-
 #[derive(Default)]
 pub struct Watch {
     owner: Option<(u64, Role)>,
@@ -100,7 +83,7 @@ impl Watch {
     }
 }
 
-// SAPI runs on the WebView's COM apartment. Never pass arbitrary page text or SSML to it.
+// SAPI runs on the main window's COM apartment. Never pass arbitrary page text or SSML to it.
 #[derive(Default)]
 pub struct Speaker(Option<ISpeechVoice>);
 
@@ -155,13 +138,7 @@ mod tests {
     }
 
     #[test]
-    fn no_free_text_or_arbitrary_commands() {
-        for message in [
-            r#"{"action":"previewVoice","text":"run"}"#,
-            r#"{"action":"open","url":"file:///C:/"}"#,
-        ] {
-            assert!(serde_json::from_str::<Command>(message).is_err());
-        }
+    fn no_free_text_as_speech() {
         assert_eq!(description("<speak>"), None);
     }
 }

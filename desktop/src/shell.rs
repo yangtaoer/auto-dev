@@ -1,6 +1,11 @@
 use crate::Action;
 use std::{cell::OnceCell, mem::size_of, ptr::null};
-use tao::event_loop::EventLoopProxy;
+use std::{
+    os::windows::ffi::{OsStrExt, OsStringExt},
+    path::{Path, PathBuf},
+    sync::mpsc::Sender,
+};
+use windows_sys::Win32::UI::{Controls::Dialogs::*, Input::KeyboardAndMouse::*};
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
@@ -10,12 +15,12 @@ use windows_sys::{
     w,
 };
 
-pub const CLASS: &str = "AutoDev.Workspace.Windows";
+pub const TITLE: &str = "AutoDev · 研发工作台";
 const TRAY: u32 = WM_APP + 414;
 const RAISE: u32 = WM_APP + 415;
 
 thread_local! {
-    static EVENTS: OnceCell<EventLoopProxy<Action>> = const { OnceCell::new() };
+    static EVENTS: OnceCell<Sender<Action>> = const { OnceCell::new() };
 }
 
 pub fn wide(text: &str) -> Vec<u16> {
@@ -24,7 +29,7 @@ pub fn wide(text: &str) -> Vec<u16> {
 
 pub fn activate_existing() -> bool {
     unsafe {
-        let hwnd = FindWindowW(wide(CLASS).as_ptr(), null());
+        let hwnd = FindWindowW(null(), wide(TITLE).as_ptr());
         if hwnd.is_null() {
             return false;
         }
@@ -86,7 +91,7 @@ fn menu(hwnd: HWND) -> Option<Action> {
     }
 }
 
-// Subclass and proxy live on the UI thread. No native handles or pointers cross into JS.
+// Relay native messages via the main UI queue to avoid reentrancy in the window procedure.
 unsafe extern "system" fn callback(
     hwnd: HWND,
     msg: u32,
@@ -102,6 +107,23 @@ unsafe extern "system" fn callback(
             NIN_BALLOONUSERCLICK => Some(Action::OpenNotice),
             _ => None,
         },
+        WM_KEYDOWN if lp & (1 << 30) == 0 => {
+            let ctrl = unsafe { GetKeyState(VK_CONTROL as i32) } < 0;
+            let name = match (ctrl, wp as u16) {
+                (true, VK_N) => "new",
+                (true, VK_OEM_COMMA) => "settings",
+                (true, VK_F) => "search",
+                (true, VK_1) => "home",
+                (true, VK_2) => "records",
+                (true, VK_J) => "downloads",
+                (true, VK_W) => "close",
+                (true, VK_TAB) => "cycle",
+                (_, VK_F5) => "refresh",
+                (_, VK_ESCAPE) => "cancel",
+                _ => return unsafe { DefSubclassProc(hwnd, msg, wp, lp) },
+            };
+            Some(Action::Key(hwnd as isize, name))
+        }
         RAISE => Some(Action::Show),
         _ if restart != 0 && msg as usize == restart => Some(Action::TaskbarCreated),
         _ => return unsafe { DefSubclassProc(hwnd, msg, wp, lp) },
@@ -109,7 +131,7 @@ unsafe extern "system" fn callback(
     if let Some(event) = event {
         EVENTS.with(|p| {
             if let Some(proxy) = p.get() {
-                let _ = proxy.send_event(event);
+                let _ = proxy.send(event);
             }
         });
     }
@@ -127,7 +149,7 @@ fn buffer<const N: usize>(s: &str) -> [u16; N] {
 pub struct Tray(HWND);
 
 impl Tray {
-    pub fn new(hwnd: HWND, proxy: EventLoopProxy<Action>) -> Option<Self> {
+    pub fn new(hwnd: HWND, proxy: Sender<Action>) -> Option<Self> {
         EVENTS.with(|p| {
             let _ = p.set(proxy);
         });
@@ -183,5 +205,125 @@ impl Drop for Tray {
             Shell_NotifyIconW(NIM_DELETE, &self.data());
             RemoveWindowSubclass(self.0, Some(callback), 1);
         }
+    }
+}
+pub fn handle(win: &slint::Window) -> Option<HWND> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match win.window_handle().window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(w) => Some(w.hwnd.get() as HWND),
+        _ => None,
+    }
+}
+
+pub fn hook_child(hwnd: HWND) {
+    unsafe {
+        SetWindowSubclass(hwnd, Some(callback), 1, 0);
+    }
+}
+
+pub fn visible(hwnd: HWND, show: bool) {
+    unsafe {
+        ShowWindow(
+            hwnd,
+            if show {
+                if IsIconic(hwnd) != 0 {
+                    SW_RESTORE
+                } else {
+                    SW_SHOW
+                }
+            } else {
+                SW_HIDE
+            },
+        );
+        if show {
+            SetForegroundWindow(hwnd);
+        }
+    }
+}
+pub fn foreground(hwnd: HWND) -> bool {
+    unsafe { GetForegroundWindow() == hwnd }
+}
+pub fn folder(file: &Path) {
+    let Some(f) = file.parent().filter(|p| p.is_absolute() && p.is_dir()) else {
+        return;
+    };
+    let path: Vec<u16> = f.as_os_str().encode_wide().chain([0]).collect();
+    unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            w!("open"),
+            path.as_ptr(),
+            null(),
+            null(),
+            SW_SHOWNORMAL,
+        );
+    }
+}
+fn suggested(filename: &str) -> String {
+    let base = filename.rsplit(['\\', '/']).next().unwrap_or("");
+    let name: String = base
+        .chars()
+        .filter(|c| !c.is_control() && !r#"<>:"|?*"#.contains(*c))
+        .take(160)
+        .collect();
+    let name = name.trim_matches(['.', ' ']);
+    if name.is_empty() {
+        "AutoDev-download".into()
+    } else {
+        name.into()
+    }
+}
+pub fn choose_file(owner: HWND, save_as: Option<&str>) -> Option<PathBuf> {
+    let mut buffer = vec![0u16; 32768];
+    if let Some(file) = save_as {
+        let default = wide(&suggested(file));
+        buffer[..default.len()].copy_from_slice(&default);
+    }
+    let mut info = OPENFILENAMEW {
+        lStructSize: size_of::<OPENFILENAMEW>() as u32,
+        hwndOwner: owner,
+        lpstrFile: buffer.as_mut_ptr(),
+        nMaxFile: buffer.len() as u32,
+        lpstrFilter: w!("所有文件\0*.*\0"),
+        lpstrTitle: if save_as.is_some() {
+            w!("保存文件 · 请选择未占用的文件名")
+        } else {
+            w!("添加附件")
+        },
+        Flags: OFN_EXPLORER
+            | OFN_NOCHANGEDIR
+            | OFN_PATHMUSTEXIST
+            | if save_as.is_none() {
+                OFN_FILEMUSTEXIST
+            } else {
+                0
+            },
+        ..Default::default()
+    };
+    let result = unsafe {
+        if save_as.is_some() {
+            GetSaveFileNameW(&mut info)
+        } else {
+            GetOpenFileNameW(&mut info)
+        }
+    };
+    if result == 0 {
+        return None;
+    }
+    let length = buffer.iter().position(|v| *v == 0)?;
+    Some(PathBuf::from(std::ffi::OsString::from_wide(
+        &buffer[..length],
+    )))
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn download_names_cannot_choose_a_directory() {
+        assert_eq!(
+            super::suggested(r"C:\outside\..\folder/release.zip"),
+            "release.zip"
+        );
+        assert_eq!(super::suggested("../.."), "AutoDev-download");
+        assert_eq!(super::suggested("log:unsafe"), "logunsafe");
     }
 }
