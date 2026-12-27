@@ -1,4 +1,4 @@
-import { createMotionScenes } from "./motion.js?v=114";
+import { createMotionScenes } from "./motion.js?v=115";
 import { createDeliveryStory } from "./story.js?v=54";
 
 const byId = (id) => document.getElementById(id);
@@ -12,10 +12,10 @@ const sheet = byId("download-sheet");
 const preferenceKey = "autodev-official-motion";
 
 const desktopFrames = [
-  { file: "windows-workspace", title: "Windows 原生工作台", alt: "Windows 版任务总览，项目经理查看进行中的任务和交付进展" },
+  { file: "windows-workspace", title: "Windows 原生工作台", alt: "Windows 版任务总览，薄荷花园和进行中的任务卡片" },
   { file: "windows-stories", title: "需求助手", alt: "Windows 上的需求对话、待确认问题和同步草稿" },
   { file: "windows-qa", title: "系统问答", alt: "Windows 上的历史会话、多轮项目问答和常驻输入框" },
-  { file: "windows-settings", title: "启动与声音", alt: "桌面设置，开机自启动、托盘、任务提示音、语音与夜间静音开关" },
+  { file: "windows-settings", title: "启动与声音", alt: "桌面设置，开机自启动、声音、夜间静音与节能动画开关" },
   { file: "windows-update", title: "在线升级", alt: "客户端检查新版本，校验文件，确认后重启安装" },
   { file: "tour-desktop", title: "任务总览", alt: "团队任务总览，需求卡片显示任务编号、当前进展和执行阶段" },
   { file: "desk-execution", title: "研发验证", alt: "需求 2048 正在研发验证，详情页列出执行阶段、耗时和回复" },

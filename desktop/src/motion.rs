@@ -123,13 +123,23 @@ impl Default for Clock {
     }
 }
 impl Clock {
-    pub fn advance(&mut self, ui: &Desk, now: Instant, reduced: bool) {
+    pub fn advance(&mut self, ui: &Desk, now: Instant, reduced: bool, eco: bool) {
         if now >= self.next_settings {
             self.system = animations_allowed();
             self.next_settings = now + Duration::from_secs(5);
         }
         let dt = now.saturating_duration_since(self.last);
-        if dt < Duration::from_millis(32) {
+        let gpu = ui.global::<crate::Studio>().get_ready() && ui.get_signed_in();
+        let interval = if eco && ui.get_signed_in() {
+            30
+        } else if gpu {
+            7
+        } else if ui.get_signed_in() {
+            24
+        } else {
+            16
+        };
+        if dt < Duration::from_millis(interval) {
             return;
         }
         self.last = now;
@@ -154,7 +164,10 @@ impl Clock {
             return;
         }
         self.elapsed += dt.min(Duration::from_millis(100));
-        ui.set_clock((self.elapsed.as_millis() % 3_600_000) as f32 / 1000.);
+        ui.set_clock((self.elapsed.as_micros() % 3_600_000_000) as f32 * 0.000001);
+        if gpu && ui.get_stage_visible() {
+            ui.window().request_redraw();
+        }
         if !ui.get_signed_in() {
             let pos = (self.elapsed.as_millis() * FRAME_RATE / 1000) as usize % FRAMES;
             self.film.get_or_insert_with(Film::start).present(ui, pos);

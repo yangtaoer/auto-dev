@@ -1,6 +1,6 @@
 import { Ornament } from "design.slint";
-import { TaskOrange, Sweep } from "motion.slint";
-import { Label, Studio, Symbol, Badge, RowData, Orange } from "design.slint";
+import { Miniature, TaskOrange, Sweep } from "motion.slint";
+import { Label, Studio, Symbol, Badge, RowData } from "design.slint";
 
 component Trail inherits Rectangle {
     in property <float> clock;
@@ -57,7 +57,10 @@ component Ticket inherits Rectangle {
     if Studio.pixel:Rectangle {height:4px;y:parent.height - 4px;background:Studio.green;}
     border-color: root.active ? Studio.green : Studio.line;
     background: Studio.paper;
-    opacity: hit.pressed ? 0.82 : 1;
+    private property <float> appear:0;
+    init=>{appear=1;}
+    animate appear {duration:Studio.moving ? 360ms : 0ms;easing:ease-out;}
+    opacity: hit.pressed ? 0.82 : 0.42+0.58*appear;
     animate opacity { duration: 140ms; }
     drop-shadow-blur: Studio.linear || Studio.pixel ? 0px : hit.has-hover ? 14px : Studio.blur;
     drop-shadow-color: hit.has-hover ? Studio.shadow : Studio.shadow;
@@ -124,6 +127,14 @@ component Ticket inherits Rectangle {
                     width: 46px; font-size: 16px; font-weight: 600; color: root.paused ? Studio.kit.warning : Studio.green; horizontal-alignment: right; }
             }
             Rectangle {background:Studio.line;height:3px;border-radius:2px;
+                if !root.paused && Studio.moving && root.item.progress>0:Rectangle{
+                    x:0px;width:parent.width*root.item.progress/100;height:15px;clip:true;
+                    Rectangle{
+                        width:32px;height:15px;
+                        x:mod(root.clock*0.48+root.item.slot*0.2,1)*(parent.width+64px) - 32px;
+                        background:@radial-gradient(circle,Studio.green.transparentize(0.25),transparent);
+                    }
+                }
                 if root.item.progress>0:Rectangle{x:0;width:parent.width*root.item.progress/100;height:3px;border-radius:2px;
                     background:root.paused ? Studio.kit.warning : Studio.green;animate width{duration:240ms;easing:ease-out;}}
                 if Studio.linear || Studio.pixel:Rectangle{
@@ -154,7 +165,10 @@ export component ActiveBoard inherits Rectangle {
         item: task; clock:root.clock;
         width: root.cw; height: root.ch;
         x: mod(i,root.cols)*(root.cw + root.gap);
-        y: floor(i / root.cols)*(root.ch + root.gap);
+        property <float> entrance:0;
+        init=>{entrance=1;}
+        animate entrance {duration:Studio.moving ? (280+min(4,i)*55)*1ms : 0ms;easing:ease-out;}
+        y: floor(i / root.cols)*(root.ch + root.gap)+(1 - self.entrance)*16px;
         picked => { root.pick(task.slot); }
     }
 }
@@ -235,7 +249,7 @@ export component Steps inherits Rectangle {
                 border-color: stage.current ? Studio.orange : transparent; border-width: 1px;
                 HorizontalLayout { padding-left: 8px; padding-right: 5px; spacing: 10px;
                     Rectangle { y: 12px; width: 31px; height: 31px; border-radius:Studio.curve(16px); background: Studio.paper;
-                        if stage.current: Orange { width: 31px; height: 31px; expression: 5; }
+                        if stage.current: Miniature { width: 34px; height: 34px; clock:Studio.time; }
                         if !stage.current: Symbol { color: stage.tone == 1 ? Studio.green : Studio.muted;
                             text: stage.tone == 1 ? "\u{e73e}" : stage.phase == 0 ? "\u{e721}" : stage.phase == 1 ? "\u{e8a9}" :
                               stage.phase == 2 ? "\u{e943}" : stage.phase == 3 ? "\u{e898}" : stage.phase == 4 ? "\u{e7b8}" : "\u{e896}"; }

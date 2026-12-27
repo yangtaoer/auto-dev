@@ -44,7 +44,13 @@ component Card inherits Rectangle {
     if Studio.scene==4 || Studio.pixel: Rectangle{x:5px;y:parent.height - 4px;width:parent.width - 5px;height:3px;background:Studio.line;}
     border-color:root.active ? Studio.green : Studio.line;
     drop-shadow-color:root.active ? Studio.shadow : Studio.shadow;drop-shadow-blur:Studio.blur;drop-shadow-offset-y:Studio.lift;
-    animate border-color,drop-shadow-color {duration:120ms;}
+    animate background,border-color,drop-shadow-color {duration:Studio.moving ? 150ms : 0ms;}
+    private property <float> light:active ? 1 : 0;
+    animate light {duration:Studio.moving ? 260ms : 0ms;easing:ease-out;}
+    if Studio.moving && root.light>0:Rectangle{
+        x:14px;y:1px;height:3px;width:(parent.width - 28px)*root.light;
+        background:@linear-gradient(90deg,Studio.green,Studio.orange,transparent);
+    }
     opacity:hit.pressed ? 0.84 : 1;
     VerticalLayout {padding:15px;spacing:7px;
         if root.theme:ThemeSample {entry:root.entry;}

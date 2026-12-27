@@ -1,0 +1,247 @@
+import { Studio, Label, Symbol } from "design.slint";
+import { Miniature } from "motion.slint";
+
+// Native controls remain keyboard and UIA accessible over the GL canvas.
+component GlassButton inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> solid;
+    in property <bool> icon-only;
+    in property <bool> inactive;
+    callback clicked();
+    accessible-role:button;
+    accessible-label:label;
+    accessible-enabled:!inactive;
+    accessible-action-default=>{if !root.inactive {root.clicked();}}
+    forward-focus:keys;
+    keys:=FocusScope {
+        enabled:!root.inactive;
+        key-pressed(e)=>{
+            if e.text==Key.Return || e.text==" " {root.clicked();return accept;}
+            return reject;
+        }
+    }
+    height:34px;width:icon-only ? 34px : line.preferred-width+28px;
+    border-radius:Studio.pixel ? 3px : self.height/2;
+    border-width:keys.has-focus ? 2px : 1px;
+    border-color:keys.has-focus || target.has-hover ? white : #ffffff55;
+    background:solid ? target.has-hover ? #ffedbf : #fffaf0 : target.has-hover ? #254950e0 : #08263498;
+    opacity:inactive ? 0.48 : target.pressed ? 0.73 : 1;
+    animate opacity,background,border-color {duration:Studio.moving ? 140ms : 0ms;}
+    line:=HorizontalLayout {
+        alignment:center;spacing:6px;
+        if root.glyph!="":Symbol{width:16px;text:root.glyph;font-size:14px;color:root.solid ? #103337 : white;}
+        if !root.icon-only:Label{text:root.label;font-size:13px;font-weight:600;color:root.solid ? #103337 : white;}
+    }
+    target:=TouchArea{enabled:!root.inactive;mouse-cursor:pointer;clicked=>{root.clicked();}}
+}
+
+// The vector layer is also available on software-rendered remote desktops.
+component Atmosphere inherits Rectangle {
+    in property <float> clock;
+    in property <int> scene;
+    private property <color> top:[#164e44,#20234f,#356bb0,#8b432f,#695449,#014c69,#19173e,#35616c,#21164a,#393d42][scene];
+    private property <color> glow:[#a2e6b9,#b897ef,#efbfaa,#ffd783,#ffc997,#25beb1,#4176f3,#d6efe1,#f451bd,#b8bdc4][scene];
+    background:@linear-gradient(170deg,root.top,root.glow 66%,root.top);
+    if Studio.ready:Image {source:Studio.landscape;width:parent.width;height:parent.height;image-fit:fill;}
+    if !Studio.ready:Rectangle {
+        for i in 4:Rectangle {
+            x:root.width*(0.54+0.095*sin(root.clock*24deg+i*87deg)) - self.width/2;
+            y:root.height*(0.42+0.079*sin(root.clock*46deg+i*30deg))+i*root.height*0.12;
+            width:root.width*1.4;height:max(root.height,root.width)*0.6;
+            border-radius:self.height/2;background:root.top.transparentize(0.61);
+            border-width:1px;border-color:#fff7d459;
+        }
+        for i in 56:Rectangle{
+            property <float> life:mod(root.clock*(0.11+mod(i,5)*0.031)+i*0.352,1);
+            x:parent.width*mod(i*0.3291+root.clock*0.022,1)+12px*cos(i*51deg+root.clock*67deg);
+            y:parent.height*(1 - self.life);
+            width:(2+mod(i*17,5))*1px;height:self.width;border-radius:self.width/2;
+            opacity:sin(self.life*180deg);background:mod(i,3)==1 ? #ffd376 : #eefcec;
+        }
+    }
+}
+
+component Sculpture inherits Rectangle {
+    in property <float> clock;
+    in property <bool> large;
+    private property <float> glow:hit.has-hover ? 1 : 0;
+    animate glow {duration:Studio.moving ? 240ms : 0ms;}
+    private property <length> span:min(root.width,root.height);
+    private property <float> u:Studio.moving ? clamp(Studio.age/1.2,0,1) : 1;
+    private property <int> subject:Studio.subject;
+    changed subject=>{root.arrival=Studio.time;}
+    private property <float> arrival:-5;
+    private property <float> fade:Studio.moving ? clamp((Studio.time - root.arrival)*2.5,0,1) : 1;
+    property <float> turn;
+    property <float> elevation;
+    property <bool> dragged;
+    Rectangle {
+        width:parent.width;height:parent.height;
+        background:@radial-gradient(circle,#fff8bf60,#ffe99f00 49%,#ffe99f00);
+        opacity:0.62+root.glow*0.38;
+    }
+    Rectangle{
+        width:root.span*0.89;height:root.span*0.138;y:root.height*0.827;
+        background:@radial-gradient(circle,#03131beb,#06242a00 65%,#06242a00);
+    }
+    if !Studio.ready:Rectangle {for i in 2:Rectangle {
+        property <float> age:mod(root.clock*0.53+i*0.5,1);
+        width:root.span*(0.57+self.age*0.48);height:root.span*(0.12+self.age*0.14);
+        y:root.height*0.835 - self.height/2;border-radius:self.height/2;
+        border-width:1px;border-color:#c3fff8;opacity:(1 - self.age)*0.55;
+    }}
+    Miniature{
+        clock:root.clock;scene:Studio.subject;
+        width:root.span*(1.04+root.glow*0.026 - 0.19*(1 - root.fade));height:self.width;
+        x:(root.width - self.width)/2 + (!Studio.ready && Studio.moving ? 0.045*root.span*sin(root.clock*72deg) : 0px);
+        y:(root.height - self.height)*0.5 - root.span*(0.015+(!Studio.ready && Studio.moving ? 0.035*sin(root.clock*141deg)+0.114*sin(root.u*180deg) : 0));
+        opacity:0.38+root.fade*0.62;
+    }
+    if Studio.moving && root.u<1:Rectangle {
+        for i in 24:Rectangle{
+            property <angle> a:i*137deg+root.u*72deg;
+            x:parent.width*0.5 + cos(self.a)*root.span*(0.22+root.u*0.44);
+            y:parent.height*0.45 + sin(self.a)*root.span*(0.11+root.u*0.391)+root.span*root.u*root.u*0.18;
+            width:(0.008+0.011*mod(i,3))*root.span;height:self.width;
+            background:mod(i,2)==0 ? #ffcd58 : #e2ffef;
+            opacity:1 - root.u;border-radius:self.width*0.5;
+        }
+    }
+    hit:=TouchArea{
+        mouse-cursor:pointer;
+        changed has-hover=>{if !self.has-hover {Studio.gaze=0;Studio.tilt=0;}}
+        pointer-event(e)=>{
+            if e.kind==PointerEventKind.down {
+                root.turn=Studio.yaw;
+                root.elevation=Studio.pitch;
+                root.dragged=false;
+            }
+        }
+        moved=>{
+            if self.pressed && Studio.ready {
+                if abs(self.mouse-x - self.pressed-x)+abs(self.mouse-y - self.pressed-y)>4px {
+                    root.dragged=true;
+                }
+                Studio.yaw=root.turn - (self.mouse-x - self.pressed-x)*5.8/root.span;
+                Studio.pitch=clamp(root.elevation+(self.mouse-y - self.pressed-y)*1.89/root.span,-0.27,0.72);
+            }else{
+                Studio.gaze=clamp(2*self.mouse-x/root.width - 1,-1,1);
+                Studio.tilt=clamp(1 - 2*self.mouse-y/root.height,-1,1);
+            }
+        }
+        scroll-event(e)=>{
+            if root.large && Studio.ready {
+                Studio.zoom=clamp(Studio.zoom+(e.delta-y>0 ? 0.19 : -0.19),-1,0.94);
+                return accept;
+            }
+            return reject;
+        }
+        clicked=>{if !root.dragged {Studio.perform(mod(Studio.action,3)+1);}}
+    }
+}
+
+export component Panorama inherits Rectangle {
+    in property <float> clock;
+    in property <bool> idle;
+    in property <bool> offline;
+    private property <bool> short:self.height<158px;
+    private property <length> pad:self.width<690px ? 18px : 28px;
+    clip:true;border-radius:Studio.curve(18px);
+    Atmosphere{scene:Studio.scene;clock:root.clock;}
+    Rectangle{background:@linear-gradient(90deg,#051b28df,#04162791 34%,#10204700 65%);}
+    Sculpture{
+        width:root.width*0.49;height:root.height;
+        x:root.width*0.716 - self.width/2;clock:root.clock;
+    }
+    VerticalLayout{
+        width:root.width*0.46;x:root.pad;spacing:root.short ? 6px : 9px;alignment:center;
+        HorizontalLayout{
+            height:16px;spacing:7px;alignment:start;
+            for i in 4:Rectangle{
+                width:3px;border-radius:2px;
+                height:8px+3px*mod(i,2)+3px*sin(root.clock*240deg+i*53deg);
+                y:(parent.height - self.height)/2;
+                background:#c3ffdb;
+            }
+            Label{
+                text:!Studio.moving ? "静态展示" : Studio.ready ? "实时 3D" : "场景动画";
+                color:#d9fff1;font-size:12px;font-weight:600;
+            }
+        }
+        Label{text:Studio.kit.name;color:white;font-size:root.short ? 21px : 28px;font-weight:750;}
+        if !root.short:Label{
+            text:root.idle ? (root.offline ? "离线时可查看已缓存的交付记录。" : "当前没有运行中的任务") :
+                Studio.ready ? (Studio.moving ? "拖动旋转视角，点击小橙互动" : "拖动小橙旋转视角") : "打开剧场，浏览十个主题场景";
+            color:#effff9;font-size:13px;
+        }
+        HorizontalLayout{
+            height:34px;spacing:9px;alignment:start;
+            GlassButton{label:"打开剧场";glyph:"\u{e740}";solid:true;clicked=>{Studio.open-scene();}}
+            if Studio.moving:GlassButton{label:"换个动作";glyph:"\u{e768}";clicked=>{Studio.perform(mod(Studio.action,3)+1);}}
+        }
+    }
+    GlassButton{x:root.width - self.width - 13px;y:13px;label:"收起场景";glyph:"\u{e70e}";icon-only:true;clicked=>{Studio.tucked=true;}}
+}
+
+export component Theatre inherits Rectangle {
+    in property <float> clock;
+    private property <[string]> names:["薄荷花园","月下庭院","晴空云间","暖阳秋庭","纸境工坊","深海实验室","轨道工作站","青瓷书院","像素街机","极简黑白"];
+    private property <bool> playing;
+    private property <float> entrance:0;
+    private property <bool> compact:root.height<620px;
+    init=>{entrance=1;focus.focus();}
+    animate entrance{duration:Studio.moving ? 345ms : 0ms;easing:ease-out;}
+    focus:=FocusScope{
+        key-pressed(e)=>{
+            if e.text==Key.LeftArrow {Studio.tour(-1);return accept;}
+            if e.text==Key.RightArrow {Studio.tour(1);return accept;}
+            if e.text==" " {Studio.perform(mod(Studio.action,3)+1);return accept;}
+            if e.text==Key.Escape {Studio.close-scene();return accept;}
+            return reject;
+        }
+    }
+    Timer{interval:8500ms;running:root.playing && Studio.moving;triggered=>{Studio.tour(1);}}
+    background:#061423;
+    TouchArea{}
+    Atmosphere{scene:Studio.subject;clock:root.clock;}
+    Rectangle{background:@linear-gradient(180deg,#0013268a,#00132606 23%,#00132600 69%,#001326c9);}
+    Sculpture{
+        large:true;clock:root.clock;
+        height:(root.height - (root.compact ? 114px : 124px))*(0.69+root.entrance*0.31);
+        width:min(root.width - 232px,self.height*1.25);
+        y:(root.height - self.height)/2 - 9px;
+    }
+    HorizontalLayout{
+        x:24px;y:18px;height:42px;width:root.width - 48px;spacing:12px;
+        Label{text:root.names[Studio.subject];font-size:23px;font-weight:700;color:white;}
+        Label{text:(Studio.subject+1)+" / 10";font-size:14px;color:#ecfffd;}
+        Rectangle{horizontal-stretch:1;}
+        Label{
+            text:!Studio.moving ? "已减少动效" : Studio.ready ? "实时 3D    "+Studio.fps+" FPS" : "兼容模式";
+            color:#f4ffff;font-size:13px;
+        }
+        GlassButton{label:"退出剧场";glyph:"\u{e8bb}";clicked=>{Studio.close-scene();}}
+    }
+    for n in 2:GlassButton{
+        label:n==0 ? "上一场景" : "下一场景";icon-only:true;
+        glyph:n==0 ? "\u{e76b}" : "\u{e76c}";
+        width:48px;height:48px;x:n==0 ? 28px : root.width - 76px;
+        clicked=>{Studio.tour(n==0 ? -1 : 1);}
+    }
+    VerticalLayout{
+        height:78px;y:root.height - self.height - 12px;spacing:10px;alignment:center;
+        if !root.compact:Label{
+            text:Studio.ready ? "拖动旋转  ·  滚轮缩放  ·  方向键切换场景  ·  Esc 退出" : "方向键切换场景  ·  Esc 退出";
+            color:#f2fff7;font-size:13px;horizontal-alignment:center;
+        }
+        HorizontalLayout{
+            height:36px;spacing:10px;alignment:center;
+            if Studio.moving:GlassButton{label:"旋转跳跃";glyph:"\u{e7ad}";solid:true;clicked=>{Studio.perform(1);}}
+            if Studio.moving:GlassButton{label:"节拍舞步";glyph:"\u{e768}";clicked=>{Studio.perform(2);}}
+            if Studio.moving:GlassButton{label:"飞行巡游";glyph:"\u{e709}";clicked=>{Studio.perform(3);}}
+            if Studio.ready:GlassButton{label:"视角复位";glyph:"\u{e72c}";clicked=>{Studio.reset-camera();}}
+            if Studio.moving:GlassButton{label:root.playing ? "暂停轮播" : "自动轮播";glyph:root.playing ? "\u{e769}" : "\u{e8b1}";clicked=>{root.playing=!root.playing;}}
+        }
+    }
+}

@@ -34,6 +34,40 @@ export global Studio {
     in property <image> backdrop;
     in property <bool> has-atlas;
     in property <bool> has-paper;
+    in property <bool> ready;
+    in property <image> model;
+    in property <image> landscape;
+    in property <int> fps;
+    in-out property <bool> expanded;
+    in-out property <bool> tucked;
+    in-out property <int> exhibit;
+    out property <int> subject:expanded ? exhibit : scene;
+    in-out property <float> yaw;
+    in-out property <float> pitch;
+    in-out property <float> gaze;
+    in-out property <float> tilt;
+    in-out property <float> zoom;
+    in-out property <int> action;
+    in-out property <float> time;
+    in-out property <float> fired:-20;
+    out property <float> age:time>=fired ? time - fired : 3600+time - fired;
+    public function perform(which:int){
+        if self.moving {self.action=which;self.fired=self.time;}
+    }
+    public function reset-camera(){
+        self.yaw=0;self.pitch=0;self.zoom=0;self.gaze=0;self.tilt=0;
+    }
+    public function tour(delta:int) {
+        self.exhibit=mod(self.exhibit+delta+10,10);
+        self.reset-camera();
+    }
+    public function open-scene(){
+        self.exhibit=self.scene;
+        self.expanded=true;
+    }
+    public function close-scene(){
+        self.expanded=false;self.reset-camera();
+    }
     in-out property <bool> moving:true;
     out property <int> scene:kit.scene;
     out property <bool> pixel:scene==8;
@@ -178,7 +212,34 @@ export component Pill inherits Rectangle {
     if Studio.scene==7 && !root.quiet:Rectangle {width:parent.width - 7px;height:parent.height - 7px;
         border-width:1px;border-color:Studio.kit.button-ink.transparentize(0.80);border-radius:Studio.button-radius*0.8;}
     opacity: disabled ? 0.48 : hit.pressed ? 0.76 : 1;
-    animate opacity, border-color { duration: 125ms; }
+    animate opacity, border-color { duration: Studio.moving ? 125ms : 0ms; }
+    private property <float> hover-light:hit.has-hover && !disabled ? 1 : 0;
+    animate hover-light { duration:Studio.moving ? 210ms : 0ms;easing:ease-out; }
+    if Studio.moving && !root.disabled && root.hover-light>0:Rectangle {
+        clip:true;border-radius:Studio.button-radius;
+        Rectangle {
+            width:parent.height*2.5;height:parent.height*2.5;
+            x:hit.mouse-x - self.width/2;y:hit.mouse-y - self.height/2;
+            background:@radial-gradient(circle,root.primary ? #ffffff55 : Studio.green.transparentize(0.81),transparent);
+            opacity:root.hover-light;
+        }
+        Rectangle{
+            width:(parent.width - 13px)*root.hover-light;height:2px;
+            y:parent.height - 3px;
+            background:root.primary ? #fffbe1a0 : Studio.green;
+        }
+    }
+    private property <float> press-wave:hit.pressed ? 1 : 0;
+    animate press-wave {duration:Studio.moving ? 240ms : 0ms;easing:ease-out;}
+    if Studio.moving && root.press-wave>0:Rectangle{
+        clip:true;border-radius:Studio.button-radius;
+        Rectangle{
+            width:(1 - root.press-wave)*parent.width*1.35;height:self.width;
+            x:hit.pressed-x - self.width/2;y:hit.pressed-y - self.height/2;
+            border-radius:self.width/2;opacity:root.press-wave;
+            background:#ffffff48;border-width:1px;border-color:#ffffffa9;
+        }
+    }
     line := HorizontalLayout {
         alignment: center; spacing: 7px;
         if root.glyph != "": Symbol { text: root.glyph; color: root.fg; font-size: 15px; }
@@ -211,7 +272,14 @@ export component Input inherits Rectangle {
     border-radius:Studio.field-radius;border-width:Studio.border;
     border-color: editor.has-focus ? Studio.green : Studio.line;
     drop-shadow-color: editor.has-focus ? Studio.shadow : transparent; drop-shadow-blur: 5px;
-    animate border-color {duration: 160ms;}
+    animate border-color {duration:Studio.moving ? 160ms : 0ms;}
+    private property <float> focus-level:editor.has-focus ? 1 : 0;
+    animate focus-level{duration:Studio.moving ? 240ms : 0ms;easing:ease-out;}
+    if Studio.moving && focus-level>0:Rectangle{
+        width:(parent.width - 18px)*root.focus-level;
+        y:parent.height - 2px;height:2px;
+        background:@linear-gradient(90deg,transparent,Studio.green,Studio.orange,transparent);
+    }
     preferred-height: 40px;
     min-width: 76px;
     if Studio.textile:Rectangle {height:1px;width:parent.width - 14px;y:parent.height - 4px;background:Studio.line;}

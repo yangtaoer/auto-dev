@@ -38,9 +38,15 @@ Windows 每个窗口同时只有一个活动页面。左栏切换功能，Alt + 
 
 - 任务卡只在执行状态使用扫描光带、点阵唤醒、分阶段光点和进展文字逐字更新。阶段按是否需要合并、发版与部署动态生成。轮询时内容不变就延续原进度。
 - 有动态内容的地方优先用在需要用户关注的部位。侧栏、任务卡、工坊画板、空状态与会话欢迎页按当前场景展示。列表、正文与表单的主要阅读区域保持稳定。最小化、托盘和系统减少动效状态暂停持续渲染。
-- Blender 4.5 的建模和骨架动画脚本位于 `design/desktop/studio_scenes.py`。每个主题独立建模和布光，48 帧循环。用独立的 bpy 环境执行 `python design/desktop/studio_scenes.py OUT poster` 和 `python design/desktop/studio_scenes.py OUT motion`。运行 `python scripts/desktop-scenes.py --frames OUT` 生成预览和动画图集，`--screenshots` 从十张一致尺寸的 Windows 实机画面生成工作台小样。
-- 安装包只嵌入小型图集及配色元数据，系统场景与背景按内容摘要从 OSS 加载，校验失败可回退至官网。无缓存且无法联网时显示内置的小型预览。试用和私有素材不进入公共磁盘缓存。使用已配置的发布环境执行 `python scripts/desktop-scenes.py --publish` 逐项回读校验。
+- 在任务总览或桌面设置打开剧场，用左右方向键切换场景，也可以自动轮播。拖动查看模型的侧面和背面，滚轮调整远近，空格依次播放三个动作。剧场独立于当前账号主题，不写个人配置。按 Esc 退出，视角回到默认值。
+- 实时渲染使用 Slint 原生窗口提供的 OpenGL 3.3 或 OpenGL ES 3.0 及以上上下文。每个窗口独立创建纹理和缓冲区。进入场景时解压一次模型，上传顶点和索引。逐帧只更新关节、相机和光效参数。深度贴图用于投影，多重采样和多级纹理减少缩放锯齿。侧栏、任务卡和首页共享该窗口的透明模型纹理。天空、远景和粒子只在显示场景或剧场时绘制。
+- 使用 Blender 4.5 的 bpy 环境运行 `python design/desktop/export_stage.py --source OUT`，生成内置模型和可单独打开的 Blender 源文件。每个模型保留形状字典、材质、变换和关节编号。运行时加载仓库内固定资源，不执行外部脚本。着色器和关节动画在 `desktop/src/stage/`。
+- 兼容模式沿用图集。Blender 4.5 的建模和骨架动画脚本位于 `design/desktop/studio_scenes.py`。每个主题独立建模和布光，48 帧循环。用独立的 bpy 环境执行 `python design/desktop/studio_scenes.py OUT poster` 和 `python design/desktop/studio_scenes.py OUT motion`。运行 `python scripts/desktop-scenes.py --frames OUT` 生成预览和动画图集，`--screenshots` 从十张一致尺寸的 Windows 实机画面生成工作台小样。
+- 安装包内置十份压缩网格、小型图集及配色元数据。兼容模式的动画图集与主题背景按内容摘要从 OSS 加载，校验失败可回退至官网。无缓存且无法联网时显示内置的小型预览。试用和私有素材不进入公共磁盘缓存。使用已配置的发布环境执行 `python scripts/desktop-scenes.py --publish` 逐项回读校验。
 
 ## 验证边界
+
+`scripts/check-live-effects.py` 用临时项目经理账号和本机测试窗口检查实时绘制、画面变化、场景切换、交互、关闭、节能、等待输入、减少动效和软件回退。测量以每秒采样到的不同画面和绘制回调时间为准。默认测试真实渲染器选择，另以 `winit-software` 启动第二条路径。
+
 
 `scripts/check-workspace-access.py` 使用同一隔离账号验证三端管理员授权、撤回与旧会话刷新。`scripts/check-studio-windows.py` 验证真实的原生界面、十套主题、动画帧变化、工坊版本切换和确认动作。测试使用临时数据库和项目已有图片模拟设计任务的返回，不触发生产生成、TFS 写入或推荐群发。正式资源使用匿名读回和原生客户端冷缓存测试校验。`scripts/audit-desktop-pages.py --layouts` 复核三档窗口。

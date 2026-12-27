@@ -12,6 +12,7 @@ mod pickers;
 mod shell;
 mod skills;
 mod skin;
+mod stage;
 mod startup;
 mod storage;
 mod tasks;
@@ -153,6 +154,7 @@ impl Surface {
         placement: &std::path::Path,
     ) -> Result<(Id, Self), String> {
         let ui = Desk::new().map_err(|e| e.to_string())?;
+        stage::bind(&ui);
         pickers::bind(&ui);
         ui.global::<Studio>().on_writing(|text, prefix, elapsed| {
             let start = prefix.max(1) as usize;
@@ -961,6 +963,8 @@ impl App {
             volume: prefs.volume.min(100).into(),
             quiet: prefs.quiet_nights,
             reduce: prefs.reduced_motion,
+            eco: prefs.eco_motion,
+            limited: self.skin.limited(),
         };
         for w in self.windows.values() {
             w.ui.set_options(settings.clone());
@@ -1000,6 +1004,7 @@ impl App {
             "popup" => prefs.popup = enabled,
             "voice" => prefs.voice = enabled,
             "reduce" => prefs.reduced_motion = enabled,
+            "eco" => prefs.eco_motion = enabled,
             "tray" if self.tray.is_some() => prefs.tray = enabled,
             _ => return,
         }
@@ -1128,6 +1133,12 @@ impl App {
         let Some(w) = self.windows.get_mut(&id) else {
             return;
         };
+        if w.ui.get_showing_scene() {
+            if key == "cancel" {
+                w.ui.invoke_close_scene();
+            }
+            return;
+        }
         if w.ui.get_picking() {
             if key == "cancel" {
                 w.ui.invoke_cancel_picker();
@@ -1299,6 +1310,7 @@ impl App {
                 &w.ui,
                 frame_time,
                 self.prefs.reduced_motion || self.skin.limited(),
+                self.prefs.eco_motion,
             );
             if !w.hooked
                 && let Some(hwnd) = shell::handle(w.ui.window())
@@ -2106,7 +2118,7 @@ fn run() -> Result<(), String> {
     let timer = slint::Timer::default();
     timer.start(
         slint::TimerMode::Repeated,
-        Duration::from_millis(20),
+        Duration::from_millis(8),
         move || {
             for evt in rx.try_iter().take(64) {
                 app.handle(evt);

@@ -48,10 +48,19 @@ component Thumb inherits Rectangle {
         source-clip-width:352;source-clip-height:224;image-fit:cover;
     }
     if root.entry.ready:Image{source:root.entry.cover;width:parent.width;height:parent.height;image-fit:cover;}
+    if root.hover && Studio.moving:Rectangle{
+        for i in 8:Rectangle{
+            property <float> life:mod(root.clock*0.43+i*0.171,1);
+            width:(2+mod(i,4))*1px;height:self.width;
+            x:parent.width*mod(0.32*i+root.clock*0.039,1);
+            y:parent.height*(1 - self.life);border-radius:self.width/2;
+            opacity:sin(self.life*180deg);background:i<5 ? #fff8b1 : #fafefd;
+        }
+    }
     if !root.entry.custom || !root.entry.ready:Miniature{
         width:root.entry.custom ? parent.width*0.55 : parent.width*0.40;height:min(parent.height,self.width);
         x:root.entry.custom ? (parent.width - self.width)/2 : parent.width - self.width;
-        y:parent.height - self.height - (root.hover && Studio.moving ? 5px : 0px);
+        y:parent.height - self.height - (root.hover && Studio.moving ? 5px+sin(root.clock*159deg)*4px : 0px);
         animate y {duration:170ms;}
         scene:root.entry.scene;clock:root.clock;still:!root.hover;
     }

@@ -141,7 +141,8 @@ class UI:
             ]
         )
         if label == "dashboard":
-            # The orange lives in the sidebar. The empty floor beneath the two
+            regions.append((width * 5 // 8, 150, width - 110, 310))
+            # The stage runs above the cards. The empty floor beneath the two
             # running tasks must be static, without even a frozen set of stripes.
             floor = (250, height - 142, width - 45, height - 56)
             assert len({frame.crop(floor).tobytes() for frame in snapshots}) == 1
@@ -173,9 +174,15 @@ class UI:
 def launch(root, exe, out, *launch_args):
     if win.FindWindowW(None, TITLE):
         raise RuntimeError("Another workspace is open")
+    env = dict(os.environ, LOCALAPPDATA=str(root))
+    renderer = env.get("AUTODEV_QA_RENDERER", "winit-software")
+    if renderer == "auto":
+        env.pop("SLINT_BACKEND", None)
+    else:
+        env["SLINT_BACKEND"] = renderer
     proc = subprocess.Popen(
         [exe, *launch_args],
-        env=dict(os.environ, LOCALAPPDATA=str(root), SLINT_BACKEND="winit-software"),
+        env=env,
         cwd=root,
     )
     ui = None
