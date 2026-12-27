@@ -12,6 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel, Field
 
 from .config import settings
+from .access import allowed
 from .db import transaction, utc_now
 from .intake_api import Actor, Runner, wake_runner
 from .services import shared_skills as skills
@@ -73,8 +74,10 @@ def library(actor: Actor):
         for row in records:
             item = dict(row)
             owner = item.pop("owner_id") == actor["id"]
+            if item["state"]!="shared" and not allowed(actor,"skill-share"):
+                continue
             item["mine"] = owner
-            item["can_remove"] = owner or actor["role"] == "admin"
+            item["can_remove"] = owner or allowed(actor,"skill-moderate")
             item["candidates"] = json.loads(item["candidates"])
             items.append(item)
     return {"items": items}
@@ -254,7 +257,7 @@ def remove(identifier: UUID, actor: Actor):
     with transaction() as c:
         if not c.execute(
             "DELETE FROM shared_skills WHERE id=? AND (owner_id=? OR (state='shared' AND ?='admin'))",
-            (str(identifier), actor["id"], actor["role"]),
+            (str(identifier), actor["id"], "admin" if allowed(actor,"skill-moderate") else "pm"),
         ).rowcount:
             raise HTTPException(404, "找不到可移除的技能。")
     return {"removed": True}

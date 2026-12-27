@@ -1,0 +1,12 @@
+{% if user.role == 'admin' and allowed(user, 'users') %}
+<dialog id="rights-editor" aria-labelledby="rights-name">
+  <form>
+    <h2 id="rights-name">菜单与操作权限</h2>
+    <p>勾选允许使用的功能，关闭主入口会一并暂停下级操作。关闭每日填报会暂停已启用的自动计划。</p>
+    <div data-permissions></div>
+    <div role="alert"></div>
+    <footer><button type="button" class="btn btn-ghost" data-dismiss>取消</button><button type="submit" class="btn btn-primary">保存权限</button></footer>
+  </form>
+</dialog>
+{% endif %}
+<script defer src="/static/permissions.js?v={{ app_version }}"></script>

@@ -79,10 +79,10 @@ export component ChoiceField inherits Rectangle {
     accessible-expandable:available;accessible-expanded:expanded;
     accessible-action-expand=>{root.expand();}
     accessible-action-default=>{root.expand();}
-    background:!available ? #edf1ec : hit.has-hover ? #f5fdf6 : #fffefb;
-    border-width:1px;border-radius:10px;
-    border-color:keys.has-focus || expanded ? Studio.green : hit.has-hover ? #7fae98 : #c5d9cd;
-    drop-shadow-blur:6px;drop-shadow-color:keys.has-focus || expanded ? #11664b20 : transparent;
+    background:!available ? Studio.soft : hit.has-hover ? Studio.hover : Studio.paper;
+    border-width:1px;border-radius:Studio.curve(10px);
+    border-color:keys.has-focus || expanded ? Studio.green : hit.has-hover ? Studio.green : Studio.line;
+    drop-shadow-blur:6px;drop-shadow-color:keys.has-focus || expanded ? Studio.shadow : transparent;
     animate border-color {duration:120ms;}
     Label {
         x:root.width<145px ? 9px : 13px;width:parent.width - self.x - 30px;
@@ -128,17 +128,17 @@ export component DateField inherits Rectangle {
         }
     }
     min-width:root.time ? 96px : 140px; min-height:32px; preferred-height:38px;horizontal-stretch:1;
-    border-radius:10px;border-width:1px;
-    background:!root.enabled ? #edf1ec : target.has-hover ? #f0faf2 : #fffefb;
-    border-color:entry.has-focus || keys.has-focus || root.active ? Studio.green : target.has-hover ? #82b29e : #c5d9cd;
-    drop-shadow-color:root.active || entry.has-focus ? #16724a1c : transparent;drop-shadow-blur:6px;
+    border-radius:Studio.curve(10px);border-width:1px;
+    background:!root.enabled ? Studio.soft : target.has-hover ? Studio.hover : Studio.paper;
+    border-color:entry.has-focus || keys.has-focus || root.active ? Studio.green : target.has-hover ? Studio.green : Studio.line;
+    drop-shadow-color:root.active || entry.has-focus ? Studio.shadow : transparent;drop-shadow-blur:6px;
     entry:=TextInput{
         visible:root.editable;enabled:root.enabled && root.editable;
         x:11px;width:parent.width - 47px;height:parent.height;
         accessible-label:root.label;accessible-placeholder-text:root.hint;
         text:root.value;single-line:true;vertical-alignment:center;
         color:Studio.ink;font-size:14px;font-family:"Segoe UI";
-        selection-background-color:#bde9d5;selection-foreground-color:Studio.ink;
+        selection-background-color:Studio.hover;selection-foreground-color:Studio.ink;
         edited=>{root.edited(self.text);}
         accepted=>{root.expand();}
     }
@@ -217,8 +217,8 @@ component OptionMenu inherits Rectangle {
                             accessible-role:button;accessible-label:Pickers.options[n];
                             accessible-action-default=>{root.pick(n);}
                             border-radius:8px;
-                            background:hit.has-hover ? #e4f3e8 : root.cursor==i ? #eaf5ec : transparent;
-                            border-color:root.cursor==i ? #bddaca : transparent;border-width:1px;
+                            background:hit.has-hover ? Studio.hover : root.cursor==i ? Studio.mint : transparent;
+                            border-color:root.cursor==i ? Studio.line : transparent;border-width:1px;
                             Label{x:12px;width:parent.width - 43px;text:Pickers.options[n];font-size:13px;
                                 wrap:root.searchable ? word-wrap : no-wrap;font-weight:n==Pickers.initial ? 700 : 400;
                                 color:n==Pickers.initial ? Studio.green : Studio.ink;}
@@ -292,10 +292,10 @@ component DateMenu inherits Rectangle {
                     width:body.width/root.columns - 4px;height:body.height/(root.months ? 4 : 6) - 4px;
                     accessible-role:button;accessible-enabled:cell.enabled;accessible-label:cell.value;
                     accessible-action-default=>{if cell.enabled {root.choose(cell.value);}}
-                    background:self.active ? Studio.green : hit.has-hover ? #dfefe5 : self.focused ? #eef7ee : transparent;
+                    background:self.active ? Studio.green : hit.has-hover ? Studio.mint : self.focused ? Studio.mint : transparent;
                     border-color:self.focused ? Studio.green : transparent;border-width:1px;border-radius:9px;
                     Label {text:cell.label;horizontal-alignment:center;font-weight:parent.active || cell.today ? 700 : 500;
-                        color:!cell.enabled ? #bac9c2 : parent.active ? white : cell.today ? Studio.ember : cell.muted ? #88a199 : Studio.ink;}
+                        color:!cell.enabled ? Studio.line : parent.active ? white : cell.today ? Studio.ember : cell.muted ? Studio.muted : Studio.ink;}
                     if cell.today:Rectangle{width:4px;height:4px;y:parent.height - 6px;border-radius:2px;background:parent.active ? white : Studio.orange;}
                     hit:=TouchArea{enabled:cell.enabled;mouse-cursor:pointer;clicked=>{root.choose(cell.value);}}
                 }
@@ -330,7 +330,7 @@ export component PickerLayer inherits Rectangle {
         height:min(root.height - 20px,root.calendar ? root.preferred : min(root.menu-height,max(150px,root.upper,root.lower)));
         x:clamp(Pickers.left,12px,root.width - self.width - 12px);
         y:root.centered ? (parent.height - self.height)/2 : clamp(root.below ? Pickers.top+Pickers.extent+5px : Pickers.top - self.height - 5px,10px,root.height - self.height - 10px);
-        background:Studio.paper;border-color:#accbbd;border-width:1px;border-radius:15px;
+        background:Studio.paper;border-color:Studio.line;border-width:1px;border-radius:Studio.curve(15px);
         drop-shadow-color:#12382d39;drop-shadow-blur:23px;drop-shadow-offset-y:8px;
         TouchArea{}
         if !root.calendar:OptionMenu {

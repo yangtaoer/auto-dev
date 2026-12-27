@@ -115,6 +115,7 @@ function showWorkspace(user) {
     !window.__USER__ ||
     user.id !== window.__USER__.id ||
     user.role !== window.__USER__.role ||
+    user.permission_revision !== window.__USER__.permission_revision ||
     document.body.dataset.mobileTarget
   ) {
     location.reload();
@@ -355,6 +356,7 @@ function renderCatalog() {
       ...tasks.map((task) => taskRow(task)),
       element("a", "text", "在全部交付记录中搜索 ›"),
     );
+    if(state.user.permissions?.requests===false)results.lastChild.hidden=true;
     results.lastChild.href = "#records";
     results.lastChild.onclick = () => {
       byId("task-search").value = query;
@@ -366,6 +368,7 @@ function renderCatalog() {
 }
 
 async function refreshBoard(passive = false) {
+  if (state.user?.permissions?.dashboard === false) return;
   if (state.boardBusy || (passive && byId("task-list").contains(document.activeElement))) return;
   state.boardBusy = true;
   try {
@@ -465,6 +468,7 @@ byId("close-mail").onclick = () => byId("mail-sheet").close();
 byId("recipients").onchange = updateMail;
 
 async function catalog() {
+  if(state.user?.permissions?.projects===false)return Promise.resolve([]);
   if (!state.projects) {
     state.projects = api("/api/mobile/projects")
       .then((result) => result.projects)
@@ -547,7 +551,7 @@ byId("filter-open").onclick = async () => {
   try {
     const [projects, people] = await Promise.all([
       catalog(),
-      state.user.role === "admin" ? api("/api/users") : null,
+      state.user.role === "admin" && state.user.permissions?.users!==false ? api("/api/users") : null,
     ]);
     const fields = filters.elements;
     fields.project_key.length = 1;
@@ -619,6 +623,8 @@ function renderRoute() {
     return;
   }
   const [name, filter] = hash.split("/");
+  const required = ({board:"dashboard",inbox:"dashboard",capacity:"dashboard",records:"requests",projects:"projects",submit:"submit"})[name];
+  if(required && state.user.permissions?.[required]===false){location.replace("#home");return;}
   const screen = task
     ? "detail"
     : ["board", "submit", "account", "all", "inbox", "capacity", "records", "projects", "search"].includes(
@@ -811,7 +817,7 @@ byId("task-search").oninput = () => {
     searchTimer = setTimeout(() => changePage(1), 250);
   } else renderBoard();
 };
-byId("entry-look").onclick = (event) => {
+if (byId("entry-look")) byId("entry-look").onclick = (event) => {
   event.preventDefault();
   if (window.AutoDevAppearance) window.AutoDevAppearance.open();
   else notify("外观目录正在加载，请稍后重试");

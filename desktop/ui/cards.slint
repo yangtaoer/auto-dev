@@ -1,3 +1,4 @@
+import { Ornament } from "design.slint";
 import { Label, Symbol, Badge, Studio, RowData } from "design.slint";
 import { Tile } from "chrome.slint";
 
@@ -7,7 +8,7 @@ export struct CardGroup { title:string, mode:string, glyph:string, cards:[RowDat
 // the theme command. Neither links nor downloaded artwork are needed here.
 component ThemeSample inherits Rectangle {
     in property <RowData> entry;
-    height:66px;clip:true;border-radius:10px;background:entry.swatch-bg;
+    height:66px;clip:true;border-radius:Studio.curve(10px);background:entry.swatch-bg;
     Rectangle {width:parent.width*0.24;x:0;background:root.entry.swatch-rail;
         VerticalLayout {padding:10px;spacing:6px;alignment:center;
             for n in 3:Rectangle {background:root.entry.swatch-text.transparentize(n==0 ? 0.17 : 0.64);height:4px;border-radius:2px;}
@@ -31,23 +32,31 @@ component Card inherits Rectangle {
     accessible-enabled:entry.clickable;
     accessible-action-default=>{root.invoke();}
     function invoke(){if root.entry.clickable {root.pick(root.entry.slot);}}
-    background:root.active ? #fcfffa : Studio.paper;
-    border-radius:16px;border-width:keys.has-focus ? 2px : 1px;
-    border-color:root.active ? #6fa88d : #cfdfd5;
-    drop-shadow-color:root.active ? #164b3621 : #164b3609;drop-shadow-blur:root.active ? 12px : 5px;drop-shadow-offset-y:3px;
+    background:root.active ? Studio.hover : Studio.paper;
+    if Studio.scene==3 || Studio.scene==7:Rectangle {
+        width:parent.width - 9px;height:parent.height - 9px;border-radius:Studio.curve(12px);border-color:Studio.line;border-width:1px;
+    }
+    if Studio.scene==6 || Studio.scene==9: Rectangle{x:0;y:0;height:parent.height;width:Studio.scene==9 ? 3px : 2px;background:Studio.green;}
+    if Studio.scene==4:Path {x:parent.width - 17px;y:0px;width:16px;height:16px;commands:"M0 0 L16 16 L0 16 Z";fill:Studio.line;}
+    if Studio.scene==5 || Studio.scene==2:Rectangle {x:14px;y:1px;width:parent.width - 28px;height:2px;background:Studio.kit.info.transparentize(0.52);}
+    border-radius:Studio.radius;border-width:keys.has-focus ? 2px : Studio.border;
+    if !root.theme:Ornament{height:44px;y:0;opacity:0.68;}
+    if Studio.scene==4 || Studio.pixel: Rectangle{x:5px;y:parent.height - 4px;width:parent.width - 5px;height:3px;background:Studio.line;}
+    border-color:root.active ? Studio.green : Studio.line;
+    drop-shadow-color:root.active ? Studio.shadow : Studio.shadow;drop-shadow-blur:Studio.blur;drop-shadow-offset-y:Studio.lift;
     animate border-color,drop-shadow-color {duration:120ms;}
     opacity:hit.pressed ? 0.84 : 1;
     VerticalLayout {padding:15px;spacing:7px;
         if root.theme:ThemeSample {entry:root.entry;}
         HorizontalLayout {height:root.theme ? 28px : 36px;spacing:9px;
             if !root.theme:Rectangle{
-                width:35px;height:35px;border-radius:11px;background:root.warm ? #fff0df : #e5f2e9;
+                width:35px;height:35px;border-radius:Studio.curve(11px);background:root.warm ? Studio.kit.warning-soft : Studio.mint;
                 Symbol{text:root.glyph;color:root.warm ? Studio.ember : Studio.green;font-size:17px;}
             }
             Label{text:root.entry.title;font-size:15px;font-weight:700;horizontal-stretch:1;}
             if root.entry.badge!="":Badge{label:root.entry.badge;tone:root.entry.tone;y:root.theme ? 1px : 5px;}
         }
-        Label{text:root.entry.sub;color:#45675f;font-size:13px;vertical-alignment:top;wrap:word-wrap;vertical-stretch:1;min-height:0px;}
+        Label{text:root.entry.sub;color:Studio.ink;font-size:13px;vertical-alignment:top;wrap:word-wrap;vertical-stretch:1;min-height:0px;}
         if root.entry.note!="" || root.entry.stamp!="":HorizontalLayout{height:20px;spacing:6px;
             Label{text:root.entry.note;color:Studio.muted;font-size:12px;horizontal-stretch:1;}
             if root.entry.stamp!="":Label{text:root.entry.stamp;color:Studio.muted;font-size:12px;horizontal-alignment:right;horizontal-stretch:0;max-width:150px;}

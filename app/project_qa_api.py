@@ -100,6 +100,10 @@ def page(request: Request):
 
 
 def render_workspace(request: Request, user: dict, *, mobile: bool = False):
+    from . import access
+    access.require(user,"project-qa")
+    if request.query_params.get("review")=="1" and user["role"]=="admin":
+        access.require(user,"qa-review")
     appearance = ui_preferences.get(user["id"])
     theme_id = appearance["theme_id"]
     return templates.TemplateResponse(

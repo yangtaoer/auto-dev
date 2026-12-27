@@ -29,13 +29,13 @@ html[data-theme] .sidebar-film{background:var(--skin-sidebar) var(--skin-sidebar
 html[data-theme] .sidebar-glass{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
 html[data-theme] .mint-workspace .sidebar .logo .sidebar-brand-name{color:var(--skin-ink)}
 html[data-theme] .mint-workspace .nav-item{display:flex;align-items:center;gap:12px;color:var(--skin-ink);border-radius:var(--skin-radius)}
-html[data-theme] .mint-workspace .nav-item .nav-index{flex:0 0 20px}
+
 html[data-theme] .mint-workspace .nav-item>span:last-child{white-space:nowrap}
-html[data-theme] .mint-workspace .nav-index{color:var(--skin-muted)}
+
 html[data-theme] .mint-workspace .nav-item:hover{background:color-mix(in srgb,var(--skin-surface) 30%,transparent);color:var(--skin-accent)}
 html[data-theme] .mint-workspace .nav-item.active{color:var(--skin-accent)}
 html[data-theme] .mint-workspace .nav-item.active::before,html[data-theme] .mint-workspace .nav-item.active::after{background:var(--skin-accent)}
-html[data-theme] .mint-workspace .nav-item.active .nav-index{color:var(--skin-accent)}
+
 html[data-theme] .mint-workspace .sidebar-foot{border-color:var(--skin-line)}
 html[data-theme] .mint-workspace :is(.sidebar-edition,.version-chip,.workspace-name,.eyebrow,.section-summary,.section-heading .section-summary){color:var(--skin-muted)}
 html[data-theme] .mint-workspace .topbar{border-color:var(--skin-line)}
@@ -197,7 +197,7 @@ html[data-theme=pixel-arcade] .mint-workspace #view-dashboard .metric b{font-wei
 html[data-theme=pixel-arcade] .mint-ui .btn-primary{color:#14231f;border:2px solid #f4cd67;box-shadow:2px 2px 0 #08180e}
 html[data-theme=pixel-arcade] .theme-scene-note{background:#12271f;color:#daed9c;border:2px solid #a7c975;font:11px/1.4 Consolas,monospace;max-width:118px;min-width:0;transform:rotate(7deg)}
 html[data-theme=ink-gallery] .mint-workspace .nav-item.active{background:#171c1d;color:#ffffff}
-html[data-theme=ink-gallery] .mint-workspace .nav-item.active .nav-index{color:var(--skin-accent)}
+
 html[data-theme=ink-gallery] .mint-workspace .nav-item.active::after{display:none}
 html[data-theme=ink-gallery] .mint-workspace :is(.control-strip,.run-card,.recent-panel){box-shadow:none;background:#ffffff}
 html[data-theme=ink-gallery] .mint-workspace #view-dashboard .metric b{font-weight:800!important;letter-spacing:-.045em}

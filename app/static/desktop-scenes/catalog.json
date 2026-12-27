@@ -1,0 +1,162 @@
+{
+  "mint-garden": {
+    "animation": {
+      "key": "autodev-static/v1/windows-scenes/d3c6629d7ba65e0e4e880ee9e397ead448ba351a216a7c7605760256534b5e4b/mint-garden.webp",
+      "sha256": "d3c6629d7ba65e0e4e880ee9e397ead448ba351a216a7c7605760256534b5e4b",
+      "bytes": 432868,
+      "origin": "/static/desktop-scenes/mint-garden.webp"
+    },
+    "background": {
+      "key": "autodev-static/v1/themes/backgrounds/mint-garden.d062ade77490dc1fce12.webp",
+      "sha256": "d062ade77490dc1fce1230f62bd0dfd70c9c085da1e884b87435e1ecf89c504f",
+      "bytes": 32394,
+      "origin": "/static/themes/backgrounds/mint-garden.png",
+      "source_sha256": "9e71107a9262f6c0dba673a7cd2e9cdc2631d50f16f1b7653f910087d4d836c2",
+      "source_bytes": 1524659
+    }
+  },
+  "moon-courtyard": {
+    "animation": {
+      "key": "autodev-static/v1/windows-scenes/25c5b8c3e46f25938bcf2685428740bd1432b4ab41b9ec95c66abc1a2c327816/moon-courtyard.webp",
+      "sha256": "25c5b8c3e46f25938bcf2685428740bd1432b4ab41b9ec95c66abc1a2c327816",
+      "bytes": 465508,
+      "origin": "/static/desktop-scenes/moon-courtyard.webp"
+    },
+    "background": {
+      "key": "autodev-static/v1/themes/backgrounds/moon-courtyard.caff19e89ada0bb981cc.webp",
+      "sha256": "caff19e89ada0bb981cc41d25eb6124f38c626d86b535b1b5a688eb06a789bf1",
+      "bytes": 77306,
+      "origin": "/static/themes/backgrounds/moon-courtyard.png",
+      "source_sha256": "0307f4a675394d06d4b9f2d12f5cd72f9b296aab4b99a92b7bbbdcd234982cd8",
+      "source_bytes": 1643018
+    }
+  },
+  "sky-atelier": {
+    "animation": {
+      "key": "autodev-static/v1/windows-scenes/4c614328f748aef3ccbb3c64e766dacab5bb3a0d04019ad504942b4fbd49a696/sky-atelier.webp",
+      "sha256": "4c614328f748aef3ccbb3c64e766dacab5bb3a0d04019ad504942b4fbd49a696",
+      "bytes": 368530,
+      "origin": "/static/desktop-scenes/sky-atelier.webp"
+    },
+    "background": {
+      "key": "autodev-static/v1/themes/backgrounds/sky-atelier.83455df190946dfa34f0.webp",
+      "sha256": "83455df190946dfa34f0d534f79fdcf375a195cb1aef154b3f10df5728bb7a45",
+      "bytes": 17406,
+      "origin": "/static/themes/backgrounds/sky-atelier.png",
+      "source_sha256": "9aa5ad6e684f964af7187c8b28438ab196ccdbe291d3d302c09cbe82e387f420",
+      "source_bytes": 1332155
+    }
+  },
+  "autumn-court": {
+    "animation": {
+      "key": "autodev-static/v1/windows-scenes/9bcf196f025edefb596ea19a9979038c4ca21a8668afb191d5ccbda3387482a9/autumn-court.webp",
+      "sha256": "9bcf196f025edefb596ea19a9979038c4ca21a8668afb191d5ccbda3387482a9",
+      "bytes": 435102,
+      "origin": "/static/desktop-scenes/autumn-court.webp"
+    },
+    "background": {
+      "key": "autodev-static/v1/themes/backgrounds/autumn-court.cc3043fdcfe819edb0ec.webp",
+      "sha256": "cc3043fdcfe819edb0eccbac90e7a3052612456f88656f5a31a61804a9f67510",
+      "bytes": 59620,
+      "origin": "/static/themes/backgrounds/autumn-court.png",
+      "source_sha256": "816b3cb208228592092c94e09163dc2d874ad2e1c0c8a8eaf3fd72183b259fef",
+      "source_bytes": 2000937
+    }
+  },
+  "paper-workshop": {
+    "animation": {
+      "key": "autodev-static/v1/windows-scenes/97b2c96d1679dd5f888c3e153a9d030ca422bd262f20ef21d9855cc3802e508f/paper-workshop.webp",
+      "sha256": "97b2c96d1679dd5f888c3e153a9d030ca422bd262f20ef21d9855cc3802e508f",
+      "bytes": 412984,
+      "origin": "/static/desktop-scenes/paper-workshop.webp"
+    },
+    "background": {
+      "key": "autodev-static/v1/themes/backgrounds/paper-workshop.237b44eb5075dfb4bd93.webp",
+      "sha256": "237b44eb5075dfb4bd934799b5b7e48aaaca8a97505b50a5d1fe1d0fc8fb05c0",
+      "bytes": 57556,
+      "origin": "/static/themes/backgrounds/paper-workshop.png",
+      "source_sha256": "96fdaf3239e2d7d1f3f980a45fe2d77457c403d8ac99e26c9717ce23675ec638",
+      "source_bytes": 2080485
+    }
+  },
+  "deep-ocean": {
+    "animation": {
+      "key": "autodev-static/v1/windows-scenes/111b968b448b4e7adaf81afecd5daeca3c315390ff43d6e01bfbb2e19468d6b3/deep-ocean.webp",
+      "sha256": "111b968b448b4e7adaf81afecd5daeca3c315390ff43d6e01bfbb2e19468d6b3",
+      "bytes": 573428,
+      "origin": "/static/desktop-scenes/deep-ocean.webp"
+    },
+    "background": {
+      "key": "autodev-static/v1/themes/backgrounds/deep-ocean.916dbe889839b348a92f.webp",
+      "sha256": "916dbe889839b348a92f9b0cb145553572eaeb6783a022178f613b842a240565",
+      "bytes": 80656,
+      "origin": "/static/themes/backgrounds/deep-ocean.png",
+      "source_sha256": "cabbad75c2ea03868c2ce95a7994bf3964b1d20bc03318644f2fff07eb925c00",
+      "source_bytes": 1626066
+    }
+  },
+  "orbital-station": {
+    "animation": {
+      "key": "autodev-static/v1/windows-scenes/0a42bbc950abc6c559e732eadf295b0717b1d216cbd2e71a237c5d4f1a1fa33a/orbital-station.webp",
+      "sha256": "0a42bbc950abc6c559e732eadf295b0717b1d216cbd2e71a237c5d4f1a1fa33a",
+      "bytes": 672168,
+      "origin": "/static/desktop-scenes/orbital-station.webp"
+    },
+    "background": {
+      "key": "autodev-static/v1/themes/backgrounds/orbital-station.fa1b85815a328f44ccf7.webp",
+      "sha256": "fa1b85815a328f44ccf7ef9e14b8a7ed3341ee193e0988c9bfec4c2e3077cfdb",
+      "bytes": 48208,
+      "origin": "/static/themes/backgrounds/orbital-station.png",
+      "source_sha256": "3ec7480025c93bf6e2d05fa6bdcba296d46cf39a190600bb4e2ceb9685afe437",
+      "source_bytes": 1722167
+    }
+  },
+  "porcelain-studio": {
+    "animation": {
+      "key": "autodev-static/v1/windows-scenes/96b11c259d86f39c6301a1b0195884c5a4d3b2c9f65caac13bc9ec77e812177d/porcelain-studio.webp",
+      "sha256": "96b11c259d86f39c6301a1b0195884c5a4d3b2c9f65caac13bc9ec77e812177d",
+      "bytes": 419848,
+      "origin": "/static/desktop-scenes/porcelain-studio.webp"
+    },
+    "background": {
+      "key": "autodev-static/v1/themes/backgrounds/porcelain-studio.3b664ea344f3085b801f.webp",
+      "sha256": "3b664ea344f3085b801f26ba1f86de6c82e0082441a1b1fe11628926ffe3d89e",
+      "bytes": 43004,
+      "origin": "/static/themes/backgrounds/porcelain-studio.png",
+      "source_sha256": "891b0363d7a70b58c5c2772ebfd46a0c29752ab69aa488df039395cee9bfaaf9",
+      "source_bytes": 1636955
+    }
+  },
+  "pixel-arcade": {
+    "animation": {
+      "key": "autodev-static/v1/windows-scenes/2257fb2234d1f727e8cbab05d21c9847b4051812c913fee949f0b030d4244e7a/pixel-arcade.webp",
+      "sha256": "2257fb2234d1f727e8cbab05d21c9847b4051812c913fee949f0b030d4244e7a",
+      "bytes": 462442,
+      "origin": "/static/desktop-scenes/pixel-arcade.webp"
+    },
+    "background": {
+      "key": "autodev-static/v1/themes/backgrounds/pixel-arcade.9be9066e3ac838987d2e.webp",
+      "sha256": "9be9066e3ac838987d2e84a0b229585a3d2ef452c450cc19d255acb702e78790",
+      "bytes": 35914,
+      "origin": "/static/themes/backgrounds/pixel-arcade.png",
+      "source_sha256": "0f202276176285c12f84292493deecfbd577cb3941a822b28bc45847359b1e29",
+      "source_bytes": 1458074
+    }
+  },
+  "ink-gallery": {
+    "animation": {
+      "key": "autodev-static/v1/windows-scenes/170232e8adc362c7088f6a2df21b2b387a9f51ffc1fb845d4ff0dd5c750a0d00/ink-gallery.webp",
+      "sha256": "170232e8adc362c7088f6a2df21b2b387a9f51ffc1fb845d4ff0dd5c750a0d00",
+      "bytes": 435074,
+      "origin": "/static/desktop-scenes/ink-gallery.webp"
+    },
+    "background": {
+      "key": "autodev-static/v1/themes/backgrounds/ink-gallery.a2261a06c6a6280f49bc.webp",
+      "sha256": "a2261a06c6a6280f49bcea22e520913ce2f3485c5ad3e481757b9b671ed57e65",
+      "bytes": 10312,
+      "origin": "/static/themes/backgrounds/ink-gallery.png",
+      "source_sha256": "18ebf16a1053946baa5b2e9e17ab1e4188e111de5c581e5c27c7ace3a868734d",
+      "source_bytes": 1566827
+    }
+  }
+}

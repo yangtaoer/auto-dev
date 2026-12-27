@@ -38,7 +38,9 @@ def get(user_id: int) -> dict[str, Any]:
     result = dict(DEFAULTS)
     if saved:
         result.update(saved)
-    result["theme_id"] = theme(result["theme_id"],user_id)["id"]
+    from app.access import allowed
+    account=row("SELECT role,disabled_features FROM users WHERE id=?", (user_id,))
+    result["theme_id"] = theme(result["theme_id"],user_id)["id"] if allowed(account,"wallpaper") else DEFAULTS["theme_id"]
     for key, options in CHOICES.items():
         if result[key] not in options:
             result[key] = DEFAULTS[key]

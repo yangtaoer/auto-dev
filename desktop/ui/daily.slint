@@ -1,5 +1,7 @@
+import { Ornament } from "design.slint";
+import { Memo } from "design.slint";
 import { ChoiceField, DateField } from "pickers.slint";
-import { ScrollView, TextEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Label, Studio, Pill, Tick, Input, Symbol } from "design.slint";
 
 export struct ReportData {
@@ -17,7 +19,7 @@ export struct ReportTemplate {
 }
 // A Slint edit can replace a one-way text binding. Feed server-side changes
 // (lookup, organization, switching days) back without moving the caret on edits.
-component ReportMemo inherits TextEdit {
+component ReportMemo inherits Memo {
     in property <string> value;
     text: value;
     changed value => { if self.text!=self.value {self.text=self.value;} }
@@ -34,7 +36,7 @@ component ReportTick inherits Tick {
 }
 component Heading inherits Label {font-weight:700; font-size:16px; height:26px;}
 component Hint inherits Label {font-size:12px; color:Studio.muted;height:20px;}
-component Pad inherits Rectangle {border-radius:16px;background:Studio.paper;border-color:Studio.line;border-width:1px;}
+component Pad inherits Rectangle {border-radius:Studio.curve(16px);background:Studio.paper;border-color:Studio.line;border-width:1px;}
 component TypeSwitch inherits HorizontalLayout {
     in property <bool> story;
     in property <bool> locked;
@@ -75,7 +77,7 @@ export component DailyView inherits Rectangle {
         HorizontalLayout {height:40px;spacing:7px;
             Label {text: root.first ? "设置工作身份" : root.compact ? "每日填报" : "TFS 每日填报";font-weight:700;font-size:root.compact ? 21px : 24px;}
             if !root.compact && !root.first: Rectangle {width:root.enabled-plan ? 148px : 82px;height:40px;
-                Rectangle {x:6px;y:7px;width:parent.width - 6px;height:26px;border-radius:13px;background:#e0f2e5;
+                Rectangle {x:6px;y:7px;width:parent.width - 6px;height:26px;border-radius:Studio.curve(13px);background:Studio.mint;
                     Label {text:root.plan;color:Studio.green;font-weight:600;horizontal-alignment:center;font-size:12px;}
                 }
             }
@@ -236,7 +238,7 @@ export component DailyView inherits Rectangle {
                             ReportTick {label:"跳过周末";value:root.prefs.weekends;toggled(v)=>{root.prefs.weekends=v;}}
                             ReportTick {label:"跳过法定节假日";value:root.prefs.holidays;toggled(v)=>{root.prefs.holidays=v;}}
                             ReportTick {label:"补班日执行";value:root.prefs.makeup;toggled(v)=>{root.prefs.makeup=v;}}
-                            Rectangle {background:Studio.mint;border-radius:10px;height:142px;
+                            Rectangle {background:Studio.mint;border-radius:Studio.curve(10px);height:142px;
                                 Label {x:10px;width:parent.width - 20px;wrap:word-wrap;text:root.prefs.calendar;font-size:13px;}
                             }
                             Hint {text:root.prefs.mail;}

@@ -835,7 +835,7 @@ body {
 .nav-item.active { background: linear-gradient(90deg, rgba(31, 69, 108, .72), rgba(35, 31, 72, .32)); border-left-color: transparent; }
 .nav-item:hover::before,
 .nav-item.active::before { transform: scaleY(1); }
-.nav-item.active .nav-index { color: #ad91f1; }
+
 .sidebar-foot { position: relative; }
 .system-status { border-bottom-color: #344a6d; }
 .system-status i { background: linear-gradient(135deg, var(--acid), var(--violet)); }

@@ -1,7 +1,7 @@
 <nav class="app-tabbar" aria-label="主导航">
   {% for name, icon, label in [('home','home','首页'),('board','tasks','任务'),('account','me','我的')] %}
-  <a id="tab-{{ name }}" href="/mobile/#{{ name }}">
+  {% if not user or name!="board" or allowed(user,"dashboard") %}<a id="tab-{{ name }}" href="/mobile/#{{ name }}">
     <i><svg aria-hidden="true"><use href="/static/mobile-v2/icons.svg#i-{{ icon }}"/></svg></i>{{ label }}
-  </a>
+  </a>{% endif %}
   {% endfor %}
 </nav>

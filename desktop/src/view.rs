@@ -126,7 +126,6 @@ type Renderer = Rc<dyn Fn(&V, &Session) -> Panel>;
 #[derive(Clone)]
 pub struct Page {
     pub name: String,
-    pub caption: String,
     pub path: String,
     pub draw: Renderer,
     pub interval: u64,
@@ -139,17 +138,9 @@ impl Page {
     ) -> Self {
         Self {
             name: name.into(),
-            caption: String::new(),
             path: path.into(),
             draw: Rc::new(draw),
             interval: 0,
-        }
-    }
-    pub fn tab_label(&self) -> String {
-        if self.caption.is_empty() {
-            self.name.clone()
-        } else {
-            self.caption.clone()
         }
     }
     pub fn auto(mut self, seconds: u64) -> Self {
@@ -429,7 +420,6 @@ pub struct Call {
     pub method: Method,
     pub path: String,
     pub body: V,
-    pub upload: bool,
     pub next: Next,
 }
 #[derive(Clone)]
@@ -449,7 +439,11 @@ pub enum Cmd {
     Folder(std::path::PathBuf),
     Watch(String),
     StartWatch(String, u64),
-    Theme(String),
+    MakeDesign(Box<crate::workshop::Submission>),
+    Older(V),
+    DesignSent(String),
+    Theme(V),
+    Applied(V),
 }
 pub fn call(
     method: Method,
@@ -461,7 +455,6 @@ pub fn call(
         method,
         path: path.into(),
         body,
-        upload: false,
         next: Rc::new(f),
     }))
 }
@@ -473,15 +466,6 @@ pub fn post(path: impl Into<String>, body: V, f: impl Fn(&V) -> Cmd + 'static) -
 }
 pub fn save(method: Method, path: impl Into<String>, body: V) -> Cmd {
     call(method, path, body, |_| Cmd::Refresh("已保存".into()))
-}
-pub fn upload(method: Method, path: impl Into<String>, body: V) -> Cmd {
-    Cmd::Call(Rc::new(Call {
-        method,
-        path: path.into(),
-        body,
-        upload: true,
-        next: Rc::new(|_| Cmd::Refresh("附件已上传".into())),
-    }))
 }
 pub fn idempotent() -> V {
     json!({"idempotency_key":new_id()})

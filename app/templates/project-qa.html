@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="/static/rail.css?v={{ app_version }}">
   <script defer src="/static/rail.js?v={{ app_version }}"></script>
   {% endif %}
+  <link rel="stylesheet" href="/static/permissions.css?v={{ app_version }}">
 </head>
 <body class="mint-ui qa-workspace{% if mobile_workspace %} qa-mobile{% endif %}">
   <svg class="qa-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -63,12 +64,12 @@
         </div>
         {% include 'workspace-statistics.html' %}
         <div class="qa-top-controls">
-          {% if user.role == 'admin' %}
+          {% if user.role == 'admin' and allowed(user,'qa-review') %}
           <button class="qa-control qa-review-toggle" type="button" id="qa-review-toggle" aria-expanded="false" aria-controls="qa-review">
             {{ icon('user') }} <span id="qa-review-toggle-label">问答审阅</span>
           </button>
           {% endif %}
-          <button type="button" class="qa-control appearance-trigger" id="open-appearance" aria-label="选择个人主题">
+          <button type="button" class="qa-control appearance-trigger" id="open-appearance"{% if not allowed(user,'wallpaper') %} hidden data-no-access{% endif %} aria-label="选择个人主题">
             <span aria-hidden="true" class="qa-appearance-icon">◐</span>
             <span id="appearance-current-name">{{ appearance_theme.name }}</span>
           </button>
@@ -110,7 +111,7 @@
             </form>
           </div>
         </main>
-        {% if user.role == 'admin' %}
+        {% if user.role == 'admin' and allowed(user,'qa-review') %}
         {% with review_subject='问答', review_search='搜标题、问题或用户名' %}
           {% include 'conversation-review.html' %}
         {% endwith %}
@@ -153,8 +154,9 @@
   <script type="module" src="/static/appearance-ui.js?v={{ app_version }}"></script>
   <script defer src="/static/vendor/markdown/marked.umd.js?v={{ app_version }}"></script>
   <script defer src="/static/vendor/markdown/purify.min.js?v={{ app_version }}"></script>
-  {% if user.role == 'admin' %}<script defer src="/static/project-qa-review.js?v={{ app_version }}"></script>{% endif %}
+  {% if user.role == 'admin' and allowed(user,'qa-review') %}<script defer src="/static/project-qa-review.js?v={{ app_version }}"></script>{% endif %}
   <script defer src="/static/project-qa.js?v={{ app_version }}"></script>
   {% if mobile_workspace %}<script defer src="/static/mobile-update.js?v={{ app_version }}"></script>{% endif %}
+  <script defer src="/static/permissions.js?v={{ app_version }}"></script>
 </body>
 </html>

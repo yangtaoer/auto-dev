@@ -29,7 +29,7 @@ pub fn stories() -> Page {
                 },
             ),
         );
-        if actor.admin {
+        if actor.admin && actor.can("story-review") {
             p.btn(
                 "审阅对话",
                 reviews(true, 0, String::new(), String::new()).go(),
@@ -281,7 +281,7 @@ fn chats(search: String, offset: i64) -> Page {
                     |a| Ok(chats(a.string("q"), 0).go()),
                 ),
             );
-            if user.admin {
+            if user.admin && user.can("qa-review") {
                 p.btn(
                     "审阅对话",
                     reviews(false, 0, String::new(), String::new()).go(),

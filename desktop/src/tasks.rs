@@ -21,6 +21,120 @@ fn phase(t: &V) -> i32 {
         },
     }
 }
+// This is the native projection of TaskWorkflow.stages. Optional milestones
+// only appear when the actual task requires them.
+fn milestones(t: &V) -> (Vec<String>, i32, bool) {
+    let display = first(t, &["display_status", "status"]);
+    let status = if display == "runner_disconnected" {
+        s(t, "status")
+    } else {
+        display.clone()
+    };
+    let hot = t["runner_online"] != false
+        && !matches!(
+            display.as_str(),
+            "waiting_input"
+                | "waiting_approval"
+                | "waiting_stage_recovery"
+                | "waiting_runner"
+                | "runner_disconnected"
+                | "runner_offline"
+                | "queued"
+                | "failed"
+                | "rejected"
+                | "cancelled"
+                | "delivered"
+        );
+    if t["record_type"] == "intake" || t["intake_id"].is_string() || status == "routing" {
+        return (vec!["识别".into()], 0, hot);
+    }
+    let analysis = t["task_type"] == "analysis";
+    let release = &t["task_trace"]["release"];
+    let mode = s(t, "delivery_mode");
+    let local = matches!(
+        mode.as_str(),
+        "local_package" | "sichuan_review_local_package"
+    );
+    let review = matches!(
+        mode.as_str(),
+        "sichuan_auto_review" | "sichuan_review_local_package" | "product_manual_review"
+    ) || arr(t, "repository_states")
+        .iter()
+        .any(|r| !first(r, &["pr_id", "pr_url"]).is_empty())
+        || !s(t, "pr_id").is_empty()
+        || !t["task_trace"]["milestones"]["pr.merged"].is_null();
+    let build = local
+        || arr(t, "delivery_options")
+            .iter()
+            .any(|v| v == "auto_release")
+        || !t["task_trace"]["milestones"]["release.started"].is_null()
+        || !release["build_id"].is_null()
+        || t["current_step"] == "release";
+    let deploy = !arr(t, "deployment_services").is_empty()
+        || matches!(
+            s(release, "deployment_status").as_str(),
+            "deployed"
+                | "already-current"
+                | "blocked"
+                | "failed"
+                | "failed-rolled-back"
+                | "failed-rollback-failed"
+        )
+        || t["stage_recovery"]["stage"] == "deploy"
+        || (t["task_progress"]["stage"] == "deploy" && status == "releasing");
+    let current = if yes(&t["stage_recovery"], "pending") {
+        s(&t["stage_recovery"], "stage")
+    } else {
+        match status.as_str() {
+            "releasing" if t["task_progress"]["stage"] == "deploy" => "deploy",
+            "developing" | "validating"
+                if t["current_step"] == "prepare" || yes(t, "planning_repository_scope") =>
+            {
+                "requirement"
+            }
+            "developing" | "waiting_input" => "development",
+            "submitting" => "submit",
+            "waiting_merge" | "capturing" => "merge",
+            "building" | "waiting_release" | "releasing" => "release",
+            "delivering" | "waiting_analysis_sync" => "delivery",
+            "delivered" => "acceptance",
+            _ => [
+                "intake",
+                "requirement",
+                "development",
+                "submit",
+                "release",
+                "delivery",
+                "acceptance",
+            ][phase(t) as usize],
+        }
+        .to_owned()
+    };
+    let mut steps = vec![
+        ("intake", "识别"),
+        ("requirement", "拆解"),
+        ("development", if analysis { "分析" } else { "研发" }),
+    ];
+    if !analysis {
+        steps.push(("submit", "提交"));
+        if review || current == "merge" {
+            steps.push(("merge", "合并"));
+        }
+        if build || current == "release" {
+            steps.push(("release", if local { "构建" } else { "发版" }));
+        }
+        if deploy {
+            steps.push(("deploy", "部署"));
+        }
+    }
+    steps.extend([("delivery", "交付"), ("acceptance", "验收")]);
+    let pos = steps
+        .iter()
+        .position(|(k, _)| *k == current)
+        .unwrap_or_default() as i32;
+    (steps.iter().map(|(_, v)| v.to_string()).collect(), pos, hot)
+}
+
 fn task_row(p: &mut Panel, t: &V) {
     task_entry(p, t, false)
 }
@@ -58,14 +172,11 @@ fn task_entry(p: &mut Panel, t: &V, active: bool) {
         r.project = s(t, "project_name").into();
         r.owner = s(t, "requester_name").into();
         r.analysis = t["task_type"] == "analysis";
-        r.phase = phase(t);
-        if r.analysis {
-            r.phase = match r.phase {
-                3..=5 => 3,
-                6 => 4,
-                n => n,
-            }
-        }
+        let (stages, index, live) = milestones(t);
+        r.current = active && live;
+        r.phase = index;
+        r.sequence = strings(stages.into_iter());
+        r.identity = first(t, &["id", "intake_id", "work_item_id"]).into();
         if state == "runner_offline" || state == "waiting_runner" {
             r.tone = 3;
         }
@@ -295,10 +406,10 @@ fn ledger(filters: Vec<(&'static str, String)>, page: i64) -> Page {
             let requester = get("requester_id");
             let start = get("date_from");
             let end = get("date_to");
-            let admin = actor.admin;
-            p.btn(
-                "查询全部记录",
-                get_catalog(move |projects| {
+            let admin = actor.admin && actor.can("users");
+            let directory = actor.can("projects");
+            p.btn("查询全部记录", {
+                let dialog = move |projects: &V| {
                     let mut fields = inputs.clone();
                     fields.push(select(
                         "project_key",
@@ -327,8 +438,13 @@ fn ledger(filters: Vec<(&'static str, String)>, page: i64) -> Page {
                         admin_fields.insert(4, select("requester_id", "发起人", list, &previous));
                         ledger_dialog(admin_fields)
                     })
-                }),
-            );
+                };
+                if directory {
+                    get_catalog(dialog)
+                } else {
+                    dialog(&V::Null)
+                }
+            });
             p.empty = "没有符合条件的记录，请检查项目、状态和日期范围。".into();
             if !filters.is_empty() {
                 p.btn("清空条件", records().go());
@@ -1027,6 +1143,25 @@ mod tests {
         .unwrap()
     }
 
+    #[test]
+    fn card_stages_are_task_specific_and_pauses_match_the_browser() {
+        let review = json!({"status":"waiting_merge","delivery_mode":"sichuan_review_local_package","runner_online":true});
+        let (labels, at, hot) = milestones(&review);
+        assert_eq!(labels[at as usize], "合并");
+        assert!(hot && labels.contains(&"构建".into()));
+        let (steps, at, active) = milestones(
+            &json!({"status":"releasing","delivery_options":["auto_release"],"task_progress":{"stage":"deploy"}}),
+        );
+        assert_eq!(steps[at as usize], "部署");
+        assert!(active);
+        assert!(!milestones(&json!({"status":"waiting_input"})).2);
+        assert!(!milestones(&json!({"status":"developing","runner_online":false})).2);
+        assert_eq!(milestones(&json!({"status":"routing"})).0, ["识别"]);
+        assert_eq!(
+            milestones(&json!({"status":"developing","task_type":"analysis"})).0,
+            ["识别", "拆解", "分析", "交付", "验收"]
+        );
+    }
     #[test]
     fn manager_navigation_and_permissions_are_scoped() {
         let pm = crate::routes(false);

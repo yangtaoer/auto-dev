@@ -516,20 +516,18 @@ class StoryTests(unittest.TestCase):
             questions,
         )
 
-    def test_sidebar_numbers_include_requirements_for_both_roles(self):
-        for actor, count in ((self.pm, 8), (self.admin, 13)):
+    def test_sidebar_uses_unnumbered_titles_for_both_roles(self):
+        for actor,count in ((self.pm,8),(self.admin,13)):
             with self.subTest(role=actor["role"]):
                 self.login(actor)
-                page = self.client.get("/")
-                self.assertEqual(page.status_code, 200)
-                nav = page.text.split('aria-label="工作台">', 1)[1].split("</nav>", 1)[0]
-                numbers = re.findall(r'<span class="nav-index"[^>]*>(\d+)</span>', nav)
-                self.assertEqual(numbers, [f"{i:02d}" for i in range(1, count + 1)])
-                self.assertIn(">04</span><span>需求助手</span>", nav)
-                self.assertIn(">05</span><span>每日填报</span>", nav)
-                self.assertIn(">06</span><span>系统问答</span>", nav)
-                self.assertIn(f">{count:02d}</span><span>Skills 共享</span>", nav)
-                self.assertEqual(nav.count('data-view="skills"'), 1)
+                page=self.client.get("/")
+                self.assertEqual(page.status_code,200)
+                nav=page.text.split('aria-label="工作台">',1)[1].split("</nav>",1)[0]
+                self.assertNotIn("nav-index",nav)
+                self.assertNotRegex(nav,r"<span[^>]*>\d+</span>")
+                self.assertEqual(nav.count('class="nav-item'),count)
+                for title in ("需求助手","每日填报","系统问答","Skills 共享"):
+                    self.assertIn("<span>"+title+"</span>",nav)
 
     def test_isolation_and_authentication(self):
         self.assertEqual(self.client.get("/requirements").status_code, 200)

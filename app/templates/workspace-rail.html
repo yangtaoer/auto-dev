@@ -4,9 +4,9 @@
   {% if user.role == 'admin' %}{% set links = links + [('projects','network','自主项目'),('experiences','code','项目经验'),('analytics','chart','统计看板'),('users','user','账号管理'),('models','gear','研发设置')] %}{% endif %}
   <nav aria-label="工作台">
     {% for key,icon,label in links + [('workshop','layers','创意工坊'), ('skills','skill','Skills 共享')] %}
-    <a class="nav-item" href="{{ '/' if key in ('requirements','project-qa') else '/?view=' }}{{ key }}"{% if key == conversation %} aria-current="page"{% endif %}>
+    {% if allowed(user,key) %}<a class="nav-item" href="{{ '/' if key in ('requirements','project-qa') else '/?view=' }}{{ key }}"{% if key == conversation %} aria-current="page"{% endif %}>
       <svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#{{ icon }}"/></svg><span>{{ label }}</span>
-    </a>
+    </a>{% endif %}
     {% endfor %}
   </nav>
 </aside>

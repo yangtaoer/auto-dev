@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, Request, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from .main import current_user, runner_auth, learning_call, runner_is_online
-from .db import get_session_user
+from . import access
+from .db import get_session_user, row
 from .config import settings
 from .services import theme_workshop as workshop, ui_preferences
 
@@ -60,6 +61,8 @@ class RetryJob(BaseModel,extra='forbid'):
 @router.get('/api/ui/themes')
 def theme_catalog(request:Request):
     user=get_session_user(request.cookies.get('autodev_session'))
+    if user and not (access.allowed(user,"wallpaper") or access.allowed(user,"workshop")):
+        return {"themes":[],"revision":""}
     builtins=[{**t,'usage':workshop.usage_summary(t['id'])} for t in ui_preferences.catalog()['themes']]
     custom=workshop.themes_for_user(user['id'] if user else None,include_trials=bool(user))
     return {'themes':builtins+custom,'revision':max((t.get('revision_id','') for t in custom),default='')}
@@ -94,17 +97,23 @@ def design_round(identifier:str,payload:DesignRound,user:Annotated[dict,Depends(
 
 @router.post('/api/workshop/designs/{identifier}/actions')
 def design_action(identifier:str,payload:DesignAction,user:Annotated[dict,Depends(current_user)]):
+    access.require(user,access.WORK_ACTIONS[payload.action])
     return {'design':learning_call(workshop.action,identifier,user,payload.action,payload.revision_id,payload.idempotency_key)}
 
 @router.get('/api/workshop/assets/{asset_id}')
 def media(asset_id:str,request:Request):
     user=get_session_user(request.cookies.get('autodev_session'))
+    if user and not (access.allowed(user,"workshop") or access.allowed(user,"wallpaper")):
+        raise HTTPException(403,"未开放壁纸访问")
     asset=learning_call(workshop.accessible_asset,asset_id,user)
     return FileResponse(asset_path(asset),media_type=asset['mime'],headers={
         'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'})
 
 @router.post('/api/workshop/jobs/{job_id}/retry')
 def retry_job(job_id:str,payload:RetryJob,user:Annotated[dict,Depends(current_user)]):
+    job=row("SELECT kind FROM theme_jobs WHERE id=?",(job_id,))
+    if job:
+        access.require(user,access.WORK_ACTIONS.get(job['kind'],'design'))
     return {'design':learning_call(workshop.retry_job,job_id,user,payload.idempotency_key)}
 
 @router.get('/api/workshop/usage')

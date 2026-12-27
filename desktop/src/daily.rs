@@ -320,6 +320,9 @@ impl State {
         ui.set_report_notice("".into());
         ui.set_report_projects(Default::default());
     }
+    pub fn path(&self) -> &str {
+        &self.path
+    }
     pub fn unsaved(&self, ui: &Desk) -> bool {
         !self.path.is_empty() && ui.get_report_edits() != self.saved
     }

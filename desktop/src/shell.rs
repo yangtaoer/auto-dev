@@ -122,6 +122,9 @@ unsafe extern "system" fn callback(
             NIN_BALLOONUSERCLICK => Some(Action::OpenNotice),
             _ => None,
         },
+        WM_SYSKEYDOWN if wp as u16 == VK_LEFT && lp & (1 << 29) != 0 && lp & (1 << 30) == 0 => {
+            Some(Action::Key(hwnd as isize, "back"))
+        }
         WM_KEYDOWN if lp & (1 << 30) == 0 => {
             let ctrl = unsafe { GetKeyState(VK_CONTROL as i32) } < 0;
             let name = match (ctrl, wp as u16) {
@@ -131,8 +134,6 @@ unsafe extern "system" fn callback(
                 (true, VK_1) => "home",
                 (true, VK_2) => "records",
                 (true, VK_J) => "downloads",
-                (true, VK_W) => "close",
-                (true, VK_TAB) => "cycle",
                 (_, VK_F5) => "refresh",
                 (_, VK_ESCAPE) => "cancel",
                 _ => return unsafe { DefSubclassProc(hwnd, msg, wp, lp) },

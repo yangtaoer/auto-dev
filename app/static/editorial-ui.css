@@ -321,8 +321,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   transform: translateX(3px);
 }
 .nav-item.active::after { background: #fffdf7; }
-.nav-index { color: #a9a399; font: 800 9px Consolas, monospace; }
-.nav-item.active .nav-index { color: rgba(23, 24, 19, .7); }
+
+
 .sidebar-foot { color: var(--editorial-white); }
 .system-status {
   margin: 0 -2px 13px;
@@ -1284,7 +1284,7 @@ select { color-scheme: light; }
   .sidebar nav { display: flex; min-width: 0; margin-left: 0; overflow-x: auto; }
   .sidebar-character-stage { display: none; }
   .sidebar .nav-item { display: block; min-width: 128px; padding: 12px 14px; text-align: center; white-space: nowrap; }
-  .sidebar .nav-index { display: none; }
+
   .sidebar-foot { display: none; }
   .main-stage { padding: 28px 18px 60px; }
   .topbar { display: grid; gap: 22px; }

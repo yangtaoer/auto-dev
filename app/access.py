@@ -1,0 +1,262 @@
+"""Roles are the upper bound. A user's explicit restrictions only remove rights.
+
+All clients share the same policy. Old accounts inherit their former role without
+backfilling customer data. Every request resolves the latest user row.
+"""
+
+from __future__ import annotations
+
+import json
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
+
+FEATURES = {
+    "dashboard": ("任务总览", "研发交付"),
+    "requests": ("交付记录", "研发交付"),
+    "submit": ("发起任务与重试", "研发交付"),
+    "system-releases": ("系统发版", "研发交付"),
+    "requirements": ("需求助手", "研发交付"),
+    "daily": ("每日填报", "研发交付"),
+    "project-qa": ("系统问答", "研发交付"),
+    "projects": ("自主项目与支持项目", "研发交付"),
+    "experiences": ("项目经验", "运营与管理"),
+    "analytics": ("统计看板", "运营与管理"),
+    "users": ("账号与权限管理", "运营与管理"),
+    "models": ("研发设置", "运营与管理"),
+    "story-review": ("需求审阅", "运营与管理"),
+    "qa-review": ("问答审阅", "运营与管理"),
+    "workshop": ("创意工坊", "壁纸与工坊"),
+    "wallpaper": ("预览与应用壁纸", "壁纸与工坊"),
+    "design": ("创作、上传与制作", "壁纸与工坊"),
+    "publish": ("上线个人壁纸", "壁纸与工坊"),
+    "share": ("公开壁纸", "壁纸与工坊"),
+    "recommend": ("发送推荐邮件", "壁纸与工坊"),
+    "skills": ("浏览共享技能", "Skills"),
+    "skill-share": ("生成和分享技能", "Skills"),
+    "skill-moderate": ("移除他人分享的技能", "Skills"),
+}
+ADMIN = {
+    "users",
+    "analytics",
+    "experiences",
+    "models",
+    "story-review",
+    "qa-review",
+    "skill-moderate",
+}
+PARENT = {
+    "story-review": "requirements",
+    "qa-review": "project-qa",
+    "design": "workshop",
+    "publish": "workshop",
+    "share": "workshop",
+    "recommend": "workshop",
+    "skill-share": "skills",
+    "skill-moderate": "skills",
+}
+WORK_ACTIONS = {
+    "approve_design": "design",
+    "production": "design",
+    "design": "design",
+    "publish": "publish",
+    "share": "share",
+    "recommend": "recommend",
+}
+MOBILE = {
+    "intake": "requirements",
+    "release": "system-releases",
+    "qa": "project-qa",
+    "task": "tasks",
+}
+PREFIX = {
+    "/api/daily": "daily",
+    "/api/stories/review": "story-review",
+    "/api/stories": "requirements",
+    "/api/project-qa/review": "qa-review",
+    "/api/project-qa": "project-qa",
+    "/api/admin/analytics": "analytics",
+    "/api/admin/project-experiences": "experiences",
+    "/api/admin/model-settings": "models",
+    "/api/users": "users",
+    "/api/projects": "projects",
+    "/api/mobile/projects": "projects",
+    "/api/system-releases": "system-releases",
+    "/api/delivery-records": "requests",
+    "/api/dashboard": "dashboard",
+    "/api/notification-recipients": "submit",
+    "/api/mobile/submission-options": "submit",
+    "/api/requests": "tasks",
+    "/api/intakes": "tasks",
+    "/api/artifacts": "tasks",
+    "/api/mobile/tasks": "dashboard",
+    "/api/shared-skills": "skills",
+    "/api/workshop/usage/preview": "wallpaper",
+    "/api/workshop": "workshop",
+}
+
+
+class Change(BaseModel, extra="forbid"):
+    disabled: list[str] = Field(max_length=len(FEATURES))
+    revision: int = Field(ge=0)
+
+
+def denied(user):
+    value = user.get("disabled_features") or "[]"
+    try:
+        keys = json.loads(value)
+        if isinstance(keys, list) and all(isinstance(k, str) for k in keys):
+            return set(keys) & FEATURES.keys()
+    except (ValueError, TypeError):
+        pass
+    return set(FEATURES)
+
+
+def capabilities(user):
+    if isinstance(user.get("permissions"), dict):
+        return user["permissions"]
+    excluded = denied(user)
+    admin = user.get("role") == "admin"
+    return {
+        key: key not in excluded
+        and (admin or key not in ADMIN)
+        and PARENT.get(key) not in excluded
+        for key in FEATURES
+    }
+
+
+def allowed(user, key):
+    if not user:
+        return False
+    flags = capabilities(user)
+    if key == "tasks":
+        return flags.get("dashboard", False) or flags.get("requests", False)
+    return bool(flags.get(key, False))
+
+
+def require(user, key):
+    if not allowed(user, key):
+        label = FEATURES[key][0] if key in FEATURES else "任务详情"
+        raise HTTPException(403, f"当前账号未开放「{label}」。请联系管理员。")
+
+
+def enforce(user, request):
+    # Use the matched route, independent of proxy prefixes or encoded query strings.
+    path = getattr(request.scope.get("route"), "path", request.url.path)
+    method = request.method
+    if path == "/api/dashboard" and request.query_params.get(
+        "statistics_only", ""
+    ).lower() in {"1", "true", "on", "yes", "y", "t"}:
+        return
+    if path in {"/api/requests", "/api/mobile/tasks"} and method == "POST":
+        return require(user, "submit")
+    if path.startswith("/api/mobile/tasks/"):
+        return require(user, "tasks")
+    if (
+        path.startswith("/api/requests/")
+        and method == "POST"
+        and path.rsplit("/", 1)[-1]
+        in {"retry", "restart", "repair", "retry-analysis-sync", "supplement"}
+    ):
+        require(user, "submit")
+    if path == "/api/me/appearance" and method == "PUT":
+        require(user, "wallpaper")
+    if path.startswith("/api/shared-skills") and method in {"POST", "PUT"}:
+        require(user, "skill-share")
+    if (
+        path == "/api/workshop"
+        and method == "POST"
+        or path.startswith("/api/workshop/designs/")
+        and path.endswith(("/rounds", "/references"))
+    ):
+        require(user, "design")
+    for prefix, key in PREFIX.items():
+        if path == prefix or path.startswith(prefix + "/"):
+            return require(user, key)
+
+
+def describe(user):
+    excluded = denied(user)
+    return {
+        "revision": user.get("permission_revision", 0),
+        "id": user["id"],
+        "name": user["display_name"],
+        "role": user["role"],
+        "items": [
+            dict(
+                key=k,
+                label=label,
+                group=group,
+                enabled=k not in excluded,
+                parent=PARENT.get(k, ""),
+            )
+            for k, (label, group) in FEATURES.items()
+            if user["role"] == "admin" or k not in ADMIN
+        ],
+    }
+
+
+def ensure_admin_scope(actor, target=None):
+    # A delegated user manager must not regain disabled privileges via a new
+    # unrestricted account or by resetting a more privileged administrator.
+    if target and target["id"] == actor["id"]:
+        return
+    if denied(actor):
+        if target is None or any(
+            v and not allowed(actor, k) for k, v in capabilities(target).items()
+        ):
+            raise HTTPException(403, "请由权限完整的管理员管理此账号。")
+
+
+def change(actor, identifier, data):
+    from .db import transaction, utc_now
+
+    if identifier == actor["id"]:
+        raise HTTPException(409, "不能在这里更改自己的权限，请由其他管理员操作。")
+    with transaction() as c:
+        c.execute("BEGIN IMMEDIATE")
+        owner = c.execute("SELECT * FROM users WHERE id=?", (identifier,)).fetchone()
+        if owner is None:
+            raise HTTPException(404, "账号不存在")
+        owner = dict(owner)
+        actor = dict(
+            c.execute("SELECT * FROM users WHERE id=?", (actor["id"],)).fetchone()
+        )
+        require(actor, "users")
+        ensure_admin_scope(actor, owner)
+        if owner["permission_revision"] != data.revision:
+            raise HTTPException(409, "权限或角色已更新，请重新打开。")
+        choices = {item["key"] for item in describe(owner)["items"]}
+        if set(data.disabled) - choices or len(set(data.disabled)) != len(
+            data.disabled
+        ):
+            raise HTTPException(422, "权限项与账号角色不匹配。")
+        before = denied(owner)
+        after = set(data.disabled) | (before - choices)
+        if any(not allowed(actor, k) for k in before - after):
+            raise HTTPException(403, "不能授予自己未拥有的权限。")
+        c.execute(
+            "UPDATE users SET disabled_features=?, permission_revision=permission_revision+1 WHERE id=?",
+            (json.dumps(sorted(after)), identifier),
+        )
+        c.execute(
+            """INSERT INTO audit_logs(actor_id,action,target_type,target_id,detail,created_at)
+                     VALUES(?,?,?,?,?,?)""",
+            (
+                actor["id"],
+                "user.permissions",
+                "user",
+                str(identifier),
+                json.dumps({"previous": sorted(before), "disabled": sorted(after)}),
+                utc_now(),
+            ),
+        )
+        # Revoking daily reports also pauses unattended execution. Restoring
+        # access must never re-enable automatic submission implicitly.
+        if "daily" in after - before:
+            c.execute(
+                "UPDATE daily_profiles SET enabled=0,approval='{}',revision=revision+1 WHERE owner_id=?",
+                (identifier,),
+            )
+        return describe(
+            dict(c.execute("SELECT * FROM users WHERE id=?", (identifier,)).fetchone())
+        )

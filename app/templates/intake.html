@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="/static/rail.css?v={{ app_version }}">
   <script defer src="/static/rail.js?v={{ app_version }}"></script>
   {% endif %}
+  <link rel="stylesheet" href="/static/permissions.css?v={{ app_version }}">
 </head>
 <body class="mint-ui qa-workspace story{% if mobile_workspace %} qa-mobile{% endif %}">
   {% macro icon(name) -%}<svg class="qa-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#{{name}}"/></svg>{%- endmacro %}
@@ -47,7 +48,7 @@
         {% include 'workspace-statistics.html' %}
         <div class="qa-top-controls">
           <span id="saved" role="status"></span>
-          {% if user.role == 'admin' %}
+          {% if user.role == 'admin' and allowed(user,'story-review') %}
           <button class="qa-control qa-review-toggle" type="button" id="qa-review-toggle" aria-expanded="false" aria-controls="qa-review">
             {{icon('user')}}<span id="qa-review-toggle-label">需求审阅</span>
           </button>
@@ -55,7 +56,7 @@
           <button type="button" id="expandPaper" class="flat" aria-controls="paper" aria-expanded="false" hidden><svg class="qa-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M15 3v18m-5-12-3 3 3 3"/></svg>展开草稿</button>
           <button id="quickNew" class="flat" aria-label="新建需求" title="新建需求">{{icon('plus')}}<span>新需求</span></button>
           {% if mobile_workspace %}<button type="button" id="mobilePat" class="flat" aria-label="设置个人 PAT" title="设置个人 PAT" data-pat-open>{{icon('lock')}}</button>{% endif %}
-          <button type="button" class="qa-control appearance-trigger" id="open-appearance" aria-label="选择个人主题"><svg class="qa-icon" viewBox="0 0 24 24"><path d="M4 19C2 7 8 4 21 2C21 15 17 22 5 19M2 22L14 10"/></svg><span id="appearance-current-name">{{appearance_theme.name}}</span></button>
+          <button type="button" class="qa-control appearance-trigger" id="open-appearance"{% if not allowed(user,'wallpaper') %} hidden data-no-access{% endif %} aria-label="选择个人主题"><svg class="qa-icon" viewBox="0 0 24 24"><path d="M4 19C2 7 8 4 21 2C21 15 17 22 5 19M2 22L14 10"/></svg><span id="appearance-current-name">{{appearance_theme.name}}</span></button>
         </div>
       </header>
       <main id="work" data-page="start">
@@ -148,7 +149,7 @@
           </form>
         </aside>
       </main>
-      {% if user.role == 'admin' %}
+      {% if user.role == 'admin' and allowed(user,'story-review') %}
         {% with review_subject='需求', review_search='搜用户名、项目、编号或对话' %}
           {% include 'conversation-review.html' %}
         {% endwith %}
@@ -229,11 +230,12 @@
   <script{% if script_nonce %} nonce="{{ script_nonce }}"{% endif %}>window.__USER__={{user|tojson}};window.__APPEARANCE__={{appearance|tojson}};window.__THEME__={{appearance_theme|tojson}};</script>
   <script type="module" src="/static/appearance-ui.js?v={{app_version}}"></script>
   <script defer src="/static/intake-typing.js?v={{app_version}}"></script>
-  {% if user.role == 'admin' %}<script defer src="/static/project-qa-review.js?v={{app_version}}"></script>{% endif %}
+  {% if user.role == 'admin' and allowed(user,'story-review') %}<script defer src="/static/project-qa-review.js?v={{app_version}}"></script>{% endif %}
   <script defer src="/static/intake.js?v={{app_version}}"></script>
   {% if mobile_workspace %}
   <script defer src="/static/personal-pat.js?v={{app_version}}"></script>
   <script defer src="/static/mobile-update.js?v={{app_version}}"></script>
   {% endif %}
+  <script defer src="/static/permissions.js?v={{ app_version }}"></script>
 </body>
 </html>

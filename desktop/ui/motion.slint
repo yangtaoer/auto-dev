@@ -18,27 +18,57 @@ component Orbit inherits Rectangle {
     }
 }
 
-// The atlas contains only the transparent garden rig, rendered from the project's
-// own Three.js meshes. All position, timing and input responses are native.
+// Blender frames retain occlusion, changing highlights and contact shadows.
+// Atlas UVs are integral; the software renderer never decodes a frame per tick.
+export component Miniature inherits Rectangle {
+    in property <int> scene:Studio.scene;
+    in property <float> clock;
+    in property <bool> still;
+    in property <float> offset;
+    private property <bool> live:!still && Studio.has-atlas && Studio.moving && root.scene==Studio.scene;
+    private property <int> frame:mod(floor((clock+offset)*20),48);
+    Image {
+        source:root.live ? Studio.atlas : @image-url("miniatures.webp");
+        source-clip-x:(root.live ? mod(root.frame,8) : mod(root.scene,5))*264;
+        source-clip-y:(root.live ? floor(root.frame/8) : floor(root.scene/5))*240;
+        source-clip-width:264;source-clip-height:240;
+        width:parent.width;height:parent.height;image-fit:contain;
+    }
+}
+export component Sweep inherits Rectangle {
+    in property <float> clock;
+    in property <int> seed;
+    private property <float> moment:mod(clock*0.228+seed*0.177,1);
+    private property <float> wave:0.5 - 0.5*cos(180deg*min(1,moment/0.89));
+    private property <length> head:(self.width+100px)*wave - 45px;
+    clip:true;opacity:Studio.moving ? clamp(min(moment*7,(1 - moment)*7),0,1) : 0;
+    Rectangle{
+        x:root.head - self.width; width:root.width*0.22;
+        background:@linear-gradient(90deg,transparent,Studio.green.transparentize(0.84));
+    }
+    Rectangle{x:root.head;width:Studio.pixel ? 4px : 1px;background:Studio.green.transparentize(0.47);}
+    for i in 15:Rectangle{
+        x:root.head - mod(i*23,65)*1px;
+        y:4px+mod(i*27,77)*1px;width:i==3 ? 4px : 2px;height:self.width;
+        border-radius:Studio.pixel ? 0px : 2px;background:Studio.green;
+        opacity:0.33+0.25*sin(root.clock*146deg+i*43deg);
+    }
+}
+
 export component Companion inherits Rectangle {
     in property <float> clock;
     in property <bool> working;
     in property <bool> quiet;
-    private property <int> frame: mod(floor(clock * 23.835),144);
     private property <float> since-tap: max(0, clock - touched);
     private property <float> touched: -10;
     private property <float> jump: since-tap < 0.68 ? sin(since-tap / 0.68 * 180deg) : 0;
     private property <float> look: hover.has-hover ? clamp(hover.mouse-x / self.width - 0.5,-0.5,0.5) : 0;
     animate look {duration: 170ms; easing: ease-out;}
-    Image {
-        source: @image-url("companion.webp");
-        source-clip-x: mod(root.frame,12)*220;
-        source-clip-y: floor(root.frame/12)*200;
-        source-clip-width: 220; source-clip-height: 200;
-        width: parent.width; height: parent.height + root.jump*3px;
-        x: root.look * 13px;
-        y: 0px - root.jump * 19px;
-        image-fit: contain;
+    Miniature{
+        width:parent.width; height:parent.height;
+        x:root.look*12px;
+        y:Studio.moving ? -root.jump*17px+sin(root.clock*113deg)*2px : 0px;
+        clock:root.clock;still:root.quiet;
     }
     if root.working && !root.quiet: Orbit {
         width: min(parent.width * 0.78, parent.height * 0.92);
@@ -71,13 +101,18 @@ export component TaskOrange inherits Rectangle {
         y: parent.height - 13px;
         background: @radial-gradient(circle, #20432e50, #20322400);
     }
-    Orange {
+    if !root.paused: Miniature {
+        width:root.width;height:root.height*0.91;
+        y:root.height*0.07 - root.hop*4px - root.lift*0.7;
+        clock:root.clock;offset:root.seed*0.344;
+    }
+    if root.paused:Orange {
         width: root.width * 0.77; height: root.height * 0.78 + root.hop * 4px;
         x: (parent.width - self.width)/2 + sin(root.t*61deg)*3px;
         y: parent.height - self.height - 9px - 6px*root.hop - root.lift;
         expression: root.hovering ? 8 : root.blink < 0.13 && root.clock > 0 ? 2 :
             root.paused ? 4 : root.step > 0.91 ? 6 : root.step > 0.7 ? 5 : 0;
     }
-    if !root.paused: Orbit { width: parent.width * 0.92; height: 16px;
+    if !root.paused && root.hovering: Orbit { width: parent.width * 0.92; height: 16px;
         y: parent.height*0.69 - root.lift; clock: root.t; }
 }

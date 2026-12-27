@@ -20,6 +20,12 @@ pub struct Session {
     pub admin: bool,
     pub remembered: bool,
     pub last_online: u64,
+    #[serde(default)]
+    pub permissions: Value,
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(default)]
+    pub appearance: Value,
 }
 pub fn now() -> u64 {
     SystemTime::now()
@@ -45,7 +51,17 @@ impl Session {
             admin: role == "admin",
             remembered,
             last_online: now(),
+            permissions: user["permissions"].clone(),
+            revision: user["permission_revision"].as_u64().unwrap_or_default(),
+            appearance: user["appearance"].clone(),
         })
+    }
+    pub fn can(&self, key: &str) -> bool {
+        match key {
+            "" => true,
+            "tasks" => self.can("requests") || self.can("dashboard"),
+            _ => self.permissions[key] != false,
+        }
     }
     pub fn scope(&self) -> String {
         format!("{}:{}", self.id, if self.admin { "admin" } else { "pm" })

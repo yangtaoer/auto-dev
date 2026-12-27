@@ -89,6 +89,8 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL CHECK(role IN ('admin', 'pm')),
     active INTEGER NOT NULL DEFAULT 1,
     qa_local_access INTEGER NOT NULL DEFAULT 0,
+    disabled_features TEXT NOT NULL DEFAULT '[]',
+    permission_revision INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS user_emails (
@@ -555,6 +557,10 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE story_credentials ADD COLUMN suffix TEXT NOT NULL DEFAULT ''")
     """Apply additive migrations so an existing local database remains usable."""
     user_columns = {item["name"] for item in conn.execute("PRAGMA table_info(users)")}
+    if "disabled_features" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN disabled_features TEXT NOT NULL DEFAULT '[]'")
+    if "permission_revision" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN permission_revision INTEGER NOT NULL DEFAULT 0")
     if "qa_local_access" not in user_columns:
         conn.execute("ALTER TABLE users ADD COLUMN qa_local_access INTEGER NOT NULL DEFAULT 0")
     qa_columns = {item["name"] for item in conn.execute("PRAGMA table_info(project_qa_turns)")}
@@ -747,6 +753,9 @@ def json_value(value: str | None, fallback: Any) -> Any:
 def public_user(user: dict[str, Any]) -> dict[str, Any]:
     result = {key: user[key] for key in ("id", "username", "display_name", "email", "role", "active")}
     result["active"] = bool(result["active"])
+    from .access import capabilities
+    result["permissions"] = capabilities(user)
+    result["permission_revision"] = user.get("permission_revision",0)
     result["qa_local_access"] = bool(user.get("qa_local_access"))
     configured = rows(
         "SELECT email FROM user_emails WHERE user_id=? ORDER BY is_primary DESC,id",

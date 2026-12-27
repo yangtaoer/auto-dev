@@ -2,6 +2,8 @@
   const root = document.getElementById('view-skills');
   if (!root) return;
   const $ = key => root.querySelector(key);
+  const mayShare=window.__USER__?.permissions?.['skill-share']!==false;
+  if(!mayShare){$('#skill-add').hidden=true;$('.skills-board header').hidden=true;}
   const endpoint = '/api/shared-skills';
   const form = $('#skill-form'), modal = $('#skill-detail');
   const status = $('#skill-feedback'), search = $('#skill-search');
@@ -28,9 +30,9 @@
     $('#skill-source').href = item.source;
     for (const field of ['name','description','usage']) {
       form.elements[field].value = item[field];
-      form.elements[field].readOnly = !item.mine;
+      form.elements[field].readOnly = !item.mine || !mayShare;
     }
-    $('#skill-form [type=submit]').hidden = !item.mine;
+    $('#skill-form [type=submit]').hidden = !item.mine || !mayShare;
     $('#skill-form [type=submit]').textContent = published ? '保存修改' : '确认分享';
     $('#skill-remove').hidden = !item.can_remove;
     $('#skill-form [role=alert]').textContent = '';
@@ -56,7 +58,7 @@
   function stage() {
     const drafts = $('#skill-staging');
     drafts.replaceChildren();
-    for (const item of items.filter(x=>x.state!=='shared')) {
+    for (const item of items.filter(x=>mayShare&&x.state!=='shared')) {
       const row = node('article','');
       const meta = node('div','');
       meta.append(node('strong',item.name || source(item.url)),
@@ -116,7 +118,7 @@
   form.onsubmit = e=>{
     e.preventDefault();
     const item = active;
-    if (!item.mine) return;
+    if (!item.mine || !mayShare) return;
     write(async()=>{
       await api(endpoint+'/'+item.id,{method:'PUT',body:JSON.stringify(Object.fromEntries(new FormData(form)))});
       modal.close();

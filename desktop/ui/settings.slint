@@ -1,3 +1,4 @@
+import { Ornament } from "design.slint";
 import { Slider } from "std-widgets.slint";
 import { Studio, Label, Symbol, Pill } from "design.slint";
 
@@ -37,8 +38,8 @@ component OptionSwitch inherits Rectangle {
         Label { text: root.note; color: Studio.muted; font-size: 12px; }
     }
     Rectangle {
-        width: 39px; height: 22px; border-radius: 11px; x: parent.width - self.width - 4px;
-        background: root.active ? Studio.green : #c8d6d2;
+        width: 39px; height: 22px; border-radius:Studio.curve(11px); x: parent.width - self.width - 4px;
+        background: root.active ? Studio.green : Studio.line;
         animate background { duration: root.reduced ? 0ms : 140ms; }
         Rectangle {
             width: 16px; height: 16px; border-radius: 8px; background: white;
@@ -55,8 +56,8 @@ component GroupTitle inherits HorizontalLayout {
     in property <bool> warm;
     spacing: 11px; height: 39px; padding-left: 3px;
     Rectangle {
-        width: 36px; height: 36px; border-radius: 11px;
-        background: root.warm ? #ffe5d5 : #d4eddf;
+        width: 36px; height: 36px; border-radius:Studio.curve(11px);
+        background: root.warm ? Studio.kit.warning-soft : Studio.mint;
         Symbol { text: root.glyph; font-size: 18px; color: root.warm ? Studio.ember : Studio.green; }
     }
     Label { text: root.title; font-weight: 700; font-size: 17px; horizontal-stretch: 1; }
@@ -70,9 +71,9 @@ export component DesktopSettings inherits Rectangle {
     private property <length> pane: stacked ? self.width : (self.width - 16px)/2;
     height: stacked ? 742px : 372px;
     Rectangle {
-        x: 0px; y: 0px; width: root.pane; height: 356px; border-radius: 18px;
-        background: @linear-gradient(151deg, #e8f8ee, #fffefa 57%);
-        border-color: #cddfd3; border-width: 1px;
+        x: 0px; y: 0px; width: root.pane; height: 356px; border-radius:Studio.curve(18px);
+        background: @linear-gradient(151deg, Studio.mint, Studio.paper 57%);
+        border-color: Studio.line; border-width: 1px;
         VerticalLayout {
             padding: 17px; spacing: 2px; alignment: space-between;
             GroupTitle { title: "启动与窗口"; glyph: "\u{e7f8}"; }
@@ -98,9 +99,9 @@ export component DesktopSettings inherits Rectangle {
     }
     Rectangle {
         x: root.stacked ? 0px : parent.width - self.width;
-        y: root.stacked ? 370px : 0px; width: root.pane; height: 356px; border-radius: 18px;
-        background: @linear-gradient(151deg, #fff3e8, #fffefa 57%);
-        border-color: #ebddc8; border-width: 1px;
+        y: root.stacked ? 370px : 0px; width: root.pane; height: 356px; border-radius:Studio.curve(18px);
+        background: @linear-gradient(151deg, Studio.kit.warning-soft, Studio.paper 57%);
+        border-color: Studio.line; border-width: 1px;
         VerticalLayout {
             padding: 17px; spacing: 4px; alignment: space-between;
             GroupTitle { title: "声音与提醒"; glyph: "\u{e767}"; warm: true; }

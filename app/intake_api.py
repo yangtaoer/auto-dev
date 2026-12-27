@@ -88,6 +88,10 @@ def workspace(request: Request):
 
 
 def render_intake(request: Request, actor: dict, *, mobile: bool = False):
+    from . import access
+    access.require(actor,"requirements")
+    if request.query_params.get("review")=="1" and actor["role"]=="admin":
+        access.require(actor,"story-review")
     appearance = ui_preferences.get(actor["id"])
     theme = appearance["theme_id"]
     nonce = secrets.token_urlsafe(24) if mobile else ""
@@ -109,7 +113,7 @@ def render_intake(request: Request, actor: dict, *, mobile: bool = False):
             "appearance": appearance,
             "appearance_style": ui_preferences.style(theme, actor["id"]),
             "appearance_theme": ui_preferences.theme(theme, actor["id"]),
-            "user": {"id": actor["id"], "role": actor["role"]},
+            "user": {"id":actor["id"],"role":actor["role"],"permissions":access.capabilities(actor),"permission_revision":actor["permission_revision"]},
             "home": "/mobile/" if mobile else "/",
             "mobile_workspace": "intake" if mobile else "",
             "script_nonce": nonce,
@@ -343,7 +347,8 @@ async def stream(identifier: UUID, actor: Actor, request: Request):
                 current = await run_in_threadpool(
                     get_session_user, request.cookies.get("autodev_session")
                 )
-                if not current or current["id"] != actor["id"]:
+                from .access import allowed
+                if not current or current["id"] != actor["id"] or not allowed(current,"requirements"):
                     return
                 await run_in_threadpool(detail, identifier, actor)
                 yield ": keep-alive\n\n"

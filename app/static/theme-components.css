@@ -187,7 +187,7 @@ html[data-theme] .mint-ui .btn-ghost{background:transparent;box-shadow:none;bord
 html[data-motion=static] .mint-ui :is(.btn,.appearance-trigger,.ledger-select>button,.ledger-date>button,td){transition:none;transform:none!important}
 html[data-motion=reduced] .mint-ui .btn:hover{transform:none}
 @media(prefers-reduced-motion:reduce){html[data-theme] .mint-ui :is(.btn,.appearance-trigger,.ledger-select>button,.ledger-date>button,td){transition:none;transform:none!important}}
-@media(max-width:900px){html[data-theme] .mint-workspace .nav-symbol{width:23px;height:23px;flex:0 0 23px}html[data-theme] .mint-workspace .nav-item{gap:0;justify-content:center}html[data-theme] .mint-workspace .nav-item .nav-index{display:none}}
+@media(max-width:900px){html[data-theme] .mint-workspace .nav-symbol{width:23px;height:23px;flex:0 0 23px}html[data-theme] .mint-workspace .nav-item{gap:0;justify-content:center}}
 
 /* Workshop themes own the entire component dialect. Never activate the base
  * theme's hard-coded gradients, green focus rings, fonts or icon ornaments. */
@@ -207,7 +207,7 @@ html[data-theme=workshop-custom] .mint-ui :is(button,a,input,textarea):focus-vis
 html[data-theme=workshop-custom] .mint-ui :is(input[type=checkbox],input[type=radio]){accent-color:var(--skin-accent)}
 html[data-theme=workshop-custom] .mint-workspace .nav-item{color:var(--skin-nav-ink);border-radius:var(--skin-button-radius)}
 html[data-theme=workshop-custom] .mint-workspace .nav-item.active{color:var(--skin-nav-active-ink);background:var(--skin-nav-active-bg);box-shadow:var(--skin-button-shadow)}
-html[data-theme=workshop-custom] .mint-workspace .nav-item.active .nav-index{color:inherit}
+
 html[data-theme=workshop-custom] .mint-workspace .nav-item:hover{color:var(--skin-nav-active-ink);background:var(--skin-nav-active-bg)}
 html[data-theme=workshop-custom] .mint-ui .theme-icon{color:var(--skin-icon)}
 html[data-theme=workshop-custom] .mint-ui :is(.nav-item.active,.btn-primary,.btn-danger) .theme-icon{color:inherit}

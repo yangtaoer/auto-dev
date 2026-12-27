@@ -1,5 +1,8 @@
+import { Miniature } from "motion.slint";
+import { Ornament } from "design.slint";
+import { Memo } from "design.slint";
 import { ChoiceField } from "pickers.slint";
-import { ScrollView, TextEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Label, Studio, Pill, Symbol, Input, Orange } from "design.slint";
 
 export struct ChatBlock { text:string, style:string }
@@ -17,8 +20,8 @@ component ConversationItem inherits Rectangle {
     in property <ChatLink> item;
     callback open();
     height: 58px;
-    background: item.selected ? #d8eee3 : tap.has-hover ? #e7f3ec : transparent;
-    border-radius: 10px;
+    background: item.selected ? Studio.hover : tap.has-hover ? Studio.mint : transparent;
+    border-radius:Studio.curve(10px);
     accessible-role: button; accessible-label: item.label + "  " + item.note;
     accessible-action-default => { root.open(); }
     VerticalLayout { padding-left:10px; padding-right:10px; alignment: center; spacing: 5px;
@@ -39,27 +42,27 @@ component Turn inherits Rectangle {
     Rectangle {
         y: 0px; height: stack.preferred-height; width:root.me ? min(700px,parent.width*0.86) : parent.width;
         x: root.me ? parent.width - self.width : 0px;
-        border-radius: 15px;
-        background: root.me ? #e4f2e9 : root.warn ? #fff1d9 : root.note ? #f1f4ee : transparent;
+        border-radius:Studio.curve(15px);
+        background: root.me ? Studio.mint : root.warn ? Studio.kit.warning-soft : root.note ? Studio.soft : transparent;
         stack := VerticalLayout {
             padding-top: 9px; padding-bottom: 13px; padding-left: root.me || root.warn || root.note ? 15px : 0px;
             padding-right: 12px; spacing: 7px;
             HorizontalLayout { height: 25px; spacing: 7px;
                 if !root.me && !root.warn && !root.note: Orange { width: 25px; height: 25px; expression: 0; }
                 Label { text: root.entry.title; font-size: 12px; font-weight: 700; horizontal-stretch: 1;
-                    color: root.warn ? #a4491d : root.me ? #44685a : Studio.green; }
+                    color: root.warn ? Studio.kit.warning : root.me ? Studio.ink : Studio.green; }
                 if root.entry.answer>=0: Pill {label:"回答此项"; quiet:true; clicked=>{ root.reply-to(root.entry.answer); } }
                 Pill { icon-only: true; quiet: true; label: "复制消息"; glyph: "\u{e8c8}"; height: 25px;
                     clicked => { root.copy(); } }
             }
             for part in root.entry.blocks: Rectangle {
                 height: content.preferred-height + (part.style=="code" ? 24px : 2px);
-                background: part.style=="code" ? #133e36 : transparent; border-radius:10px;
+                background: part.style=="code" ? #133e36 : transparent; border-radius:Studio.curve(10px);
                 content := Text {
                     x: part.style=="code" ? 12px : 0px; width:parent.width - self.x*2;
                     text: part.text; wrap: word-wrap; font-size: root.note ? 12px : part.style=="code" ? 14px : 15px;
                     font-weight:part.style=="heading" ? 750 : 400;
-                    color: part.style=="code" ? #ecfbef : root.note ? Studio.muted : #173837;
+                    color: part.style=="code" ? #ecfbef : root.note ? Studio.muted : Studio.ink;
                     font-family: part.style=="code" ? "Consolas" : "Microsoft YaHei UI";
                 }
             }
@@ -89,7 +92,7 @@ component History inherits Rectangle {
     in property <int> search-pulse;
     changed search-pulse => {search.focus-input();}
     init => { if root.search-pulse>0 {search.focus-input();} }
-    background: #edf4ee; border-radius:16px;
+    background: Studio.soft; border-radius:Studio.curve(16px);
     VerticalLayout {
         padding: 11px; spacing: 9px;
         HorizontalLayout {height: 29px; padding-left: 5px;
@@ -115,7 +118,7 @@ component History inherits Rectangle {
                 }
             }
         }
-        Rectangle {height: 1px;background:#d4e3d9;}
+        Rectangle {height: 1px;background:Studio.line;}
         ScrollView {
             height: min(parent.height*0.35, max(0,root.data.rail.length - 1)*36px);
             horizontal-scrollbar-policy: always-off;
@@ -134,7 +137,7 @@ component Draft inherits Rectangle {
     in property <ChatData> data;
     in property <bool> sending;
     callback fire(ChatLink);
-    background: #fffefa; border-color: #e5e4d7; border-width: 1px; border-radius: 16px;
+    background: Studio.paper; border-color: Studio.line; border-width: 1px; border-radius:Studio.curve(16px);
     VerticalLayout {
         padding: 15px; spacing: 12px;
         HorizontalLayout { height: 31px; spacing: 7px;
@@ -148,7 +151,7 @@ component Draft inherits Rectangle {
             VerticalLayout {
                 width: paper.visible-width - 9px; alignment: start; spacing: 19px;
                 for entry in root.data.paper: VerticalLayout {spacing: 6px;
-                    Label {text:entry.title;font-size:12px;color: entry.kind=="hint" ? #93532a : Studio.green;font-weight:650;}
+                    Label {text:entry.title;font-size:12px;color: entry.kind=="hint" ? Studio.kit.warning : Studio.green;font-weight:650;}
                     Text {text:entry.body;wrap:word-wrap;color:Studio.ink;font-size:14px;font-family:"Microsoft YaHei UI";}
                 }
                 if root.data.paper.length==0: Label {
@@ -170,6 +173,7 @@ component Draft inherits Rectangle {
 export component Dialogue inherits Rectangle {
     in property <ChatData> data;
     in property <bool> sending;
+    in property <float> clock;
     in property <bool> offline;
     in-out property <string> prompt;
     in-out property <bool> mode;
@@ -226,7 +230,7 @@ export component Dialogue inherits Rectangle {
     middle := Rectangle {
         x: root.history-docked ? root.history-width + 13px : 0px;
         width: parent.width - self.x - (root.paper-docked ? root.draft-width + 13px : 0px);
-        background: #fffefa; border-radius:16px; border-color:Studio.line; border-width:1px;
+        background: Studio.paper; border-radius:Studio.curve(16px); border-color:Studio.line; border-width:1px;
         VerticalLayout {
             padding-top:13px;padding-bottom:13px;
             padding-left:max(13px,(middle.width - 902px)/2);padding-right:max(13px,(middle.width - 902px)/2);
@@ -248,8 +252,7 @@ export component Dialogue inherits Rectangle {
             if root.data.lines.length==0 && !root.data.waiting: VerticalLayout {
                 alignment:center;spacing:9px;
                 HorizontalLayout { alignment:center; height:root.height<475px ? 48px : 103px;
-                    Image { source:root.data.story ? @image-url("../../app/static/mobile-v2/read.webp") : @image-url("../../app/static/mobile-v2/cheer.webp");
-                        width:104px; image-fit:contain; }
+                    Miniature{width:132px;height:root.height<475px ? 48px : 108px;clock:root.clock;}
                 }
                 Label {height:39px; text:root.data.review ? "选择要审阅的对话" : root.data.story ?
                     (root.data.landing ? "这次想改什么？" : "一起完善这份需求") : "你想问什么？";
@@ -300,16 +303,16 @@ export component Dialogue inherits Rectangle {
             if root.data.locked: Label { text:root.data.review ? "管理员只读审阅" : root.data.banner;
                 height:32px; horizontal-alignment:center;color:Studio.muted; }
             if root.answer-index>=0 && !root.data.locked: HorizontalLayout {
-                height:30px; Label {text:"正在回答待确认项 "+(root.answer-index+1);color:#a34f22;horizontal-stretch:1;}
+                height:30px; Label {text:"正在回答待确认项 "+(root.answer-index+1);color:Studio.kit.warning;horizontal-stretch:1;}
                 Pill { label:"取消关联";quiet:true;clicked=>{root.answer-index=-1;} }
             }
             if !root.data.locked: editor := Rectangle {
                 height:root.height<510px ? 114px : clamp(root.height*0.215,128px,184px);
-                background: #ffffff; border-radius: 16px; border-width: 1px;
-                border-color: message.has-focus ? #50a389 : #b9d2c4;
-                drop-shadow-blur: 10px;drop-shadow-color:#153d3210;drop-shadow-offset-y:3px;
+                background: Studio.paper; border-radius:Studio.curve(16px); border-width: 1px;
+                border-color: message.has-focus ? Studio.green : Studio.line;
+                drop-shadow-blur: 10px;drop-shadow-color:Studio.shadow;drop-shadow-offset-y:3px;
                 VerticalLayout { padding: 9px;spacing: 7px;
-                    message := TextEdit {
+                    message := Memo {
                         accessible-label:root.data.story ? "需求描述或补充内容" : "问题或绘图描述";
                         text <=> root.prompt;
                         placeholder-text:root.data.waiting ? "可以先写下下一条消息…" :
@@ -347,7 +350,7 @@ export component Dialogue inherits Rectangle {
         }
     }
     if root.history-pop || root.paper-pop: Rectangle {
-        background:#14382e73; border-radius:16px;
+        background:#14382e73; border-radius:Studio.curve(16px);
         TouchArea {clicked=>{root.history-pop=false;root.paper-pop=false;}}
         if root.history-pop: History {
             x:0; y:0;width: min(300px,root.width*0.65); height:root.height; data:root.data; sending:root.sending;

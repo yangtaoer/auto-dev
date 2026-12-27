@@ -1,3 +1,4 @@
+import { Ornament } from "design.slint";
 import { Label, Pill, Symbol, Studio, Orange } from "design.slint";
 
 // Native toolbar control. The icon remains visible when the window is too narrow for its caption.
@@ -11,9 +12,9 @@ export component UpdateBadge inherits Rectangle {
     callback open();
     width: compact ? 36px : 108px;
     height: 35px;
-    border-radius: 11px;
-    background: ready ? #d6f2df : hit.has-hover ? #ffe4ce : #fff2e3;
-    border-width: 1px; border-color: keyboard.has-focus ? Studio.green : ready ? #83c4a5 : #f5b985;
+    border-radius:Studio.curve(11px);
+    background: ready ? Studio.mint : hit.has-hover ? Studio.kit.warning-soft : Studio.kit.warning-soft;
+    border-width: 1px; border-color: keyboard.has-focus ? Studio.green : ready ? Studio.green : Studio.orange;
     accessible-role: button;
     accessible-label: (ready ? "重启升级至 " : active ? "正在下载更新 " + percent + "% " : "可升级至 ") + target;
     accessible-action-default => { root.open(); }
@@ -27,22 +28,22 @@ export component UpdateBadge inherits Rectangle {
     Path {
         width: 20px; height: 20px; x: root.compact ? 8px : 12px; y: 8px;
         viewbox-width: 24; viewbox-height: 24; stroke-width: 2px;
-        stroke: root.ready ? Studio.green : #a84412;
+        stroke: root.ready ? Studio.green : Studio.kit.warning;
         commands: root.ready ? "M4 12 L10 18 L20 6" :
             "M12 17 V3 M5 10 L12 3 L19 10 M3 16 V20 Q3 21 4 21 H20 Q21 21 21 20 V16";
     }
     if !root.compact: Label {
         x: 36px; width: 64px; text: root.caption; font-size: 13px; font-weight: 650;
-        horizontal-alignment: center; color: root.ready ? Studio.green : #893409;
+        horizontal-alignment: center; color: root.ready ? Studio.green : Studio.kit.warning;
     }
     if root.active: Rectangle {
-        height: 3px; x: 6px; y: parent.height - 5px; background: #efdac3; border-radius: 2px;
+        height: 3px; x: 6px; y: parent.height - 5px; background: Studio.line; border-radius: 2px;
         width: parent.width - 12px;
-        Rectangle { x: 0px; width: parent.width * root.percent / 100; background: #e5662d; border-radius: 2px; }
+        Rectangle { x: 0px; width: parent.width * root.percent / 100; background: Studio.orange; border-radius: 2px; }
     }
     if !root.active: Rectangle {
         width: 12px; height: 12px; border-radius: 6px; x: parent.width - 9px; y: -3px;
-        background: root.ready ? Studio.green : #ed4b23;
+        background: root.ready ? Studio.green : Studio.orange;
         border-width: 2px; border-color: Studio.paper;
     }
     hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
@@ -60,8 +61,8 @@ export component UpgradeSheet inherits Rectangle {
     background: #0b302e65;
     TouchArea {}
     Rectangle {
-        width:492px; height: root.error!="" ? 338px : root.percent>=0 ? 304px : 280px; border-radius: 20px; border-width: 1px; border-color: #ffffff;
-        background: @linear-gradient(155deg,#fffef9 25%,#eff8ee);
+        width:492px; height: root.error!="" ? 338px : root.percent>=0 ? 304px : 280px; border-radius:Studio.curve(20px); border-width: 1px; border-color: Studio.paper;
+        background: @linear-gradient(155deg,Studio.paper 25%,Studio.mint);
         drop-shadow-color: #142f2e4d; drop-shadow-blur: 52px; drop-shadow-offset-y: 16px;
         VerticalLayout {
             padding: 27px; spacing: 11px;
@@ -75,16 +76,16 @@ export component UpgradeSheet inherits Rectangle {
                 Pill { label: "关闭升级窗口"; glyph: "\u{e711}"; icon-only: true; quiet: true; clicked => { root.close(); } }
             }
             Label { text: root.heading; font-size: 22px; font-weight: 700; height: 36px; }
-            Label { text: root.body; font-size: 14px; wrap: word-wrap; color: #425e56; }
+            Label { text: root.body; font-size: 14px; wrap: word-wrap; color: Studio.ink; }
             if root.percent >= 0: Rectangle {
-                height: 6px; border-radius: 3px; background: #dbe6dd;
+                height: 6px; border-radius: 3px; background: Studio.line;
                 Rectangle {
                     x: 0; width: parent.width * root.percent / 100; border-radius: 3px;
-                    background: @linear-gradient(90deg, #0d8f75, #6acba1);
+                    background: @linear-gradient(90deg, Studio.green, Studio.green);
                     animate width {duration: 160ms; easing: ease-out;}
                 }
             }
-            if root.error!="": Label { text: root.error; font-size: 12px; height: 33px; wrap: word-wrap; color: #ac3828; }
+            if root.error!="": Label { text: root.error; font-size: 12px; height: 33px; wrap: word-wrap; color: Studio.kit.danger; }
             HorizontalLayout { height: 38px; alignment: end; spacing: 10px;
                 Pill { label: root.percent < 0 ? "关闭" : "稍后"; clicked => { root.close(); } }
                 if root.button != "": Pill {

@@ -9,7 +9,7 @@ fn request(url: String) -> Cmd {
         Cmd::Refresh("正在读取公开文档，预览仅自己可见。".into())
     })
 }
-fn detail(item: &V) -> Cmd {
+fn detail(item: &V, share: bool) -> Cmd {
     let name = s(item, "name");
     let path = format!("{PATH}/{}", s(item, "id"));
     let link = first(item, &["source", "url"]);
@@ -83,7 +83,7 @@ fn detail(item: &V) -> Cmd {
         );
     }
     let preview = item["state"] == "preview";
-    let owner = yes(item, "mine");
+    let owner = share && yes(item, "mine");
     let usage = s(item, "usage");
     let mut actions = choices(&[("copy", "复制使用方法"), ("source", "在浏览器查看原文")]);
     if owner {
@@ -156,24 +156,31 @@ fn detail(item: &V) -> Cmd {
     )
 }
 pub fn library() -> Page {
-    Page::new("Skills 共享", PATH, |v, _| {
+    Page::new("Skills 共享", PATH, |v, actor| {
         let items = arr(v, "items");
         let count = items.iter().filter(|i| i["state"] == "shared").count();
         let mut p = Panel::new(
             "Skills 共享",
             format!("团队技能库  ·  {count} 项    选择技能查看说明、复制用法或打开原文"),
         );
-        p.btn(
-            "分享技能",
-            form(
+        if actor.can("skill-share") {
+            p.btn(
                 "分享技能",
-                "粘贴公开仓库、技能目录或 SKILL.md 链接。只读取文档，不安装或执行技能。",
-                "生成预览",
-                vec![field("url", "GitHub 链接", "")],
-                |a| Ok(request(a.required("url", "GitHub 链接")?)),
-            ),
-        );
-        p.empty = "还没有人分享技能。点击「分享技能」生成可编辑的预览。".into();
+                form(
+                    "分享技能",
+                    "粘贴公开仓库、技能目录或 SKILL.md 链接。只读取文档，不安装或执行技能。",
+                    "生成预览",
+                    vec![field("url", "GitHub 链接", "")],
+                    |a| Ok(request(a.required("url", "GitHub 链接")?)),
+                ),
+            );
+        }
+        p.empty = if actor.can("skill-share") {
+            "还没有人分享技能。点击「分享技能」生成可编辑的预览。"
+        } else {
+            "团队暂时没有已分享的技能。"
+        }
+        .into();
         if count != items.len() {
             p.section("我的预览  ·  仅自己可见，保留七天");
         }
@@ -196,7 +203,7 @@ pub fn library() -> Page {
             let label = first(item, &["warning", "description", "url"]);
             p.item(
                 row(title, label).note(line([state, s(item, "engine"), when(item)])),
-                detail(item),
+                detail(item, actor.can("skill-share")),
             );
         }
         p

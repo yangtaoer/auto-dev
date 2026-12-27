@@ -399,9 +399,10 @@ def test(root, exe, out):
             ui.expect("新建作品")
             ui.click("新建作品")
             ui.expect("作品名")
-            ui.enter(-1, "测试原创工作台")
-            ui.press_last("创建")
-            ui.expect("继续设计")
+            next(e for e in ui.edits() if e.Name=="作品名称").GetValuePattern().SetValue("测试原创工作台")
+            ui.press_last("保存草稿")
+            ui.expect("设计对话")
+            assert not any(e.ControlTypeName=="TabItemControl" for e in ui.nodes())
             print("Workshop saved", flush=True)
             ui.click("任务总览")
             ui.expect("调整工单查询和导出字段")
@@ -443,7 +444,7 @@ def test(root, exe, out):
             ui.click("在线升级")
             ui.expect("关闭升级窗口")
             ui.press_last("关闭升级窗口")
-            print("Native tabs, second window, tray and reactivation OK", flush=True)
+            print("Single-page navigation, second window, tray and reactivation OK", flush=True)
             ui.click("任务总览")
             with db.transaction() as c:
                 c.execute(

@@ -165,6 +165,7 @@ async function api(url, options={}) {
 function toast(message){const el=document.querySelector('#toast');el.textContent=message;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600)}
 
 function switchView(name){
+  if(name!=='access' && !phoneView && USER.permissions?.[name==='project-detail'?'projects':name]===false) {toast('当前账号未开放此功能');return;}
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===`view-${name}`));
   const selectedView = name === 'project-detail' ? 'projects' : name;
   document.querySelectorAll('.nav-item').forEach(item => {
@@ -178,7 +179,7 @@ function switchView(name){
   });
   document.querySelector('#project-breadcrumb').hidden=name!=='project-detail';
   document.body.classList.toggle('ledger-lock',name==='requests'||name==='experiences');
-  const titles={dashboard:'任务总览',daily:'每日填报',requests:'交付记录','system-releases':'系统发版',projects:'自主项目',analytics:'统计看板',users:'账号管理',experiences:'项目经验',models:'研发设置',skills:'Skills 共享',workshop:'创意工坊','project-detail':'项目详情'};
+  const titles={access:'工作台',dashboard:'任务总览',daily:'每日填报',requests:'交付记录','system-releases':'系统发版',projects:'自主项目',analytics:'统计看板',users:'账号管理',experiences:'项目经验',models:'研发设置',skills:'Skills 共享',workshop:'创意工坊','project-detail':'项目详情'};
   document.querySelector('#view-title').textContent=titles[name];
   if (phoneView) document.querySelector('#mobile-module-title').textContent=titles[name];
   document.title=`${titles[name]} · AutoDev`;
@@ -204,6 +205,7 @@ function openWorkspaceView(name) {
   return readWorkspaceView(name).then(()=>measureMenu(name,started)).catch(()=>{});
 }
 function readProjectCatalog(force=false) {
+  if(USER.permissions?.projects===false)return Promise.resolve();
   if(catalogPromise)return catalogPromise;
   if(!force&&catalogAt&&Date.now()-catalogAt<60000)return Promise.resolve();
   catalogPromise=api('/api/projects').then(data=>{
@@ -216,6 +218,7 @@ function readProjectCatalog(force=false) {
   return catalogPromise;
 }
 function readUsers() {
+  if(USER.permissions?.users===false)return Promise.resolve();
   if(USER.role!=='admin')return Promise.resolve();
   if(!usersPromise){
     usersPromise=api('/api/users').then(data=>{
@@ -289,6 +292,15 @@ async function refreshWorkspace(background=false){
     if (background && document.querySelector('dialog[open]')) return;
     if (!background && phoneView !== 'task') await readWorkspaceView(document.body.dataset.view, true);
     if (state.selectedRequest && !state.selectedTerminal && !detailPending) await refreshDetail(state.selectedRequest,true);
+    return;
+  }
+  if(USER.permissions?.dashboard===false){
+    const summary=await api('/api/dashboard?statistics_only=1');
+    window.WorkspaceStatistics?.render(summary);
+    if(document.body.dataset.view==='dashboard') {
+      const entry=document.querySelector('.nav-item[data-view]');
+      switchView(entry?.dataset.view||'access');
+    }else if(!background)await readWorkspaceView(document.body.dataset.view,true);
     return;
   }
   state.dashboard=await api('/api/dashboard?compact=1');
@@ -742,6 +754,7 @@ function renderUsers(){
       '<td class="account-number">'+Number(u.stories||0)+'</td>'+
       '<td>'+lines(date(u.last_request_at),date(u.created_at))+'</td>'+
       '<td><div class="row-actions"><button class="text-action edit-user" data-id="'+id+'">编辑</button>'+
+      (self?'':'<button class="text-action" data-manage-rights="'+id+'">权限</button>')+
       '<button class="text-action toggle-user '+(u.active?'danger':'success')+'" data-id="'+id+'" '+(self?'disabled title="不能停用当前账号"':'')+'>'+(u.active?'禁用':'启用')+'</button></div></td></tr>';
   }).join('')||'<tr><td colspan="9" class="user-none">没有符合条件的账号</td></tr>';
   el.querySelectorAll('.edit-user').forEach(btn=>btn.onclick=()=>openUser(state.users.find(u=>u.id===Number(btn.dataset.id))));

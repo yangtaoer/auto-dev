@@ -1,5 +1,7 @@
+import { Ornament } from "design.slint";
+import { Memo } from "design.slint";
 import { ChoiceField, DateField, Pickers } from "pickers.slint";
-import { ScrollView, TextEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { FieldData, Studio, Input, Label, Tick, Pill, Symbol } from "design.slint";
 
 component Choice inherits Rectangle {
@@ -8,9 +10,9 @@ component Choice inherits Rectangle {
     in property <bool> selected;
     callback picked();
     accessible-role: button; accessible-label: name; accessible-action-default => { picked(); }
-    background: selected ? Studio.paper : hit.has-hover ? #ffffff66 : transparent;
-    border-width: 1px; border-color: selected ? #bcd8c7 : transparent; border-radius: 9px;
-    drop-shadow-color: selected ? #1a4a3314 : transparent; drop-shadow-blur: 5px; drop-shadow-offset-y: 2px;
+    background: selected ? Studio.paper : hit.has-hover ? Studio.hover : transparent;
+    border-width: 1px; border-color: selected ? Studio.line : transparent; border-radius: 9px;
+    drop-shadow-color: selected ? Studio.shadow : transparent; drop-shadow-blur: 5px; drop-shadow-offset-y: 2px;
     HorizontalLayout { alignment: center; spacing: 8px;
         Symbol { text: root.glyph; color: root.selected ? Studio.green : Studio.muted; }
         Label { text: root.name; color: root.selected ? Studio.ink : Studio.muted; font-size: 14px; font-weight: 600; }
@@ -34,7 +36,7 @@ component Submission inherits Rectangle {
             Label { text: "可多选"; horizontal-alignment: right; color: Studio.muted; font-size: 12px; }
         }
         Rectangle {
-            background: #f0f6ee; border-width: 1px; border-radius: 13px; border-color: #dce8dc;
+            background: Studio.soft; border-width: 1px; border-radius:Studio.curve(13px); border-color: Studio.line;
             recipients := ScrollView {
                 x: 9px; y: 9px; width: parent.width - 18px; height: parent.height - 18px;
                 horizontal-scrollbar-policy: always-off;
@@ -54,7 +56,7 @@ component Submission inherits Rectangle {
         width: root.half; x: root.half + 25px; spacing: root.dense ? 5px : 11px; alignment: start;
         Label { text: "任务类型"; font-weight: 700; height: 23px; }
         Rectangle {
-            height: root.dense ? 40px : 48px; background: #eaf3eb; border-radius: 12px;
+            height: root.dense ? 40px : 48px; background: Studio.mint; border-radius:Studio.curve(12px);
             HorizontalLayout { padding: 4px; spacing: 4px;
                 for name[i] in root.fields[1].choices: Choice {
                     name: name; selected: root.fields[1].choice == i;
@@ -74,7 +76,7 @@ component Submission inherits Rectangle {
             }
         }
         if root.analysis: Rectangle {
-            height: 173px; background: #edf7ef; border-radius: 13px;
+            height: 173px; background: Studio.mint; border-radius:Studio.curve(13px);
             VerticalLayout { padding: 16px; alignment: center; spacing: 8px;
                 Image { source: @image-url("../../app/static/mobile-v2/read.webp"); width: 76px; height: 76px; image-fit: contain; }
                 Label { text: "问题分析报告"; font-size: 16px; font-weight: 700; }
@@ -141,7 +143,7 @@ component AccountFields inherits VerticalLayout {
     }
     VerticalLayout{height:111px;spacing:6px;
         Label{text:root.fields[2].label;font-weight:600;font-size:13px;}
-        TextEdit{accessible-label:root.fields[2].label;wrap:word-wrap;
+        Memo{accessible-label:root.fields[2].label;wrap:word-wrap;
             text:root.fields[2].value;edited(v)=>{root.fields[2].value=v;}}
     }
     HorizontalLayout {height:65px;spacing:14px;
@@ -187,15 +189,15 @@ export component Sheet inherits Rectangle {
     background: #13373260;
     TouchArea { }
     Rectangle {
-        background: Studio.paper; border-radius: 21px; border-color: #fff; border-width: 1px;
+        background: Studio.paper; border-radius:Studio.curve(21px); border-color: Studio.paper; border-width: 1px;
         drop-shadow-color: #16392d3d; drop-shadow-offset-y: 16px; drop-shadow-blur: 42px;
         y: (parent.height - self.height)/2 + 16px*(1 - root.reveal);
         width: min(root.task ? 888px : root.ledger || root.account ? 704px : root.reading ? 780px : root.writing ? 690px : root.compact ? 496px : 620px,root.width - 40px);
         height: min(root.height - 32px, root.task ? 604px : max(218px, form.preferred-height + (root.short ? 146px : 176px) + (root.note!="" ? 34px : 0px)));
         Rectangle {
-            clip: true; border-radius: 20px; width: parent.width - 2px; height: parent.height - 2px;
+            clip: true; border-radius:Studio.curve(20px); width: parent.width - 2px; height: parent.height - 2px;
             Rectangle { y: 0; height: 109px;
-                background: root.danger ? @linear-gradient(180deg,#fff0e5,#fffefa) : @linear-gradient(180deg,#e7f4e9,#fffefa);
+                background: root.danger ? @linear-gradient(180deg,Studio.kit.warning-soft,Studio.paper) : @linear-gradient(180deg,Studio.mint,Studio.paper);
             }
             if root.task: Image { source: @image-url("../../app/static/mobile-v2/work.webp");
                 width: 133px; height: 89px; x: parent.width - 192px; y: 5px; image-fit: contain; }
@@ -206,7 +208,7 @@ export component Sheet inherits Rectangle {
                 Label { text: root.title; font-size: 23px; font-weight: 700; horizontal-stretch: 1; }
                 Pill { label: "关闭弹窗"; icon-only: true; glyph: "\u{e711}"; disabled: root.sending; clicked => { root.cancel(); } }
             }
-            if root.note != "": Label { text: root.note; wrap: word-wrap; font-size: 13px; color: #486560; max-height: 60px; }
+            if root.note != "": Label { text: root.note; wrap: word-wrap; font-size: 13px; color: Studio.ink; max-height: 60px; }
             Rectangle {
                 if root.task: task-scroll := ScrollView {
                     horizontal-scrollbar-policy: always-off;
@@ -229,7 +231,7 @@ export component Sheet inherits Rectangle {
                                 hint: field.hint; height: 40px; secret: field.kind == "secret";
                                 text: field.value; edited(t) => { field.value = t; }
                             }
-                            if field.kind == "body" || field.kind == "read": TextEdit {
+                            if field.kind == "body" || field.kind == "read": Memo {
                                 accessible-label:field.label;
                                 height: field.kind == "read" ? min(root.height - 255px, 480px) :
                                     root.fields.length==1 ? clamp(root.height*0.3,145px,265px) : root.fields.length>4 ? 94px : 118px;

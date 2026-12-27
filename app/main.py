@@ -96,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.113",
+    version="1.0-Beta.114",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -104,8 +104,10 @@ app = FastAPI(
 )
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
 app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="static")
+from . import access
+
 templates = Jinja2Templates(directory=ROOT / "app" / "templates")
-templates.env.globals.update(ui_media_url=ui_media.url, ui_media_bundle=ui_media.bundle)
+templates.env.globals.update(allowed=access.allowed, ui_media_url=ui_media.url, ui_media_bundle=ui_media.bundle)
 OFFICIAL_SITE = ROOT / "app" / "official_site"
 _official_catalog = json.loads((OFFICIAL_SITE / "releases.json").read_text(encoding="utf-8"))
 OFFICIAL_DOCUMENT = official_assets.document(OFFICIAL_SITE, settings.ui_media_enabled)
@@ -389,10 +391,11 @@ class RunnerLiveCodexEvents(BaseModel):
     events: list[LiveCodexEvent] = Field(max_length=100)
 
 
-def current_user(autodev_session: Annotated[str | None, Cookie()] = None) -> dict[str, Any]:
+def current_user(request: Request, autodev_session: Annotated[str | None, Cookie()] = None) -> dict[str, Any]:
     user = get_session_user(autodev_session)
     if not user:
         raise HTTPException(status_code=401, detail="请先登录")
+    access.enforce(user, request)
     return user
 
 
@@ -966,7 +969,7 @@ def login_session(user: dict, response: Response, *, persistent: bool = False, s
     except PermissionError as exc:
         raise HTTPException(status_code=401, detail="账号登录信息已变更，请重新登录") from exc
     set_session_cookie(response, token, persistent=persistent, session_only=session_only)
-    return {"user": public_user(user), "expires_at": expires}
+    return {"user": {**public_user(user),"appearance":ui_preferences.get(user["id"])}, "expires_at": expires}
 
 
 @app.post("/api/auth/login")
@@ -995,7 +998,10 @@ def desktop_pulse(request: Request, response: Response, user: Annotated[dict, De
     params = () if not scope else (user["id"],)
     tasks = rows(f"""SELECT id,status FROM visible_delivery_requests {scope}
                      ORDER BY updated_at DESC, id LIMIT 100""", params)
-    return {"account": user["id"], "role": user["role"], "tasks": tasks, "version": app.version}
+    return {"account":user["id"],"role":user["role"],"tasks":tasks if access.allowed(user,"dashboard") else [],
+            "version":app.version,"permissions":access.capabilities(user),
+            "permission_revision":user["permission_revision"],"appearance":ui_preferences.get(user["id"]),
+            "summary":dashboard(user,statistics_only=True)}
 
 
 @app.post("/api/auth/logout")
@@ -1007,7 +1013,7 @@ def logout(response: Response, autodev_session: Annotated[str | None, Cookie()] 
 
 @app.get("/api/me")
 def me(user: Annotated[dict, Depends(current_user)]) -> dict:
-    return {"user": public_user(user)}
+    return {"user": {**public_user(user),"appearance":ui_preferences.get(user["id"])}}
 
 
 def set_theme_hint(response: Response, theme_id: str) -> None:
@@ -1667,8 +1673,24 @@ def sync_runner_projects(payload: RunnerProjectSync) -> dict:
     }
 
 
+@app.get("/api/users/{user_id}/permissions")
+def read_permissions(user_id: int, response: Response, actor: Annotated[dict, Depends(admin_user)]):
+    target=row("SELECT * FROM users WHERE id=?", (user_id,))
+    if not target:
+        raise HTTPException(404,"账号不存在")
+    access.ensure_admin_scope(actor,target)
+    response.headers["Cache-Control"]="private, no-store"
+    return access.describe(target)
+
+
+@app.put("/api/users/{user_id}/permissions")
+def write_permissions(user_id: int, payload: access.Change, actor: Annotated[dict, Depends(admin_user)]):
+    return access.change(actor,user_id,payload)
+
+
 @app.post("/api/users")
 def create_user(payload: UserInput, user: Annotated[dict, Depends(admin_user)]) -> dict:
+    access.ensure_admin_scope(user)
     emails = normalize_emails(payload.emails, payload.email)
     now = utc_now()
     with transaction() as conn:
@@ -1726,6 +1748,9 @@ def update_user(user_id: int, payload: UserUpdateInput, actor: Annotated[dict, D
     existing = row("SELECT * FROM users WHERE id=?", (user_id,))
     if not existing:
         raise HTTPException(status_code=404, detail="账号不存在")
+    access.ensure_admin_scope(actor,existing)
+    if payload.role != existing["role"] and access.denied(actor):
+        raise HTTPException(403,"请由权限完整的管理员更改角色。")
     if user_id == actor["id"] and (not payload.active or payload.role != actor["role"]):
         raise HTTPException(status_code=409, detail="当前登录管理员不能停用自己或修改自己的角色")
     emails = normalize_emails(payload.emails, payload.email)
@@ -1736,6 +1761,8 @@ def update_user(user_id: int, payload: UserUpdateInput, actor: Annotated[dict, D
         "role": payload.role,
         "active": int(payload.active),
     }
+    if payload.role != existing["role"]:
+        fields["permission_revision"]=existing["permission_revision"]+1
     if payload.password:
         fields["password_hash"] = hash_password(payload.password)
     if payload.qa_local_access is not None:
@@ -3338,6 +3365,8 @@ def mobile_page(request: Request):
         "script_nonce": nonce,
     }
     if view and user and token and keep_mobile_session(token, user):
+        if not access.allowed(user,access.MOBILE.get(view,view)):
+            return RedirectResponse("/mobile/#home",status_code=303,headers=MOBILE_HEADERS)
         if view in MOBILE_ADMIN_VIEWS | MOBILE_SHARED_VIEWS:
             if view in MOBILE_ADMIN_VIEWS and user["role"] != "admin":
                 return RedirectResponse("/mobile/#home", status_code=303, headers=MOBILE_HEADERS)

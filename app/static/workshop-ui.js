@@ -1,6 +1,7 @@
 /* Creative studio: approved data goes live; app code and versions are never written here. */
 window.CreativeWorkshop = (()=>{
   'use strict';
+  const permitted=k=>window.__USER__?.permissions?.[k]!==false;
   const mount=document.querySelector('#workshop-mount');if(!mount)return{};
   const drafts=new WorkshopDrafts();let items=[],themes=[],tab='mine',timer=null,selected=null,viewRevision=null,reading=false;
   const newKey = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)),
@@ -23,6 +24,8 @@ window.CreativeWorkshop = (()=>{
     mount.innerHTML=`<div class="studio"><div class="studio-toolbar"><h2>创意工坊</h2><small>让工作台，拥有你的风景。</small><nav class="studio-tabs" role="tablist" aria-label="工坊内容">${[['mine','个人设计'],['public','公共壁纸'],['system','系统自带'],['ranking','使用排行'],['history','我的记录']].map(([id,name])=>`<button type="button" role="tab" data-studio-tab="${id}" aria-selected="${id===tab}">${name}</button>`).join('')}</nav><button type="button" class="text-button" data-studio-restore>还原我的外观</button><button type="button" class="btn btn-primary" data-studio-create>＋ 开始创作</button></div><div class="studio-content"></div></div>`;
     mount.querySelectorAll('[data-studio-tab]').forEach(button=>button.onclick=()=>{tab=button.dataset.studioTab;drafts.select(null);paintContent();});
     mount.querySelector('[data-studio-create]').onclick=createDialog;
+    if(!permitted('design'))mount.querySelector('[data-studio-create]').hidden=true;
+    if(!permitted('wallpaper'))mount.querySelector('[data-studio-restore]').hidden=true;
     mount.querySelector('[data-studio-restore]').onclick=()=>window.AutoDevAppearance?.restore();
   }
   function paintRail(){
@@ -43,6 +46,7 @@ window.CreativeWorkshop = (()=>{
   function emptyDetail(){
     mount.querySelector('.studio-artboard').innerHTML='<div class="studio-preview"><div class="studio-empty-art"><span class="studio-orb orange-avatar" aria-hidden="true"></span><b>为每天的工作，种一片新风景。</b><p>上传参考图，聊聊你的想法。imagegen 会先生成工作台设计预览，你确认后才进入制作。</p><button class="btn btn-primary" type="button" data-empty-create>开始第一张设计 ↗</button></div></div>';
     mount.querySelector('[data-empty-create]').onclick=createDialog;
+    if(!permitted('design'))mount.querySelector('[data-empty-create]').hidden=true;
     mount.querySelector('.studio-conversation').innerHTML='<div class="studio-preview"><div class="studio-empty-art"><b>先设计，再制作。</b><p>可以反复交流、比较每一轮效果。确认上线后加入个人设计，公开分享是另一个独立操作。</p></div></div>';
   }
   function select(id){
@@ -79,17 +83,18 @@ window.CreativeWorkshop = (()=>{
     art.querySelectorAll('[data-revision]').forEach(button=>button.onclick=()=>{viewRevision=button.dataset.revision;paintDetail(design);});
     const actions=art.querySelector('.studio-actions');
     function button(label,handler,primary=false){const node=document.createElement('button');node.type='button';node.className='btn '+(primary?'btn-primary':'btn-secondary');node.textContent=label;node.onclick=handler;actions.append(node);return node;}
-    if(preview&&design.can_edit)button('用此版本作参考',()=>{const draft=drafts.draft(design.id);draft.references=[preview.id];paintRefs();status('当前查看版本已作为下一轮参考。');});
-    if(design.can_edit&&!busy(design)&&!history&&revision?.stage==='design')button('确认设计，进入制作 ↗',()=>act(design,'approve_design',revision.id),true);
+    mount.querySelector('.studio-composer').hidden=!permitted('design');
+    if(preview&&design.can_edit&&permitted('design'))button('用此版本作参考',()=>{const draft=drafts.draft(design.id);draft.references=[preview.id];paintRefs();status('当前查看版本已作为下一轮参考。');});
+    if(permitted('design')&&design.can_edit&&!busy(design)&&!history&&revision?.stage==='design')button('确认设计，进入制作 ↗',()=>act(design,'approve_design',revision.id),true);
     if(design.can_edit&&!busy(design)&&!history&&revision?.stage==='production'&&design.live_revision_id!==revision.id){
-      button('在工作台试用',()=>previewRevision(design,revision));button('确认效果，正式上线 ↗',()=>act(design,'publish',revision.id),true);
+      if(permitted('wallpaper'))button('在工作台试用',()=>previewRevision(design,revision));if(permitted('publish'))button('确认效果，正式上线 ↗',()=>act(design,'publish',revision.id),true);
     }
     if(design.live_revision_id){
-      button('使用已上线壁纸',()=>useTheme('workshop-'+design.id));
-      if(design.can_edit&&!busy(design)&&!design.is_public)button('公开给所有用户',async()=>{
+      if(permitted('wallpaper'))button('使用已上线壁纸',()=>useTheme('workshop-'+design.id));
+      if(permitted('share')&&design.can_edit&&!busy(design)&&!design.is_public)button('公开给所有用户',async()=>{
         if(await (window.mobileConfirm || window.confirm)('确认公开最终壁纸和预览图？参考图和设计对话不会公开。公开图片可能被缓存或保存。'))act(design,'share',design.live_revision_id);
       });
-      if(design.can_edit&&design.is_public)button('发送推荐邮件',async()=>{
+      if(permitted('recommend')&&design.can_edit&&design.is_public)button('发送推荐邮件',async()=>{
         if(await (window.mobileConfirm || window.confirm)('给所有启用推荐邮件的用户发送这张公开壁纸的推荐？同一版本不会重复群发。'))act(design,'recommend',design.live_revision_id);
       });
     }
@@ -119,7 +124,7 @@ window.CreativeWorkshop = (()=>{
         if(job.output?.attempts?.length)pre.textContent+='\n\n尝试记录：\n'+job.output.attempts.map(a=>`第 ${a.attempt} 次 · ${a.model} / ${a.effort} · ${a.status}${a.category?' · '+a.category:''}`).join('\n');
         details.append(summary,pre);answer.append(details);
       }
-      if(job.status==='failed'&&design.can_edit){const retry=document.createElement('button');retry.type='button';retry.className='text-button';retry.textContent='保留记录，再试一次 ↗';retry.onclick=()=>retryJob(design,job);answer.append(retry);}
+      if(job.status==='failed'&&design.can_edit&&permitted(({publish:'publish',share:'share',recommendation:'recommend'})[job.kind]||'design')){const retry=document.createElement('button');retry.type='button';retry.className='text-button';retry.textContent='保留记录，再试一次 ↗';retry.onclick=()=>retryJob(design,job);answer.append(retry);}
       if(job.output?.imagegen_calls?.length){const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='查看图像生成提示词';details.append(summary);
         const pre=document.createElement('pre');pre.textContent=job.output.imagegen_calls.map(c=>c.revised_prompt||'原生 imagegen 成功生成').join('\n\n');details.append(pre);answer.append(details);}
       host.append(answer);
@@ -185,15 +190,15 @@ window.CreativeWorkshop = (()=>{
   async function useTheme(id){try{await window.AutoDevAppearance.useTheme(id);toast('已保存为你的个人壁纸，换浏览器登录也会保留。');}catch(error){toast(error.message);}}
   function paintWallpapers(content,collection){
     content.innerHTML=collection.length?`<div class="studio-wallpapers">${collection.map(t=>`<article class="studio-wallpaper"><div class="studio-wallpaper-art"><img src="${escape(imageUrl(t))}" data-media-source="${escape(t.preview_fallback||t.preview)}" loading="lazy" decoding="async" alt="${escape(t.name)}效果预览">${t.is_custom?`<span class="studio-creator-credit" title="制作者：${escape(t.author||'平台用户')}"><i aria-hidden="true">${escape(Array.from(t.author||'平台用户')[0])}</i><span>由 ${escape(t.author||'平台用户')} 创作</span></span>`:''}</div><div class="studio-wallpaper-copy"><h3>${escape(t.name)}</h3><p>${escape(t.subtitle)}</p><footer><button class="btn btn-secondary" type="button" data-preview-theme="${escape(t.id)}">预览</button><button class="btn btn-primary" type="button" data-use-theme="${escape(t.id)}">使用</button><span>${t.usage?.users||0} 人使用过</span></footer></div></article>`).join('')}</div>`:'<div class="studio-empty-art"><b>这里等待第一片新风景。</b><p>制作者确认并公开的作品，将实时出现在这里。</p></div>';
-    content.querySelectorAll('[data-preview-theme]').forEach(button=>button.onclick=()=>window.AutoDevAppearance?.previewTheme(collection.find(t=>t.id===button.dataset.previewTheme)));
-    content.querySelectorAll('[data-use-theme]').forEach(button=>button.onclick=()=>useTheme(button.dataset.useTheme));
+    content.querySelectorAll('[data-preview-theme]').forEach(button=>!permitted('wallpaper')?button.hidden=true:button.onclick=()=>window.AutoDevAppearance?.previewTheme(collection.find(t=>t.id===button.dataset.previewTheme)));
+    content.querySelectorAll('[data-use-theme]').forEach(button=>!permitted('wallpaper')?button.hidden=true:button.onclick=()=>useTheme(button.dataset.useTheme));
   }
   async function paintUsage(content){
     content.innerHTML='<p class="muted">正在整理壁纸使用记录…</p>';const current=tab;
     try{const data=await request('/api/workshop/usage');if(tab!==current)return;
       if(current==='ranking')content.innerHTML=`<div class="studio-stats">${data.rankings.map((t,index)=>`<article class="studio-ranking"><em>${String(index+1).padStart(2,'0')}</em><h3>${escape(t.name)}</h3><p>${t.users} 位使用者 · ${t.current} 人正在使用<br>${t.activations} 次选择 · ${t.visits} 个用户访问日</p><button type="button" class="text-button" data-use-theme="${escape(t.id)}">使用这张壁纸 ↗</button></article>`).join('')}</div>`;
       else content.innerHTML=`<div class="studio-history"><table><thead><tr><th>壁纸</th><th>行为</th><th>时间</th></tr></thead><tbody>${data.history.map(event=>`<tr><td>${escape(data.rankings.find(t=>t.id===event.theme_id)?.name||event.theme_id)}</td><td>${{activate:'设为个人壁纸',open:'打开工作台',preview:'预览'}[event.kind]}</td><td>${date(event.created_at)}</td></tr>`).join('')||'<tr><td colspan="3">尚无使用记录</td></tr>'}</tbody></table></div>`;
-      content.querySelectorAll('[data-use-theme]').forEach(button=>button.onclick=()=>useTheme(button.dataset.useTheme));
+      content.querySelectorAll('[data-use-theme]').forEach(button=>!permitted('wallpaper')?button.hidden=true:button.onclick=()=>useTheme(button.dataset.useTheme));
     }catch(error){content.textContent=error.message;}
   }
   async function createDialog(){

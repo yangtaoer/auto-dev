@@ -44,6 +44,7 @@ fn account_list(role: String, state: String, pat: String) -> Page {
                 |a| Ok(account_list(a.string("role"), a.string("state"), a.string("pat")).go()),
             ),
         );
+        p.btn("菜单权限", crate::navigation::permissions(v, actor));
         if !role.is_empty() || !state.is_empty() || !pat.is_empty() {
             p.btn("清空条件", users().go());
         }
@@ -496,21 +497,23 @@ fn experience_page(q: String, state: String, project: String, offset: i64) -> Pa
         p
     })
 }
-pub fn settings() -> Panel {
+pub fn settings(wallpaper: bool) -> Panel {
     let mut p = Panel::new(
         "桌面设置",
         "自动保存    ·    启动选项跟随 Windows 用户，其余按账号保存",
     );
-    p.item(
-        row("工作台外观", "选择平台主题和显示偏好"),
-        crate::workshop::themes().go(),
-    );
+    if wallpaper {
+        p.item(
+            row("工作台外观", "选择平台主题和显示偏好"),
+            crate::workshop::themes().go(),
+        );
+    }
     p.item(
         row("个人 TFS 凭据", "由执行器提供公钥，在本机加密后提交"),
         pat().go(),
     );
     p.item(row("快捷键","Ctrl + N  发起任务     Ctrl + F  查找     Ctrl + J  下载     Ctrl + ,  设置"),
-        read("快捷键","Ctrl + N     发起任务\nCtrl + 1 / 2     任务总览 / 交付记录\nCtrl + Tab     下一个标签\nCtrl + W     关闭标签\nCtrl + F     查找\nCtrl + J     下载中心\nCtrl + ,     设置\nF5     刷新\nEsc     关闭弹窗"));
+        read("快捷键","Ctrl + N     发起任务\nCtrl + 1 / 2     任务总览 / 交付记录\nAlt + ←     返回上一页\nCtrl + F     查找\nCtrl + J     下载中心\nCtrl + ,     设置\nF5     刷新\nEsc     关闭弹窗"));
     p.item(
         row("退出登录", "清除此电脑上的会话和任务快照"),
         Cmd::Tool("logout"),

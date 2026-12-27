@@ -7,9 +7,11 @@ mod cards;
 mod conversation;
 mod daily;
 mod motion;
+mod navigation;
 mod pickers;
 mod shell;
 mod skills;
+mod skin;
 mod startup;
 mod storage;
 mod tasks;
@@ -57,10 +59,12 @@ enum Action {
     Progress(u64, usize, u64, Option<u64>),
     Finished(u64, usize, Reply<()>),
     Navigate(Id, i32),
-    Tab(Id, i32, bool),
     Key(Id, &'static str),
     Report(Id, String, i32),
+    StudioInput(Id, String, i32),
+    Picture(Id, u64, String, Vec<u8>),
     Tool(Id, String),
+    Art(u64, u64, skin::Resources),
     Compose(Id, bool),
     CopyLine(Id, i32),
     Composed(Id, u64, conversation::Response),
@@ -108,16 +112,32 @@ fn routes(admin: bool) -> Vec<(Nav, Page)> {
     items
 }
 
+fn menu(session: &Session) -> Vec<(Nav, Page)> {
+    routes(session.admin)
+        .into_iter()
+        .filter(|(_, p)| session.can(navigation::feature(&p.name)))
+        .collect()
+}
+fn initial_page(session: &Session) -> Page {
+    menu(session)
+        .into_iter()
+        .next()
+        .map(|(_, p)| p)
+        .unwrap_or_else(|| local_page("桌面设置", "local:settings"))
+}
+
 struct Surface {
     ui: Desk,
     hooked: bool,
     clock: motion::Clock,
-    tabs: Vec<Page>,
-    index: usize,
+    current: Option<Page>,
+    previous: Option<Page>,
     panel: Panel,
     notebook: conversation::Notebook,
     report: daily::State,
+    room: workshop::Room,
     filtered: Vec<usize>,
+    writing: HashMap<String, (String, f32, i32)>,
     form: Option<Rc<Dialog>>,
     next: Option<Next>,
     seq: u64,
@@ -134,6 +154,17 @@ impl Surface {
     ) -> Result<(Id, Self), String> {
         let ui = Desk::new().map_err(|e| e.to_string())?;
         pickers::bind(&ui);
+        ui.global::<Studio>().on_writing(|text, prefix, elapsed| {
+            let start = prefix.max(1) as usize;
+            let remaining = text.chars().count().saturating_sub(start);
+            let duration = (remaining as f32 * 0.034).clamp(0.55, 2.35);
+            if elapsed >= duration || elapsed < 0. || remaining == 0 {
+                return text;
+            }
+            let count = start + (remaining as f32 * elapsed / duration) as usize;
+            text.chars().take(count).collect::<String>().into()
+        });
+        skin::Theme::default().paint(&ui);
         ui.on_matches(|label, q| label.to_lowercase().contains(&q.trim().to_lowercase()));
         ui.set_secondary(child);
         ui.set_caption(shell::TITLE.into());
@@ -168,6 +199,10 @@ impl Surface {
         let sender = tx.clone();
         ui.on_login(move |name, pw, save| {
             let _ = sender.send(Action::Login(name.to_string(), pw.to_string(), save));
+        });
+        let sender = tx.clone();
+        ui.on_studio_action(move |key, n| {
+            let _ = sender.send(Action::StudioInput(id, key.into(), n));
         });
         let sender = tx.clone();
         ui.on_report(move |key, n| {
@@ -209,26 +244,20 @@ impl Surface {
         ui.on_pick(move |n| {
             let _ = sender.send(Action::Pick(id, n, false));
         });
-        let sender = tx.clone();
-        ui.on_close_tab(move |n| {
-            let _ = sender.send(Action::Tab(id, n, true));
-        });
-        let sender = tx.clone();
-        ui.on_switch_tab(move |n| {
-            let _ = sender.send(Action::Tab(id, n, false));
-        });
         Ok((
             id,
             Self {
                 ui,
                 hooked: false,
                 clock: motion::Clock::default(),
-                tabs: vec![],
-                index: 0,
+                current: None,
+                previous: None,
                 panel: Panel::new("", ""),
                 notebook: conversation::Notebook::default(),
                 report: daily::State::default(),
+                room: workshop::Room::default(),
                 filtered: vec![],
+                writing: HashMap::new(),
                 form: None,
                 next: None,
                 seq: 0,
@@ -251,16 +280,14 @@ impl Surface {
             }
             .into(),
         );
+        navigation::flags(&self.ui, session);
         self.ui.set_signed_in(true);
         self.ui.set_nav(model(
-            routes(session.admin)
-                .into_iter()
-                .map(|entry| entry.0)
-                .collect(),
+            menu(session).into_iter().map(|entry| entry.0).collect(),
         ));
     }
     fn page(&self) -> &Page {
-        &self.tabs[self.index]
+        self.current.as_ref().expect("current page")
     }
     fn message(&mut self, body: impl Into<String>) {
         self.ui.set_message(body.into().into());
@@ -289,14 +316,35 @@ impl Surface {
             let mut entry = self.panel.items[i].0.clone();
             entry.slot = slot as i32;
             match entry.kind.as_str() {
-                "active" => cards.push(entry),
+                "active" => {
+                    let note = entry.note.to_string();
+                    let record = self
+                        .writing
+                        .entry(entry.identity.to_string())
+                        .or_insert_with(|| (String::new(), 0., 1));
+                    if record.0 != note {
+                        let prefix = if note.starts_with(&record.0) {
+                            record.0.chars().count().max(1)
+                        } else {
+                            1
+                        };
+                        *record = (note, self.ui.get_clock(), prefix as i32);
+                    }
+                    entry.started = record.1;
+                    entry.prefix = record.2;
+                    cards.push(entry);
+                }
                 "step" => steps.push(entry),
                 _ => list.push(entry),
             }
         }
+        if self.writing.len() > 256 {
+            self.writing
+                .retain(|k, _| cards.iter().any(|r| r.identity == k.as_str()));
+        }
         self.ui.set_cards(model(cards));
         self.ui.set_steps(model(steps));
-        let page = if self.tabs.is_empty() {
+        let page = if self.current.is_none() {
             ""
         } else {
             self.page().name.as_str()
@@ -313,44 +361,9 @@ impl Surface {
         );
     }
     fn render(&mut self, panel: Panel) {
-        if !self.tabs.is_empty()
-            && panel.title != self.page().name
-            && matches!(
-                self.page().name.as_str(),
-                "任务详情"
-                    | "需求草稿"
-                    | "项目会话"
-                    | "作品详情"
-                    | "项目信息"
-                    | "发版详情"
-                    | "识别项目"
-                    | "经验详情"
-                    | "审阅草稿"
-                    | "自主项目"
-            )
-        {
-            let tab = &mut self.tabs[self.index];
-            if !panel.title.is_empty() {
-                // Leave route identity stable. Renaming a draft or conversation must
-                // also refresh its tab, including after a polling response.
-                let caption = if tab.name == "需求草稿" || tab.name == "审阅草稿" {
-                    panel
-                        .title
-                        .split_once('】')
-                        .map(|(_, t)| t.trim())
-                        .filter(|t| !t.is_empty())
-                        .unwrap_or(&panel.title)
-                } else {
-                    &panel.title
-                };
-                tab.caption = caption.chars().take(24).collect();
-            }
-            self.ui
-                .set_tabs(strings(self.tabs.iter().map(Page::tab_label)));
-        }
         self.ui.set_dashboard(panel.layout == Layout::Dashboard);
         self.ui
-            .set_settings(!self.tabs.is_empty() && self.page().path == "local:settings");
+            .set_settings(self.current.is_some() && self.page().path == "local:settings");
         self.ui.set_ledger(panel.layout == Layout::Ledger);
         self.ui.set_detail(panel.layout == Layout::Detail);
         self.ui.set_state_label(panel.status.clone().into());
@@ -433,6 +446,7 @@ struct App {
     vault: Vault,
     store: Store,
     prefs: Preferences,
+    skin: skin::Theme,
     epoch: u64,
     offline: bool,
     pulse_at: Instant,
@@ -495,7 +509,8 @@ impl App {
         self.api = self.api.authenticated(&session);
         self.session = Some(session);
         self.init_surface(self.main);
-        self.go(self.main, tasks::home());
+        self.dress(None);
+        self.go(self.main, initial_page(self.session.as_ref().unwrap()));
         if save_failed {
             w_message(
                 &mut self.windows,
@@ -511,7 +526,13 @@ impl App {
         self.updater.paint(&w.ui);
         w.ui.set_offline(self.offline);
         w.ui.set_compact_menu(self.prefs.compact_menu);
-        w.ui.set_rail(color(&self.prefs.color));
+        self.skin.paint(&w.ui);
+        if id != self.main {
+            let owner = &self.windows[&self.main].ui;
+            w.ui.set_totals(owner.get_totals());
+            w.ui.set_capacity(owner.get_capacity());
+            w.ui.set_capacity_detail(owner.get_capacity_detail());
+        }
     }
     fn clear(&mut self, reason: &str) {
         self.epoch += 1;
@@ -522,6 +543,8 @@ impl App {
         self.watch = Watch::default();
         self.speaker = Speaker::default();
         self.prefs = Preferences::default();
+        self.skin = Default::default();
+        self.paint_theme();
         self.offline = false;
         for d in self.downloads.drain(..) {
             d.worker.abort()
@@ -538,10 +561,14 @@ impl App {
         w.seq += 1;
         w.pending = false;
         w.watcher = None;
+        w.writing.clear();
         w.notebook.cleared(&w.ui);
+        w.room.leave(&w.ui);
+        w.room = Default::default();
         w.report = Default::default();
         daily::State::reset(&w.ui);
-        w.tabs.clear();
+        w.current = None;
+        w.previous = None;
         w.next = None;
         w.close_form();
         w.render(Panel::new("", ""));
@@ -550,7 +577,9 @@ impl App {
         w.ui.set_busy(false);
         w.ui.set_signed_in(false);
         w.ui.set_account("".into());
-        w.ui.set_tabs(model(vec![]));
+        w.ui.set_totals(model(vec![]));
+        w.ui.set_capacity("".into());
+        w.ui.set_capacity_detail("".into());
         w.ui.set_nav(model(vec![]));
         self.store.purge();
         if self.vault.clear() {
@@ -563,55 +592,64 @@ impl App {
             true,
         );
     }
-    fn go(&mut self, id: Id, page: Page) {
+    fn go(&mut self, id: Id, mut page: Page) {
+        let Some(session) = self.session.as_ref() else {
+            return;
+        };
         let w = self.windows.get_mut(&id).unwrap();
-        let page =
-            if page.name == "每日填报" && page.path == "/api/daily" && w.report.unsaved(&w.ui) {
-                w.tabs
-                    .iter()
-                    .find(|p| p.name == "每日填报")
-                    .cloned()
-                    .unwrap_or(page)
-            } else {
-                page
-            };
-        let family = conversation::Family::parse(&page.path);
-        if let Some(pos) = w.tabs.iter().position(|t| {
-            t.path == page.path
-                || (matches!(page.name.as_str(), "每日填报" | "填报历史" | "交付记录")
-                    && t.name == page.name)
-                || (family.is_some() && conversation::Family::parse(&t.path) == family)
-        }) {
-            w.tabs[pos] = page;
-            w.index = pos
+        let feature = if page.path == "/api/ui/themes?view=new" {
+            "design"
         } else {
-            let max = if id == self.main { 5 } else { 3 };
-            if w.tabs.len() == max {
-                w.tabs.remove(if id == self.main { 1 } else { 0 });
-            }
-            w.tabs.push(page);
-            w.index = w.tabs.len() - 1;
+            navigation::feature(&page.name)
+        };
+        if !session.can(feature) {
+            w.message("当前账号没有该功能权限");
+            return;
         }
+        if page.name == "每日填报" && page.path == "/api/daily" && w.report.unsaved(&w.ui) {
+            page.path = w.report.path().to_string();
+        }
+        if let Some(existing) = w.current.take()
+            && existing.name != page.name
+        {
+            w.previous = Some(existing);
+        }
+        w.current = Some(page);
         self.select(id);
+    }
+    fn back(&mut self, id: Id) {
+        let w = self.windows.get_mut(&id).unwrap();
+        if let Some(page) = w.previous.take() {
+            w.current = Some(page);
+            self.select(id);
+        }
     }
     fn select(&mut self, id: Id) {
         self.stop_watcher(id);
         let w = self.windows.get_mut(&id).unwrap();
         w.close_form();
+        w.room.leave(&w.ui);
         let path = w.page().path.clone();
         w.ui.set_chat_menu(false);
-        w.ui.set_in_chat(conversation::Family::parse(&path).is_some());
+        w.ui.set_in_chat(
+            conversation::Family::parse(&path).is_some()
+                || matches!(w.page().name.as_str(), "任务追问" | "作品详情"),
+        );
         w.notebook.select(&w.ui, &path);
         w.ui.set_search("".into());
         w.ui.invoke_top();
-        w.ui.set_tabs(strings(w.tabs.iter().map(Page::tab_label)));
-        w.ui.set_tab(w.index as i32);
-        let nav = routes(self.session.as_ref().unwrap().admin);
+        w.ui.set_can_back(w.previous.is_some());
+        let nav = menu(self.session.as_ref().unwrap());
         w.ui.set_selected(
             nav.iter()
                 .position(|(n, _)| {
                     n.title == w.page().name
                         || (w.page().name == "填报历史" && n.title == "每日填报")
+                        || (workshop::path_is_studio(&path) && n.title == "创意工坊")
+                        || (matches!(
+                            w.page().name.as_str(),
+                            "任务追问" | "任务详情" | "验收反馈" | "识别项目"
+                        ) && n.title == "任务总览")
                         || match conversation::Family::parse(&path) {
                             Some(
                                 conversation::Family::Story | conversation::Family::StoryReview,
@@ -635,7 +673,7 @@ impl App {
     }
     fn load(&mut self, id: Id, show: bool) {
         let w = self.windows.get_mut(&id).unwrap();
-        if w.tabs.is_empty() || w.next.is_some() {
+        if w.current.is_none() || w.next.is_some() {
             return;
         }
         w.seq += 1;
@@ -655,9 +693,17 @@ impl App {
         }
         w.ui.set_busy(show);
         w.pending = true;
+        let session = self.session.as_ref().unwrap();
+        let (account, may_workshop) = (session.id, session.can("workshop"));
         let api = self.api.clone();
         self.spawn(
-            async move { conversation::fetch(&api, &page.path, show).await },
+            async move {
+                if workshop::path_is_studio(&page.path) {
+                    workshop::fetch(&api, &page.path, account, may_workshop).await
+                } else {
+                    conversation::fetch(&api, &page.path, show).await
+                }
+            },
             move |r| Action::Page(id, seq, r),
         );
     }
@@ -669,6 +715,9 @@ impl App {
         if let Some((saved, v)) = self.store.read(session, &page.path) {
             if page.name == "每日填报" {
                 w.report.show(&w.ui, &page.path, &v);
+            }
+            if page.path == HOME {
+                navigation::metrics(&w.ui, &v, session.admin);
             }
             let mut p = (page.draw)(&v, session);
             p.subtitle = format!(
@@ -700,7 +749,7 @@ impl App {
             "local:downloads" => downloads(&self.downloads),
             "local:settings" => {
                 self.paint_settings();
-                admin::settings()
+                admin::settings(self.session.as_ref().unwrap().can("wallpaper"))
             }
             _ => Panel::new("实时输出", "离开本页时自动解除订阅"),
         };
@@ -743,6 +792,29 @@ impl App {
         match cmd {
             Cmd::None => w.close_form(),
 
+            Cmd::MakeDesign(job) => {
+                if self.offline {
+                    w.message("当前离线，连接后再发送。");
+                    return;
+                }
+                w.seq += 1;
+                let seq = w.seq;
+                w.pending = false;
+                w.ui.set_busy(true);
+                w.ui.set_sending(true);
+                w.next = Some(Rc::new(|v| Cmd::DesignSent(s(v, "id"))));
+                let api = self.api.clone();
+                self.spawn(async move { job.run(api).await }, move |r| {
+                    Action::Result(id, seq, r)
+                });
+            }
+            Cmd::Older(v) => {
+                w.room.older(&w.ui, self.session.as_ref().unwrap(), &v);
+            }
+            Cmd::DesignSent(key) => {
+                let next = w.room.sent(&w.ui, &key);
+                self.command(id, next)
+            }
             Cmd::Report(key, data) => {
                 w.close_form();
                 match w.report.receive(&w.ui, key, &data) {
@@ -764,9 +836,23 @@ impl App {
                 }
             }
             Cmd::Folder(path) => shell::folder(&path),
-            Cmd::Theme(hex) => {
-                self.prefs.color = hex;
-                self.update_prefs(id)
+            Cmd::Theme(item) => self.try_theme(id, item),
+            Cmd::Applied(settings) => {
+                if let Some(s) = self.session.as_mut() {
+                    s.appearance = settings;
+                    if s.remembered {
+                        self.vault.save(s);
+                    }
+                }
+                self.dress(None);
+                if let Some(actor) = &self.session {
+                    for w in self.windows.values() {
+                        if !w.ui.get_room_studio().mode.is_empty() {
+                            w.room.paint(&w.ui, actor);
+                        }
+                    }
+                }
+                w_message(&mut self.windows, id, "外观已应用，偏好已同步");
             }
             Cmd::CancelDownload(n) => {
                 if let Some(d) = self.downloads.get_mut(n) {
@@ -778,16 +864,7 @@ impl App {
             }
             _ if self.offline => w.message("离线时只能查看缓存，连接恢复后请重新操作。"),
             Cmd::Call(call) => {
-                let file = if call.upload {
-                    let Some(f) =
-                        shell::choose_file(shell::handle(w.ui.window()).unwrap_or_default(), None)
-                    else {
-                        return;
-                    };
-                    Some(f)
-                } else {
-                    None
-                };
+                let file = None;
                 w.seq += 1;
                 let seq = w.seq;
                 w.pending = false;
@@ -897,7 +974,7 @@ impl App {
         let Some(session) = self.session.as_ref() else {
             return;
         };
-        if w.tabs.is_empty() || w.page().path != "local:settings" || w.form.is_some() {
+        if w.current.is_none() || w.page().path != "local:settings" || w.form.is_some() {
             return;
         }
         let enabled = value != 0;
@@ -933,28 +1010,116 @@ impl App {
         }
         self.paint_settings();
     }
-    fn update_prefs(&mut self, id: Id) {
-        let saved = self
-            .store
-            .save_prefs(&self.session.as_ref().unwrap().scope(), &self.prefs);
-        for w in self.windows.values() {
-            w.ui.set_rail(color(&self.prefs.color))
-        }
-        self.command(
-            id,
-            Cmd::Refresh(
-                if saved {
-                    "偏好已保存"
-                } else {
-                    "偏好仅在本次运行期间有效"
+    fn pictures(&self, id: Id, seq: u64, urls: Vec<workshop::Picture>) {
+        let api = self.api.clone();
+        let tx = self.tx.clone();
+        self.runtime.spawn(async move {
+            for (key, primary, backup) in urls {
+                let mut bytes = api.preview(&primary).await.unwrap_or_default();
+                if bytes.is_empty() && !backup.is_empty() && primary != backup {
+                    bytes = api.preview(&backup).await.unwrap_or_default();
                 }
-                .into(),
-            ),
-        )
+                if !bytes.is_empty() {
+                    let _ = tx.send(Action::Picture(id, seq, key, bytes));
+                }
+            }
+        });
+    }
+    fn paint_theme(&self) {
+        for w in self.windows.values() {
+            self.skin.paint(&w.ui);
+        }
+    }
+    fn dress(&mut self, sample: Option<Value>) {
+        let Some(session) = self.session.as_ref() else {
+            return;
+        };
+        self.skin.serial += 1;
+        let id = self.skin.serial;
+        let epoch = self.epoch;
+        let preview = sample.is_some();
+        let permitted = session.can("wallpaper");
+        let prefs = session.appearance.clone();
+        let key = if let Some(t) = &sample {
+            s(t, "id")
+        } else if permitted {
+            s(&prefs, "theme_id")
+        } else {
+            "mint-garden".to_string()
+        };
+        let item = sample.clone().unwrap_or_else(|| {
+            if key.starts_with("workshop-") {
+                Value::Null
+            } else {
+                skin::builtin(&key)
+            }
+        });
+        self.skin.settings = prefs;
+        self.skin.sample = sample;
+        self.skin.sample_art = Default::default();
+        if !preview {
+            self.skin.applied = item.clone();
+            self.skin.art = Default::default();
+        }
+        self.skin.loading = true;
+        self.paint_theme();
+        let cache = self.placement.with_file_name("theme-cache");
+        let api = self.api.clone();
+        let online = !self.offline;
+        self.spawn(
+            async move { skin::fetch(api, cache, key, item, preview, online).await },
+            move |resources| Action::Art(epoch, id, resources),
+        );
+    }
+    fn restore_theme(&mut self) {
+        self.skin.sample = None;
+        self.skin.serial += 1;
+        self.skin.sample_art = Default::default();
+        if self.skin.loading || !self.skin.applied.is_object() || self.skin.art.atlas.is_none() {
+            self.dress(None)
+        } else {
+            self.paint_theme();
+        }
+    }
+    fn try_theme(&mut self, id: Id, item: Value) {
+        if self.session.as_ref().is_none_or(|s| !s.can("wallpaper")) {
+            w_message(&mut self.windows, id, "当前账号未开放壁纸预览与应用");
+            return;
+        }
+        self.windows.get_mut(&id).unwrap().close_form();
+        let api = self.api.clone();
+        let raw = s(&item, "id");
+        self.dress(Some(item));
+        if !self.offline {
+            self.runtime.spawn(async move {
+                let _ = api
+                    .send(
+                        reqwest::Method::POST,
+                        "/api/workshop/usage/preview".into(),
+                        serde_json::json!({"theme_id":raw}),
+                        None,
+                    )
+                    .await;
+            });
+        }
+    }
+    fn apply_theme(&mut self, id: Id) {
+        if let Some(t) = self.skin.sample.as_ref()
+            && !yes(t, "trial")
+            && self.session.as_ref().is_some_and(|s| s.can("wallpaper"))
+        {
+            let values = self.skin.values(t);
+            self.command(
+                id,
+                call(reqwest::Method::PUT, "/api/me/appearance", values, |r| {
+                    Cmd::Applied(r["appearance"].clone())
+                }),
+            );
+        }
     }
     fn render_downloads(&mut self) {
         for w in self.windows.values_mut() {
-            if !w.tabs.is_empty() && w.page().path == "local:downloads" {
+            if w.current.is_some() && w.page().path == "local:downloads" {
                 w.render(downloads(&self.downloads))
             }
         }
@@ -1028,6 +1193,15 @@ impl App {
                     self.go(id, tasks::detail(task))
                 }
             }
+            "restore-theme" => self.restore_theme(),
+            "apply-theme" => self.apply_theme(id),
+            "themes" => self.go(id, workshop::themes()),
+            "capacity" => {
+                let note = w.ui.get_capacity_detail().to_string();
+                self.command(id, read("研发容量", note))
+            }
+            "new" if !w.ui.get_may_submit() => w.message("当前账号未开放发起任务"),
+            "back" => self.back(id),
             "new" => self.command(id, tasks::new_task(String::new())),
             "downloads" => self.go(id, local_page("下载中心", "local:downloads")),
             "settings" => self.go(id, local_page("桌面设置", "local:settings")),
@@ -1047,14 +1221,6 @@ impl App {
                 self.load(id, true);
             }
             "search" if !w.ui.get_settings() => w.ui.invoke_focus_search(),
-            "cycle" => {
-                w.index = (w.index + 1) % w.tabs.len();
-                self.select(id)
-            }
-            "close" => {
-                let i = w.index as i32;
-                self.handle(Action::Tab(id, i, true))
-            }
             "chime" | "preview" if self.prefs.volume == 0 => {
                 w.message("提醒音量为零，请先调高音量。")
             }
@@ -1129,8 +1295,11 @@ impl App {
         }
         let frame_time = Instant::now();
         for (&id, w) in &mut self.windows {
-            w.clock
-                .advance(&w.ui, frame_time, self.prefs.reduced_motion);
+            w.clock.advance(
+                &w.ui,
+                frame_time,
+                self.prefs.reduced_motion || self.skin.limited(),
+            );
             if !w.hooked
                 && let Some(hwnd) = shell::handle(w.ui.window())
             {
@@ -1167,7 +1336,7 @@ impl App {
                 w.dismiss = None;
             }
             if !w.ui.get_signed_in()
-                || w.tabs.is_empty()
+                || w.current.is_none()
                 || w.next.is_some()
                 || w.pending
                 || w.ui.get_picking()
@@ -1234,7 +1403,62 @@ impl App {
             self.clear("账号权限已变更，请重新登录。");
             return;
         }
-        if changed || storage::now().saturating_sub(session.last_online) > 3600 {
+        if data["permissions"].is_object() && session.permissions != data["permissions"] {
+            session.permissions = data["permissions"].clone();
+            session.revision = data["permission_revision"].as_u64().unwrap_or_default();
+            if session.remembered {
+                self.vault.save(session);
+            }
+            self.store.purge();
+            self.notice = None;
+            if data["appearance"].is_object() {
+                session.appearance = data["appearance"].clone();
+            }
+            let landing = initial_page(session);
+            let ids = self.windows.keys().copied().collect::<Vec<_>>();
+            for w in self.windows.values_mut() {
+                w.identity(session);
+                w.previous = None;
+                w.seq += 1;
+                w.pending = false;
+                w.next = None;
+                w.ui.set_sending(false);
+                w.room.leave(&w.ui);
+                w.room = Default::default();
+                w.notebook.cleared(&w.ui);
+                if !session.can("daily") {
+                    w.report = Default::default();
+                    daily::State::reset(&w.ui);
+                }
+                w.current = None;
+            }
+            for id in ids {
+                self.go(id, landing.clone());
+            }
+            self.dress(None);
+            w_message(
+                &mut self.windows,
+                self.main,
+                "管理员已更新你的权限，菜单已刷新。",
+            );
+            return;
+        }
+        for w in self.windows.values() {
+            navigation::metrics(&w.ui, &data["summary"], session.admin);
+        }
+        if data["summary"]["stats"]["running"]
+            .as_u64()
+            .unwrap_or_default()
+            > 0
+        {
+            self.pulse_at = Instant::now() + Duration::from_secs(5);
+        }
+        let style_changed =
+            data["appearance"].is_object() && data["appearance"] != session.appearance;
+        if style_changed {
+            session.appearance = data["appearance"].clone();
+        }
+        if changed || style_changed || storage::now().saturating_sub(session.last_online) > 3600 {
             session.last_online = storage::now();
             if session.remembered {
                 self.vault.save(session);
@@ -1283,6 +1507,9 @@ impl App {
                 )
             }
         }
+        if style_changed || (changed && self.skin.sample.is_none()) {
+            self.dress(None);
+        }
         if changed {
             for id in self.windows.keys().copied().collect::<Vec<_>>() {
                 if self.windows[&id].form.is_none() && !self.windows[&id].pending {
@@ -1328,6 +1555,19 @@ impl App {
     }
     fn handle(&mut self, event: Action) {
         match event {
+            Action::Art(epoch, serial, assets) => {
+                if epoch == self.epoch && self.skin.serial == serial {
+                    let images = assets.images();
+                    self.skin.loading = false;
+                    if self.skin.sample.is_some() {
+                        self.skin.sample_art = images;
+                    } else {
+                        self.skin.applied = assets.theme;
+                        self.skin.art = images;
+                    }
+                    self.paint_theme();
+                }
+            }
             Action::Login(name, password, save) => {
                 let w = self.windows.get_mut(&self.main).unwrap();
                 if w.ui.get_busy() || w.ui.get_signed_in() {
@@ -1390,6 +1630,9 @@ impl App {
                             }
                             self.local(id, "local:watch");
                         } else if let Some(session) = &self.session {
+                            if w.page().path == HOME {
+                                navigation::metrics(&w.ui, &data, session.admin);
+                            }
                             self.store.save(session, &w.page().path, &data);
                             let mut panel = (w.page().draw)(&data, session);
                             let path = w.page().path.clone();
@@ -1399,10 +1642,20 @@ impl App {
                             if let Some(interval) =
                                 w.notebook.show(&w.ui, &path, &mut panel, &data, session)
                             {
-                                w.tabs[w.index].interval = interval;
+                                if let Some(current) = w.current.as_mut() {
+                                    current.interval = interval;
+                                }
                                 w.due = Instant::now() + Duration::from_secs(interval);
                             }
+                            let photos = if workshop::path_is_studio(&path) {
+                                w.room.show(&w.ui, data, session)
+                            } else {
+                                vec![]
+                            };
                             w.render(panel);
+                            if !photos.is_empty() {
+                                self.pictures(id, seq, photos);
+                            }
                         }
                     }
                 }
@@ -1469,38 +1722,10 @@ impl App {
             }
             Action::Navigate(id, n) => {
                 if self.interactive(id)
-                    && let Some((_, page)) =
-                        routes(self.session.as_ref().unwrap().admin).get(n as usize)
+                    && let Some((_, page)) = menu(self.session.as_ref().unwrap()).get(n as usize)
                 {
                     self.go(id, page.clone());
                 }
-            }
-            Action::Tab(id, n, close) => {
-                if !self.interactive(id) {
-                    return;
-                }
-                let w = self.windows.get_mut(&id).unwrap();
-                let n = n as usize;
-                if n >= w.tabs.len() {
-                    return;
-                }
-                if close {
-                    if w.tabs.len() == 1 {
-                        if id != self.main {
-                            self.handle(Action::Close(id))
-                        } else {
-                            self.go(id, tasks::home())
-                        }
-                        return;
-                    }
-                    w.tabs.remove(n);
-                    if n < w.index || w.index == w.tabs.len() {
-                        w.index -= 1
-                    }
-                } else {
-                    w.index = n;
-                }
-                self.select(id);
             }
             Action::Pick(id, n, button) => {
                 if !self.interactive(id) {
@@ -1629,6 +1854,36 @@ impl App {
                 });
                 if let Some(id) = id {
                     self.tool(id, key)
+                }
+            }
+            Action::Picture(id, seq, key, data) => {
+                if let Some(w) = self.windows.get_mut(&id).filter(|w| w.seq == seq)
+                    && let Some(user) = &self.session
+                {
+                    w.room.picture(&w.ui, user, key, &data);
+                }
+            }
+            Action::StudioInput(id, key, n) => {
+                if !self.interactive(id) {
+                    return;
+                }
+                let w = self.windows.get_mut(&id).unwrap();
+                if w.ui.get_room_studio().mode.is_empty() {
+                    return;
+                }
+                match w
+                    .room
+                    .action(&w.ui, &key, n, self.session.as_ref().unwrap())
+                {
+                    Ok(next) => {
+                        if key == "revision" {
+                            let photos = w.room.pictures();
+                            let seq = w.seq;
+                            self.pictures(id, seq, photos);
+                        }
+                        self.command(id, next);
+                    }
+                    Err(e) => w.message(e),
                 }
             }
             Action::Report(id, key, n) => {
@@ -1819,6 +2074,7 @@ fn run() -> Result<(), String> {
         vault,
         store,
         prefs: Preferences::default(),
+        skin: skin::Theme::default(),
         epoch: 0,
         offline: false,
         pulse_at: Instant::now(),

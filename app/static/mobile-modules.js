@@ -16,6 +16,7 @@ window.MobileModules = (() => {
         <div>已交付 / 提交 · ${Number(user.delivered || 0)} / ${Number(user.tasks || 0)}　已建需求 · ${Number(user.stories || 0)}</div>
         <div>最近提交 · ${date(user.last_request_at)}</div>
         <div>注册时间 · ${date(user.created_at)}</div>
+        ${self?"":'<button type="button" class="btn btn-secondary" data-manage-rights="'+id+'">菜单与操作权限</button>'}
         <button class="btn btn-secondary toggle-user" data-id="${id}" ${self ? "disabled" : ""}>${user.active ? "禁用" : "启用"}账号</button>
       </details></div></td></tr>`;
   }
