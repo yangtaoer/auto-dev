@@ -39,8 +39,11 @@ component Ticket inherits Rectangle {
     accessible-role: button; accessible-label: item.title + " " + item.sub + " " + item.badge;
     accessible-action-default => { root.picked(); }
     private property <bool> paused: item.tone == 3;
+    private property <bool> tight:self.width<428px;
+    private property <bool> active:hit.has-hover || keyboard.has-focus;
+    keyboard:=FocusScope{key-pressed(e)=>{if e.text==Key.Return || e.text==" " {root.picked();return accept;}return reject;}}
     border-radius: 17px; border-width: 1px;
-    border-color: hit.has-hover ? #7bb299 : #cbded3;
+    border-color: root.active ? #5f9e85 : #cbded3;
     background: Studio.paper;
     opacity: hit.pressed ? 0.82 : 1;
     animate opacity { duration: 140ms; }
@@ -58,16 +61,16 @@ component Ticket inherits Rectangle {
             Image { width: parent.width; height: parent.height; source: @image-url("dots.svg"); image-fit: cover; }
             Rectangle { background: @linear-gradient(90deg, #ffffff68, #ffffff00); }
             VerticalLayout {
-                x: 18px; width: parent.width - 108px; spacing: 8px; alignment: center;
+                x:16px;width:parent.width - (root.tight ? 87px : 112px); spacing: 8px; alignment: center;
                 HorizontalLayout { height: 19px; spacing: 8px; alignment: start;
                     Label { text: root.item.ticket; font-family: "Bahnschrift"; color: #385954; font-size: 14px; font-weight: 600; }
                     Rectangle { width: 1px; height: 11px; y: 4px; background: #97b9aa; }
-                    Label { text: root.item.project; color: #456861; font-size: 12px; }
+                    Label {text:root.item.project;color:#456861;font-size:12px;horizontal-stretch:1;}
                 }
                 Label { text: root.item.subject; font-weight: 700; font-size: 17px; wrap: word-wrap; max-height: 44px; }
             }
-            TaskOrange { width: 88px; height: 87px; x: parent.width - 96px;
-                y: 2px; clock:root.clock; seed:root.item.slot; hovering:hit.has-hover; paused:root.paused; }
+            TaskOrange {width: root.tight ? 68px : 88px;height:self.width;x:parent.width - self.width - 6px;
+                y:88px - self.height; clock:root.clock; seed:root.item.slot; hovering:hit.has-hover; paused:root.paused; }
             Rectangle { y: parent.height - 1px; height: 1px; background: #264d3c15; }
         }
         VerticalLayout {
@@ -88,13 +91,16 @@ component Ticket inherits Rectangle {
                                 y: 6px + sin(root.clock*280deg - n*48deg)*2px;
                                 background: Studio.orange; opacity: 0.62 + 0.32*cos(root.clock*220deg - n*45deg); }
                         }
-                        Label { text: root.item.note; color: #365551; font-size: 13px; wrap: word-wrap; max-height: 38px; }
+                        Label {text:root.item.note=="" ? root.item.badge : root.item.note; color: #365551; font-size: 13px; wrap: word-wrap; max-height: 38px; }
                     }
                 }
                 if root.item.progress >= 0: Label { text: root.item.progress + "%"; font-family: "Bahnschrift";
                     width: 46px; font-size: 16px; font-weight: 600; color: root.paused ? #8b5820 : Studio.green; horizontal-alignment: right; }
             }
-            Rectangle { background: Studio.line; height: 1px; }
+            Rectangle {background:Studio.line;height:3px;border-radius:2px;
+                if root.item.progress>0:Rectangle{x:0; width:parent.width*root.item.progress/100;height:3px;border-radius:2px;
+                    background:root.paused ? #efaa45 : #34a284;animate width{duration:240ms;easing:ease-out;}}
+            }
             Trail { clock:root.clock; phase: root.item.phase; analysis: root.item.analysis; paused: root.paused; }
         }
     }
@@ -105,10 +111,11 @@ export component ActiveBoard inherits Rectangle {
     in property <float> clock;
     in property <[RowData]> cards;
     callback pick(int);
-    private property <int> cols: self.width >= 1160px ? 3 : self.width >= 698px ? 2 : 1;
-    private property <length> gap: 16px;
-    private property <length> cw: min(500px,(self.width - (cols - 1) * gap) / cols);
-    private property <length> ch: 266px;
+    private property <int> capacity:self.width>=1480px ? 4 : self.width>=1136px ? 3 : self.width>=712px ? 2 : 1;
+    private property <int> cols:root.cards.length>1 ? min(root.cards.length,capacity) : capacity;
+    private property <length> gap:14px;
+    private property <length> cw:(self.width - (cols - 1)*gap)/cols;
+    private property <length> ch:root.cw<410px ? 278px : 266px;
     height: ceil(cards.length / cols) * (ch + gap);
     for task[i] in cards: Ticket {
         item: task; clock:root.clock;
@@ -122,12 +129,13 @@ export component ActiveBoard inherits Rectangle {
 export component Records inherits Rectangle {
     in property <[RowData]> items;
     callback pick(int);
-    height: 41px + items.length * 57px;
+    private property <bool> slim:self.width<764px;
+    height: (slim ? 0px : 41px)+items.length*(slim ? 78px : 60px);
     border-radius: 14px; border-width: 1px; border-color: #cdded4; background: Studio.paper;
     Rectangle {
         width: parent.width - 2px; height: parent.height - 2px; clip: true; border-radius: 13px;
         VerticalLayout {
-            Rectangle {
+            if !root.slim: Rectangle {
                 height: 39px; background: @linear-gradient(100deg,#e7f2e9,#f3f8f0);
                 HorizontalLayout { padding-left: 18px; padding-right: 15px; spacing: 10px;
                     for name[i] in ["TFS 编号","任务名称","所属项目","提交人","状态","更新于",""]: Label {
@@ -138,14 +146,28 @@ export component Records inherits Rectangle {
                 }
             }
             for item[i] in root.items: Rectangle {
-                height: 57px; background: hit.has-hover ? #eaf5eb : mod(i,2)==1 ? #f9fbf6 : Studio.paper;
+                height:root.slim ? 78px : 60px; background: hit.has-hover ? #eaf5eb : mod(i,2)==1 ? #f9fbf6 : Studio.paper;
                 accessible-role: button; accessible-label: item.title + " " + item.sub + " " + item.badge;
                 accessible-action-default => { root.pick(item.slot); }
                 Rectangle { y: 0; height: 1px; background: #e2ebe3; }
-                HorizontalLayout { padding-left: 18px; padding-right: 15px; spacing: 10px;
+                if root.slim:HorizontalLayout {padding-left:15px;padding-right:14px;spacing:12px;
+                    VerticalLayout{alignment:center;spacing:6px;horizontal-stretch:1;
+                        HorizontalLayout{height:23px;spacing:10px;
+                            Label{text:item.ticket;color:Studio.green;font-family:"Bahnschrift";font-weight:600;horizontal-stretch:0;}
+                            Label{text:item.subject;font-weight:700;horizontal-stretch:1;}
+                        }
+                        HorizontalLayout{height:19px;spacing:14px;
+                            Label{text:item.project;color:Studio.muted;font-size:12px;horizontal-stretch:1;}
+                            if item.owner!="":Label{text:item.owner;color:Studio.muted;font-size:12px;horizontal-stretch:0;max-width:82px;}
+                            Label{text:item.stamp;color:Studio.muted;font-size:12px;width:119px;horizontal-alignment:right;}
+                        }
+                    }
+                    Badge{label:item.badge;tone:item.tone;y:26px;}
+                }
+                if !root.slim:HorizontalLayout { padding-left: 18px; padding-right: 15px; spacing: 10px;
                     Label { text: item.ticket; width: 88px; color: Studio.green; font-family: "Bahnschrift"; font-size: 14px; }
-                    Label { text: item.subject; width: max(100px, root.width - root.fixed);
-                        font-size: 14px; font-weight: 600; color: hit.has-hover ? Studio.green : Studio.ink; }
+                    Label { text: item.subject; width:max(100px,root.width - root.fixed);wrap:word-wrap;max-height:44px;
+                        font-size:14px; font-weight: 600; color: hit.has-hover ? Studio.green : Studio.ink; }
                     Label { text: item.project; width: root.project-width; font-size: 13px; color: #42635e; }
                     Label { text: item.owner; width: root.user-width; font-size: 13px; }
                     Rectangle { width: 136px; Badge { x: 0; label: item.badge; tone: item.tone; } }
@@ -158,7 +180,7 @@ export component Records inherits Rectangle {
     }
     private property <length> date-width: self.width > 695px ? 120px : 0px;
     private property <length> user-width: self.width > 860px ? 74px : 0px;
-    private property <length> project-width: self.width > 680px ? min(215px,self.width * 0.194) : 114px;
+    private property <length> project-width:clamp(self.width*0.19,115px,252px);
     private property <length> fixed: 334px + date-width + user-width + project-width;
 }
 

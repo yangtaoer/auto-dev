@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 import argparse
 import ctypes
+from ctypes.wintypes import RECT
 import json
 import os
 import runpy
@@ -194,6 +195,39 @@ def seed(db, main):
     )
 
 
+def responsive_shots(ui, key):
+    """Capture real resizes of a live Slint window. Restore it before the next action."""
+    if key not in set(SCREENS.values()) | {
+        "login", "admin-home", "submit", "admin-filters", "daily-profile",
+        "daily-template", "user-new", "upgrade", "qa-review-detail", "skills-new",
+    }:
+        return
+    from PIL import ImageGrab
+
+    hwnd = ctypes.c_void_p(ui.handle)
+    win = suite["win"]
+    standard = ImageGrab.grab(window=ui.handle).size
+    rect = RECT()
+    assert win.GetWindowRect(hwnd, ctypes.byref(rect))
+    border = rect.right - rect.left - standard[0], rect.bottom - rect.top - standard[1]
+
+    def resize(w, h):
+        assert win.SetWindowPos(hwnd, 0, 0, 0, w + border[0], h + border[1], 0x16)
+        wait(lambda: ImageGrab.grab(window=ui.handle).size == (w, h))
+        time.sleep(0.28)
+
+    try:
+        for name, width, height in (("small", 820, 560), ("wide", 1600, 960)):
+            resize(width, height)
+            target = ui.folder / name
+            target.mkdir(exist_ok=True)
+            image = ImageGrab.grab(window=ui.handle)
+            assert image.size == (width, height)
+            assert image.getcolors(maxcolors=24) is None
+            image.save(target / (key + ".png"))
+    finally:
+        resize(*standard)
+
 def review(ui, role, password, ids, db, captured):
     def shot(key, marker=None):
         if marker:
@@ -201,6 +235,8 @@ def review(ui, role, password, ids, db, captured):
         time.sleep(0.28)
         assert not ui.has("请求失败") and not ui.has("无法读取页面"), key
         ui.shot(key)
+        if args.layouts:
+            responsive_shots(ui, key)
         captured.add(key)
         print("  native", key, flush=True)
 
@@ -702,6 +738,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("exe", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument("--layouts", action="store_true", help="Also capture narrow and wide native screens")
     parser.add_argument("--browser", action="store_true")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)

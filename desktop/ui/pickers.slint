@@ -1,0 +1,342 @@
+import { ScrollView } from "std-widgets.slint";
+import { Studio, Label, Symbol, Input, Pill } from "design.slint";
+
+export struct CalendarCell { label:string, value:string, today:bool, muted:bool, enabled:bool }
+export struct CalendarPage { year:int, month:int, days:[CalendarCell], months:[CalendarCell], next-month:bool, next-year:bool }
+
+// One overlay per Desk, above the scroll views, the composer and the modal sheet.
+// A request number returns the answer only to the control which opened it.
+export global Pickers {
+    pure callback filter-indices([string],string) -> [int];
+    pure callback calendar(string,string) -> CalendarPage;
+    pure callback shift(string,int,bool,string) -> string;
+    pure callback month-key(string) -> string;
+    pure callback dates(int) -> [string];
+    pure callback time-slot(string) -> int;
+    in property <[string]> times;
+    in-out property <bool> opened;
+    in-out property <string> kind;
+    in-out property <string> label;
+    in-out property <string> original;
+    in-out property <string> limit;
+    in-out property <[string]> options;
+    in-out property <int> initial;
+    in-out property <int> serial;
+    in-out property <int> completed;
+    in-out property <int> canceled;
+    in-out property <int> selected;
+    in-out property <string> answer;
+    in-out property <length> left;
+    in-out property <length> top;
+    in-out property <length> span;
+    in-out property <length> extent;
+    public function show(what:string,caption:string,raw:string,ceiling:string,items:[string],index:int,px:length,py:length,w:length,h:length) -> int {
+        self.serial += 1;
+        self.kind=what;self.label=caption;self.original=raw;self.limit=ceiling;
+        self.options=items;self.initial=index;
+        self.left=px;self.top=py;self.span=w;self.extent=h;
+        self.opened=true;
+        return self.serial;
+    }
+    public function accept(index:int,raw:string){
+        if self.opened {
+            self.selected=index;self.answer=raw;
+            self.opened=false;self.completed=self.serial;
+        }
+    }
+    public function dismiss(){
+        if self.opened { self.opened=false;self.canceled=self.serial; }
+    }
+}
+
+export component ChoiceField inherits Rectangle {
+    in property <[string]> model;
+    in property <int> value;
+    in property <string> label;
+    in property <bool> enabled:true;
+    callback selected(int);
+    private property <int> token:-1;
+    private property <int> done:Pickers.completed;
+    private property <int> canceled:Pickers.canceled;
+    private property <bool> available:root.enabled && root.model.length>0;
+    private property <bool> expanded:Pickers.opened && root.token==Pickers.serial;
+    private property <string> caption:root.value>=0 && root.value<root.model.length ? root.model[root.value] : "";
+    changed done => {
+        if root.done==root.token && root.available && Pickers.selected>=0 && Pickers.selected<root.model.length && root.model[Pickers.selected]==Pickers.answer {
+            keys.focus();
+            if root.value!=Pickers.selected {root.selected(Pickers.selected);}
+        }
+    }
+    changed canceled=>{if root.canceled==root.token {keys.focus();}}
+    function expand(){
+        if root.available {
+            root.token=Pickers.show("choice",root.label,root.caption,"",root.model,root.value,root.absolute-position.x,root.absolute-position.y,root.width,root.height);
+        }
+    }
+    min-width:74px;min-height:30px;preferred-height:38px;horizontal-stretch:1;vertical-stretch:0;
+    forward-focus:keys;
+    accessible-role:combobox;accessible-label:label;accessible-value:caption;accessible-enabled:available;
+    accessible-expandable:available;accessible-expanded:expanded;
+    accessible-action-expand=>{root.expand();}
+    accessible-action-default=>{root.expand();}
+    background:!available ? #edf1ec : hit.has-hover ? #f5fdf6 : #fffefb;
+    border-width:1px;border-radius:10px;
+    border-color:keys.has-focus || expanded ? Studio.green : hit.has-hover ? #7fae98 : #c5d9cd;
+    drop-shadow-blur:6px;drop-shadow-color:keys.has-focus || expanded ? #11664b20 : transparent;
+    animate border-color {duration:120ms;}
+    Label {
+        x:root.width<145px ? 9px : 13px;width:parent.width - self.x - 30px;
+        text:root.model.length==0 ? "暂无选项" : root.caption=="" ? "请选择" : root.caption;
+        font-size:13px;color:!root.available || root.caption=="" ? Studio.muted : Studio.ink;
+    }
+    Symbol {x:root.width - 28px; width:22px;font-size:11px;
+        text:root.expanded ? "\u{e70e}" : "\u{e70d}";color:root.available ? Studio.green : Studio.muted;}
+    keys:=FocusScope{
+        enabled:root.available;
+        key-pressed(e)=>{
+            if e.text==Key.Return || e.text==" " || e.text==Key.DownArrow || e.text==Key.UpArrow || e.text==Key.F4 {
+                root.expand();return accept;
+            }
+            return reject;
+        }
+    }
+    hit:=TouchArea{enabled:root.available;mouse-cursor:pointer;clicked=>{keys.focus();root.expand();}}
+}
+
+export component DateField inherits Rectangle {
+    in property <string> value;
+    in property <string> limit;
+    in property <string> format:"date";
+    in property <string> label;
+    in property <bool> editable:true;
+    in property <bool> enabled:true;
+    callback edited(string);
+    private property <int> token:-1;
+    private property <int> done:Pickers.completed;
+    private property <int> canceled:Pickers.canceled;
+    private property <bool> active:root.token==Pickers.serial && Pickers.opened;
+    private property <bool> time:root.format=="time";
+    private property <string> hint:root.time ? "HH:mm" : root.format=="month" ? "YYYY-MM" : "YYYY-MM-DD";
+    changed value=>{ if entry.text!=root.value {entry.text=root.value;} }
+    changed done=>{if root.done==root.token && root.enabled {keys.focus();root.edited(Pickers.answer);}}
+    changed canceled=>{if root.canceled==root.token {keys.focus();}}
+    function expand(){
+        if root.enabled {
+            root.token=Pickers.show(root.format,root.label,root.value,root.limit,
+                root.time ? Pickers.times : [],root.time ? Pickers.time-slot(root.value) : -1,
+                root.absolute-position.x,root.absolute-position.y,root.width,root.height);
+        }
+    }
+    min-width:root.time ? 96px : 140px; min-height:32px; preferred-height:38px;horizontal-stretch:1;
+    border-radius:10px;border-width:1px;
+    background:!root.enabled ? #edf1ec : target.has-hover ? #f0faf2 : #fffefb;
+    border-color:entry.has-focus || keys.has-focus || root.active ? Studio.green : target.has-hover ? #82b29e : #c5d9cd;
+    drop-shadow-color:root.active || entry.has-focus ? #16724a1c : transparent;drop-shadow-blur:6px;
+    entry:=TextInput{
+        visible:root.editable;enabled:root.enabled && root.editable;
+        x:11px;width:parent.width - 47px;height:parent.height;
+        accessible-label:root.label;accessible-placeholder-text:root.hint;
+        text:root.value;single-line:true;vertical-alignment:center;
+        color:Studio.ink;font-size:14px;font-family:"Segoe UI";
+        selection-background-color:#bde9d5;selection-foreground-color:Studio.ink;
+        edited=>{root.edited(self.text);}
+        accepted=>{root.expand();}
+    }
+    if root.editable && entry.text=="": Label{x:11px;width:parent.width - 48px;text:root.hint;font-family:"Segoe UI";font-size:13px;color:#718680;}
+    keys:=FocusScope{
+        x:root.editable ? parent.width - 36px : 0px;width:root.editable ? 36px : parent.width;
+        enabled:root.enabled;
+        accessible-role:button;accessible-label:"选择"+root.label;accessible-enabled:root.enabled;
+        accessible-action-default=>{root.expand();}
+        key-pressed(e)=>{if e.text==" " || e.text==Key.Return || e.text==Key.DownArrow {root.expand();return accept;}return reject;}
+        if !root.editable:Label{x:35px;width:parent.width - 39px;text:root.value;font-size:14px;font-family:"Segoe UI";font-weight:600;}
+        Symbol{x:root.editable ? 0px : 3px;width:32px;text:root.time ? "\u{e823}" : "\u{e787}";color:Studio.green;font-size:16px;}
+        target:=TouchArea{enabled:root.enabled;mouse-cursor:pointer;clicked=>{keys.focus();root.expand();}}
+    }
+}
+
+component OptionMenu inherits Rectangle {
+    private property <bool> searchable:Pickers.options.length>6;
+    private property <string> term;
+    private property <[int]> matches:Pickers.filter-indices(Pickers.options,root.term);
+    callback resized(int);
+    changed matches=>{root.resized(root.matches.length);}
+    private property <int> cursor:max(0,Pickers.initial);
+    private property <length> line-height:root.searchable && Pickers.kind!="time" ? 48px : 38px;
+    private property <int> capacity:max(1,floor(view.visible-height/root.line-height));
+    private property <int> index:root.cursor>=0 && root.cursor<root.matches.length ? root.matches[root.cursor] : -1;
+    min-height:0px;
+    preferred-height:16px + (root.searchable ? 50px : 0px) + min(7,Pickers.options.length)*root.line-height;
+    function highlight(n:int){
+        root.cursor=clamp(n,0,max(0,root.matches.length - 1));
+        if root.cursor*root.line-height < -view.content-y {
+            view.content-y=-root.cursor*root.line-height;
+        }else if (root.cursor+1)*root.line-height>view.visible-height - view.content-y {
+            view.content-y=min(0px,view.visible-height - (root.cursor+1)*root.line-height);
+        }
+    }
+    function pick(i:int){
+        if i>=0 && i<Pickers.options.length {Pickers.accept(i,Pickers.options[i]);}
+    }
+    function navigate(e:KeyEvent)->EventResult{
+        if e.text==Key.DownArrow {root.highlight(root.cursor+1);return accept;}
+        if e.text==Key.UpArrow {root.highlight(root.cursor - 1);return accept;}
+        if e.text==Key.PageDown {root.highlight(root.cursor+root.capacity);return accept;}
+        if e.text==Key.PageUp {root.highlight(root.cursor - root.capacity);return accept;}
+        if e.text==Key.Home && !root.searchable {root.highlight(0);return accept;}
+        if e.text==Key.End && !root.searchable {root.highlight(root.matches.length - 1);return accept;}
+        if e.text==Key.Return || (e.text==" " && !root.searchable) { root.pick(root.index);return accept; }
+        if e.text==Key.Escape || e.text==Key.Tab {Pickers.dismiss();return accept;}
+        return reject;
+    }
+    init=>{
+        if root.searchable {search.focus-input();}else{keys.focus();}
+        root.highlight(root.cursor);
+    }
+    changed term=>{root.cursor=0;view.content-y=0px;}
+    keys:=FocusScope{
+        key-pressed(e)=>{return root.navigate(e);}
+        VerticalLayout{
+            padding:8px;
+            search:=Input{
+                visible:root.searchable;enabled:root.searchable;height:root.searchable ? 38px : 0px;
+                accessible-label:"搜索选项";clearable:true;icon:"\u{e721}";hint:Pickers.kind=="time" ? "查找时间" : "搜索"+Pickers.label;
+                edited(v)=>{root.term=v;}
+                accepted=>{root.pick(root.index);}
+            }
+            if root.searchable:Rectangle{height:10px;}
+            Rectangle{
+                vertical-stretch:1;
+                if root.matches.length==0:Label{text:"没有匹配的选项";color:Studio.muted;font-size:13px;horizontal-alignment:center;}
+                view:=ScrollView{
+                    horizontal-scrollbar-policy:always-off;
+                    VerticalLayout{
+                        alignment:start;width:view.visible-width - 2px;
+                        for n[i] in root.matches:Rectangle{
+                            height:root.line-height;
+                            accessible-role:button;accessible-label:Pickers.options[n];
+                            accessible-action-default=>{root.pick(n);}
+                            border-radius:8px;
+                            background:hit.has-hover ? #e4f3e8 : root.cursor==i ? #eaf5ec : transparent;
+                            border-color:root.cursor==i ? #bddaca : transparent;border-width:1px;
+                            Label{x:12px;width:parent.width - 43px;text:Pickers.options[n];font-size:13px;
+                                wrap:root.searchable ? word-wrap : no-wrap;font-weight:n==Pickers.initial ? 700 : 400;
+                                color:n==Pickers.initial ? Studio.green : Studio.ink;}
+                            if n==Pickers.initial:Symbol{x:parent.width - 30px;width:22px;text:"\u{e73e}";font-size:14px;color:Studio.green;}
+                            hit:=TouchArea{mouse-cursor:pointer;clicked=>{root.pick(n);}}
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component DateMenu inherits Rectangle {
+    private property <bool> month-only: Pickers.kind=="month";
+    private property <bool> months:root.month-only;
+    private property <string> focus-day:Pickers.shift(Pickers.original,0,false,Pickers.limit);
+    private property <CalendarPage> page:Pickers.calendar(root.focus-day,Pickers.limit);
+    private property <string> current-month:Pickers.month-key(root.focus-day);
+    private property <[CalendarCell]> cells:root.months ? root.page.months : root.page.days;
+    private property <int> columns:root.months ? 3 : 7;
+    function shift(n:int,by-month:bool){root.focus-day=Pickers.shift(root.focus-day,n,by-month,Pickers.limit);}
+    function choose(value:string){
+        if root.months && !root.month-only {
+            root.focus-day=value+"-01";root.months=false;keys.focus();
+        }else{Pickers.accept(-1,value);}
+    }
+    init=>{keys.focus();}
+    keys:=FocusScope{
+        key-pressed(e)=>{
+            if e.text==Key.Escape || e.text==Key.Tab {Pickers.dismiss();return accept;}
+            if e.text==Key.LeftArrow {root.shift(-1,root.months);return accept;}
+            if e.text==Key.RightArrow {root.shift(1,root.months);return accept;}
+            if e.text==Key.UpArrow {root.shift(-root.columns,root.months);return accept;}
+            if e.text==Key.DownArrow {root.shift(root.columns,root.months);return accept;}
+            if e.text==Key.PageUp {root.shift(root.months ? -12 : -1,true);return accept;}
+            if e.text==Key.PageDown {root.shift(root.months ? 12 : 1,true);return accept;}
+            if e.text==Key.Home {root.focus-day=Pickers.shift("",0,false,Pickers.limit);return accept;}
+            if e.text==Key.Return || e.text==" " {root.choose(root.months ? root.current-month : root.focus-day);return accept;}
+            return reject;
+        }
+        VerticalLayout{padding:12px;spacing:6px;
+            HorizontalLayout{height:34px;spacing:5px;
+                Pill{label:root.months ? "上一年" : "上个月";icon-only:true;glyph:"\u{e76b}";quiet:true;
+                    disabled:root.page.year==1 && (root.months || root.page.month==1);
+                    clicked=>{root.shift(root.months ? -12 : -1,true);keys.focus();}}
+                Rectangle{horizontal-stretch:1;
+                    accessible-role:button;accessible-label:"切换月份视图";accessible-enabled:!root.month-only;
+                    accessible-action-default=>{if !root.month-only { root.months=!root.months; }}
+                    Label{horizontal-alignment:center;font-size:16px;font-weight:700;
+                        text:root.page.year+" 年"+(root.months ? "" : "  "+root.page.month+" 月");
+                        color:toggle.has-hover ? Studio.green : Studio.ink;}
+                    toggle:=TouchArea{enabled:!root.month-only;mouse-cursor:pointer;clicked=>{root.months=!root.months;keys.focus();}}
+                }
+                Pill{label:root.months ? "下一年" : "下个月";icon-only:true;glyph:"\u{e76c}";quiet:true;
+                    disabled:root.months ? !root.page.next-year : !root.page.next-month;
+                    clicked=>{root.shift(root.months ? 12 : 1,true);keys.focus();}}
+            }
+            if !root.months: HorizontalLayout {height:22px;
+                for day[i] in ["一","二","三","四","五","六","日"]:Label {
+                    text:day;font-size:12px;horizontal-alignment:center;color:i>=5 ? Studio.ember : Studio.muted;
+                }
+            }
+            body:=Rectangle{
+                vertical-stretch:1;
+                for cell[i] in root.cells:Rectangle {
+                    property <bool> active:cell.value==Pickers.original;
+                    property <bool> focused:cell.value==(root.months ? root.current-month : root.focus-day);
+                    x:mod(i,root.columns)*body.width/root.columns+2px;
+                    y:floor(i/root.columns)*body.height/(root.months ? 4 : 6)+2px;
+                    width:body.width/root.columns - 4px;height:body.height/(root.months ? 4 : 6) - 4px;
+                    accessible-role:button;accessible-enabled:cell.enabled;accessible-label:cell.value;
+                    accessible-action-default=>{if cell.enabled {root.choose(cell.value);}}
+                    background:self.active ? Studio.green : hit.has-hover ? #dfefe5 : self.focused ? #eef7ee : transparent;
+                    border-color:self.focused ? Studio.green : transparent;border-width:1px;border-radius:9px;
+                    Label {text:cell.label;horizontal-alignment:center;font-weight:parent.active || cell.today ? 700 : 500;
+                        color:!cell.enabled ? #bac9c2 : parent.active ? white : cell.today ? Studio.ember : cell.muted ? #88a199 : Studio.ink;}
+                    if cell.today:Rectangle{width:4px;height:4px;y:parent.height - 6px;border-radius:2px;background:parent.active ? white : Studio.orange;}
+                    hit:=TouchArea{enabled:cell.enabled;mouse-cursor:pointer;clicked=>{root.choose(cell.value);}}
+                }
+            }
+            Rectangle{height:1px;background:Studio.line;}
+            HorizontalLayout{height:33px;spacing:6px;
+                if Pickers.limit=="":Pill{label:"清除日期";quiet:true;clicked=>{Pickers.accept(-1,"");}}
+                Rectangle{horizontal-stretch:1;}
+                if !root.month-only:Pill{label:"昨天";quiet:true;clicked=>{Pickers.accept(-1,Pickers.shift("",-1,false,Pickers.limit));}}
+                Pill{label:root.month-only ? "本月" : "今天";
+                    clicked=>{Pickers.accept(-1,root.month-only ? Pickers.month-key("") : Pickers.shift("",0,false,Pickers.limit));}}
+            }
+        }
+    }
+}
+
+export component PickerLayer inherits Rectangle {
+    private property <bool> calendar:Pickers.kind=="date" || Pickers.kind=="month";
+    private property <int> count:Pickers.options.length;
+    private property <length> line-height:Pickers.options.length>6 && Pickers.kind!="time" ? 48px : 38px;
+    private property <length> menu-height:(Pickers.options.length>6 ? 66px : 16px) + min(7,max(1,count))*line-height;
+    private property <length> lower:self.height - Pickers.top - Pickers.extent - 16px;
+    private property <length> upper:Pickers.top - 16px;
+    private property <length> preferred:root.calendar ? (Pickers.kind=="month" ? 286px : 365px)
+        : (Pickers.options.length>6 ? 66px : 16px) + min(7,Pickers.options.length)*(Pickers.options.length>6 && Pickers.kind!="time" ? 48px : 38px);
+    private property <bool> below:lower>=preferred || lower>=upper;
+    private property <bool> centered:calendar && max(lower,upper)<preferred;
+    TouchArea{clicked=>{Pickers.dismiss();}}
+    if root.centered:Rectangle {background:#0b332b33;}
+    panel:=Rectangle{
+        width:min(root.width - 24px,root.calendar ? 336px : max(Pickers.span,Pickers.kind=="time" ? 203px : Pickers.options.length>6 ? 342px : 204px));
+        height:min(root.height - 20px,root.calendar ? root.preferred : min(root.menu-height,max(150px,root.upper,root.lower)));
+        x:clamp(Pickers.left,12px,root.width - self.width - 12px);
+        y:root.centered ? (parent.height - self.height)/2 : clamp(root.below ? Pickers.top+Pickers.extent+5px : Pickers.top - self.height - 5px,10px,root.height - self.height - 10px);
+        background:Studio.paper;border-color:#accbbd;border-width:1px;border-radius:15px;
+        drop-shadow-color:#12382d39;drop-shadow-blur:23px;drop-shadow-offset-y:8px;
+        TouchArea{}
+        if !root.calendar:OptionMenu {
+            x:1px;y:1px;width:parent.width - 2px;height:parent.height - 2px;
+            resized(n)=>{root.count=n;}
+        }
+        if root.calendar:DateMenu {x:1px;y:1px;width:parent.width - 2px;height:parent.height - 2px;}
+    }
+}

@@ -229,7 +229,13 @@ impl Panel {
         }
         let title = title.into();
         let mut r = row(title.clone(), body.chars().take(850).collect::<String>());
-        r.kind = "text".into();
+        r.kind =
+            if title.chars().count() <= 12 && body.chars().count() <= 62 && !body.contains('\n') {
+                "fact"
+            } else {
+                "text"
+            }
+            .into();
         self.item(r, read(&title, body))
     }
     pub fn show(&mut self, v: &V, keys: &[(&str, &str)]) {

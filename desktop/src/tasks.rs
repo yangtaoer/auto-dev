@@ -278,7 +278,7 @@ fn ledger(filters: Vec<(&'static str, String)>, page: i64) -> Page {
                     .unwrap_or_default()
             };
             let inputs = vec![
-                field("keyword", "编号、项目或任务标题", get("keyword")),
+                field("keyword", "编号、项目或任务标题", get("keyword")).group("ledger"),
                 select("status", "状态", states, &get("status")),
                 select(
                     "task_type",
@@ -306,8 +306,8 @@ fn ledger(filters: Vec<(&'static str, String)>, page: i64) -> Page {
                         project_choices(projects, "project_key", &project),
                         &project,
                     ));
-                    fields.push(field("date_from", "开始日期", &start).hint("YYYY-MM-DD"));
-                    fields.push(field("date_to", "结束日期", &end).hint("YYYY-MM-DD"));
+                    fields.push(field("date_from", "开始日期", &start).kind("date"));
+                    fields.push(field("date_to", "结束日期", &end).kind("date"));
                     if !admin {
                         return ledger_dialog(fields);
                     }

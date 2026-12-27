@@ -1,4 +1,5 @@
-import { ScrollView, TextEdit, ComboBox } from "std-widgets.slint";
+import { ChoiceField } from "pickers.slint";
+import { ScrollView, TextEdit } from "std-widgets.slint";
 import { Label, Studio, Pill, Symbol, Input, Orange } from "design.slint";
 
 export struct ChatBlock { text:string, style:string }
@@ -36,7 +37,7 @@ component Turn inherits Rectangle {
     private property <bool> warn: entry.kind=="pending" || entry.kind=="alert";
     height: stack.preferred-height + 18px;
     Rectangle {
-        y: 0px; height: stack.preferred-height; width: root.me ? parent.width*0.86 : parent.width;
+        y: 0px; height: stack.preferred-height; width:root.me ? min(700px,parent.width*0.86) : parent.width;
         x: root.me ? parent.width - self.width : 0px;
         border-radius: 15px;
         background: root.me ? #e4f2e9 : root.warn ? #fff1d9 : root.note ? #f1f4ee : transparent;
@@ -191,8 +192,8 @@ export component Dialogue inherits Rectangle {
     private property <bool> show-paper: data.story && !data.landing;
     private property <bool> history-docked: self.width>=758px && !history-hidden;
     private property <bool> paper-docked: show-paper && !paper-hidden && (self.width>=900px || (!history-docked && self.width>=735px));
-    private property <length> history-width: self.width>=1100px ? 221px : 191px;
-    private property <length> draft-width: min(372px,max(260px,self.width*0.295));
+    private property <length> history-width:clamp(root.width*0.187,190px,252px);
+    private property <length> draft-width:clamp(root.width*0.30,267px,402px);
     private property <bool> busy: sending || data.waiting || offline;
     in-out property <string> query;
     private property <string> thread: data.key;
@@ -226,7 +227,10 @@ export component Dialogue inherits Rectangle {
         x: root.history-docked ? root.history-width + 13px : 0px;
         width: parent.width - self.x - (root.paper-docked ? root.draft-width + 13px : 0px);
         background: #fffefa; border-radius:16px; border-color:Studio.line; border-width:1px;
-        VerticalLayout { padding: 13px; spacing: 8px;
+        VerticalLayout {
+            padding-top:13px;padding-bottom:13px;
+            padding-left:max(13px,(middle.width - 902px)/2);padding-right:max(13px,(middle.width - 902px)/2);
+            spacing:root.height<480px ? 5px : 8px;
             HorizontalLayout { height:35px; spacing: 6px;
                 Pill { label:"对话历史"; icon-only:true; quiet: true; glyph:"\u{e700}";
                     clicked=>{ if root.width>=758px {root.history-hidden=!root.history-hidden;}
@@ -300,7 +304,7 @@ export component Dialogue inherits Rectangle {
                 Pill { label:"取消关联";quiet:true;clicked=>{root.answer-index=-1;} }
             }
             if !root.data.locked: editor := Rectangle {
-                height: root.height<510px ? 118px : 150px;
+                height:root.height<510px ? 114px : clamp(root.height*0.215,128px,184px);
                 background: #ffffff; border-radius: 16px; border-width: 1px;
                 border-color: message.has-focus ? #50a389 : #b9d2c4;
                 drop-shadow-blur: 10px;drop-shadow-color:#153d3210;drop-shadow-offset-y:3px;
@@ -320,10 +324,10 @@ export component Dialogue inherits Rectangle {
                     HorizontalLayout { height:34px; spacing:5px;
                         Pill {label:root.data.story ? "添加附件" : "上传附件"; icon-only:middle.width<540px;
                             quiet:true; glyph:"\u{e723}";disabled:root.busy; clicked=>{root.compose(true);} }
-                        if root.data.landing: ComboBox {
-                            model:root.data.projects; current-index:root.project-index;
-                            enabled:!root.busy; width:min(194px,middle.width*0.34);
-                            selected(_) => {root.project-index=self.current-index;}
+                        if root.data.landing: ChoiceField {
+                            label:"对话项目";model:root.data.projects;value:root.project-index;
+                            enabled:!root.busy;width:min(305px,middle.width*0.35);
+                            selected(n) => {root.project-index=n;}
                         }
                         if !root.data.landing: Label {
                             text: root.data.project; font-size: 12px; color:Studio.muted;horizontal-stretch:1;

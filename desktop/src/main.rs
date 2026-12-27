@@ -3,9 +3,11 @@ mod admin;
 mod alerts;
 mod api;
 mod assistants;
+mod cards;
 mod conversation;
 mod daily;
 mod motion;
+mod pickers;
 mod shell;
 mod skills;
 mod startup;
@@ -131,6 +133,7 @@ impl Surface {
         placement: &std::path::Path,
     ) -> Result<(Id, Self), String> {
         let ui = Desk::new().map_err(|e| e.to_string())?;
+        pickers::bind(&ui);
         ui.on_matches(|label, q| label.to_lowercase().contains(&q.trim().to_lowercase()));
         ui.set_secondary(child);
         ui.set_caption(shell::TITLE.into());
@@ -293,6 +296,12 @@ impl Surface {
         }
         self.ui.set_cards(model(cards));
         self.ui.set_steps(model(steps));
+        let page = if self.tabs.is_empty() {
+            ""
+        } else {
+            self.page().name.as_str()
+        };
+        self.ui.set_card_groups(model(cards::groups(page, &list)));
         self.ui.set_rows(model(list));
         self.ui.set_empty(
             if term.is_empty() {
@@ -366,6 +375,7 @@ impl Surface {
         self.filter();
     }
     fn close_form(&mut self) {
+        self.ui.invoke_cancel_picker();
         self.form = None;
         self.ui.set_dialog_title("".into());
         self.ui.set_fields(model(vec![]));
@@ -568,7 +578,8 @@ impl App {
         let family = conversation::Family::parse(&page.path);
         if let Some(pos) = w.tabs.iter().position(|t| {
             t.path == page.path
-                || (page.name == "每日填报" && t.name == page.name)
+                || (matches!(page.name.as_str(), "每日填报" | "填报历史" | "交付记录")
+                    && t.name == page.name)
                 || (family.is_some() && conversation::Family::parse(&t.path) == family)
         }) {
             w.tabs[pos] = page;
@@ -600,6 +611,7 @@ impl App {
             nav.iter()
                 .position(|(n, _)| {
                     n.title == w.page().name
+                        || (w.page().name == "填报历史" && n.title == "每日填报")
                         || match conversation::Family::parse(&path) {
                             Some(
                                 conversation::Family::Story | conversation::Family::StoryReview,
@@ -951,6 +963,12 @@ impl App {
         let Some(w) = self.windows.get_mut(&id) else {
             return;
         };
+        if w.ui.get_picking() {
+            if key == "cancel" {
+                w.ui.invoke_cancel_picker();
+            }
+            return;
+        }
         if key == "menu" {
             if w.ui.get_in_chat() {
                 w.ui.set_chat_menu(!w.ui.get_chat_menu());
@@ -1152,6 +1170,7 @@ impl App {
                 || w.tabs.is_empty()
                 || w.next.is_some()
                 || w.pending
+                || w.ui.get_picking()
                 || w.form.is_some()
             {
                 continue;
@@ -1692,6 +1711,7 @@ impl App {
         self.windows.get(&id).is_some_and(|w| {
             w.ui.get_signed_in()
                 && !w.ui.get_update_open()
+                && !w.ui.get_picking()
                 && w.form.is_none()
                 && w.next.is_none()
                 && !w.ui.get_show_image()

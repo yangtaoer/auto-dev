@@ -60,7 +60,7 @@ export component UpgradeSheet inherits Rectangle {
     background: #0b302e65;
     TouchArea {}
     Rectangle {
-        width: 466px; height: 334px; border-radius: 20px; border-width: 1px; border-color: #ffffff;
+        width:492px; height: root.error!="" ? 338px : root.percent>=0 ? 304px : 280px; border-radius: 20px; border-width: 1px; border-color: #ffffff;
         background: @linear-gradient(155deg,#fffef9 25%,#eff8ee);
         drop-shadow-color: #142f2e4d; drop-shadow-blur: 52px; drop-shadow-offset-y: 16px;
         VerticalLayout {
@@ -84,7 +84,7 @@ export component UpgradeSheet inherits Rectangle {
                     animate width {duration: 160ms; easing: ease-out;}
                 }
             }
-            Label { text: root.error; font-size: 12px; height: 33px; wrap: word-wrap; color: #ac3828; }
+            if root.error!="": Label { text: root.error; font-size: 12px; height: 33px; wrap: word-wrap; color: #ac3828; }
             HorizontalLayout { height: 38px; alignment: end; spacing: 10px;
                 Pill { label: root.percent < 0 ? "关闭" : "稍后"; clicked => { root.close(); } }
                 if root.button != "": Pill {

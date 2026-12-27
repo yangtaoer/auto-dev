@@ -1,0 +1,104 @@
+import { Label, Symbol, Badge, Studio, RowData } from "design.slint";
+import { Tile } from "chrome.slint";
+
+export struct CardGroup { title:string, mode:string, glyph:string, cards:[RowData] }
+
+// An actual token preview. The colors come from the same palette applied by
+// the theme command. Neither links nor downloaded artwork are needed here.
+component ThemeSample inherits Rectangle {
+    in property <RowData> entry;
+    height:66px;clip:true;border-radius:10px;background:entry.swatch-bg;
+    Rectangle {width:parent.width*0.24;x:0;background:root.entry.swatch-rail;
+        VerticalLayout {padding:10px;spacing:6px;alignment:center;
+            for n in 3:Rectangle {background:root.entry.swatch-text.transparentize(n==0 ? 0.17 : 0.64);height:4px;border-radius:2px;}
+        }
+    }
+    Rectangle {x:parent.width*0.24+9px;width:parent.width*0.76 - 18px;height:47px;background:root.entry.swatch-face;border-radius:7px;
+        Rectangle{x:11px;y:11px;width:parent.width*0.44;height:6px;border-radius:3px;background:root.entry.swatch-text;}
+        Rectangle{x:11px;y:25px;width:parent.width*0.3;height:4px;border-radius:2px;background:root.entry.swatch-text.transparentize(0.62);}
+        Rectangle{x:parent.width - 56px;y:15px;width:44px;height:18px;border-radius:7px;background:root.entry.swatch-accent;}
+    }
+}
+component Card inherits Rectangle {
+    in property <RowData> entry;
+    in property <string> mode;
+    in property <string> glyph;
+    private property <bool> theme:root.mode=="themes" && entry.kind=="swatch";
+    private property <bool> warm:root.mode=="studio" || root.mode=="skills" || root.mode=="experience";
+    private property <bool> active:root.entry.clickable && (hit.has-hover || keys.has-focus);
+    callback pick(int);
+    accessible-role:button;accessible-label:entry.title+" "+entry.sub+" "+entry.badge+" "+entry.note;
+    accessible-enabled:entry.clickable;
+    accessible-action-default=>{root.invoke();}
+    function invoke(){if root.entry.clickable {root.pick(root.entry.slot);}}
+    background:root.active ? #fcfffa : Studio.paper;
+    border-radius:16px;border-width:keys.has-focus ? 2px : 1px;
+    border-color:root.active ? #6fa88d : #cfdfd5;
+    drop-shadow-color:root.active ? #164b3621 : #164b3609;drop-shadow-blur:root.active ? 12px : 5px;drop-shadow-offset-y:3px;
+    animate border-color,drop-shadow-color {duration:120ms;}
+    opacity:hit.pressed ? 0.84 : 1;
+    VerticalLayout {padding:15px;spacing:7px;
+        if root.theme:ThemeSample {entry:root.entry;}
+        HorizontalLayout {height:root.theme ? 28px : 36px;spacing:9px;
+            if !root.theme:Rectangle{
+                width:35px;height:35px;border-radius:11px;background:root.warm ? #fff0df : #e5f2e9;
+                Symbol{text:root.glyph;color:root.warm ? Studio.ember : Studio.green;font-size:17px;}
+            }
+            Label{text:root.entry.title;font-size:15px;font-weight:700;horizontal-stretch:1;}
+            if root.entry.badge!="":Badge{label:root.entry.badge;tone:root.entry.tone;y:root.theme ? 1px : 5px;}
+        }
+        Label{text:root.entry.sub;color:#45675f;font-size:13px;vertical-alignment:top;wrap:word-wrap;vertical-stretch:1;min-height:0px;}
+        if root.entry.note!="" || root.entry.stamp!="":HorizontalLayout{height:20px;spacing:6px;
+            Label{text:root.entry.note;color:Studio.muted;font-size:12px;horizontal-stretch:1;}
+            if root.entry.stamp!="":Label{text:root.entry.stamp;color:Studio.muted;font-size:12px;horizontal-alignment:right;horizontal-stretch:0;max-width:150px;}
+            if root.entry.clickable:Symbol{width:14px;text:"\u{e76c}";font-size:11px;color:Studio.green;}
+        }
+    }
+    keys:=FocusScope {
+        enabled:root.entry.clickable;
+        key-pressed(e)=>{if e.text==" " || e.text==Key.Return {root.invoke();return accept;} return reject;}
+    }
+    hit:=TouchArea{mouse-cursor:pointer;enabled:root.entry.clickable;clicked=>{root.invoke();}}
+}
+export component CardShelf inherits Rectangle{
+    in property <CardGroup> group;
+    callback pick(int);
+    private property <bool> theme:group.mode=="themes";
+    private property <bool> settings:group.mode=="settings";
+    private property <bool> people:group.mode=="people" || group.mode=="skills";
+    private property <length> heading:group.title=="" ? 0px : 41px;
+    private property <length> gap:14px;
+    private property <length> minimum:theme ? 284px : settings ? 353px : people ? 399px : 335px;
+    private property <int> columns:max(1,min(settings ? 2 : theme ? 4 : 3, floor((self.width+gap)/(minimum+gap))));
+    private property <length> cell-width:(self.width - gap*(columns - 1))/columns;
+    private property <length> cell-height:settings ? 85px : theme ? 180px : people ? 150px : group.mode=="experience" || group.mode=="release" || group.mode=="studio" ? 143px : 121px;
+    height:heading+ceil(group.cards.length/columns)*(cell-height+gap);
+    if root.heading>0px:HorizontalLayout{height:root.heading;y:0;spacing:9px;
+        Label{text:root.group.title;font-size:16px;font-weight:700;horizontal-stretch:0;}
+        Label{text:""+root.group.cards.length;font-size:13px;color:Studio.muted;horizontal-stretch:1;}
+    }
+    for entry[i] in root.group.cards:Rectangle {
+        x:mod(i,root.columns)*(root.cell-width+root.gap);
+        y:root.heading+floor(i/root.columns)*(root.cell-height+root.gap);
+        width:root.cell-width;height:root.cell-height;
+        if !root.settings:Card{mode:root.group.mode;glyph:root.group.glyph;entry:entry;pick(n)=>{root.pick(n);}}
+        if root.settings:Tile{item:entry;settings:true;index:i;picked=>{root.pick(entry.slot);}}
+    }
+}
+
+// Keep distributions together below the trend, even if one contains only a
+// single row. The outer page owns scrolling, so no section traps the wheel.
+export component Distributions inherits VerticalLayout {
+    in property <[CardGroup]> groups;
+    in property <int> columns;
+    callback pick(int);
+    spacing:10px;
+    for line[i] in ceil(root.groups.length/max(1,root.columns)):HorizontalLayout{
+        spacing:14px;
+        for col[j] in root.columns: VerticalLayout{
+            horizontal-stretch:1;alignment:start;spacing:7px;
+            if i*root.columns+j<root.groups.length:Label{height:35px;font-weight:700;font-size:16px;text:root.groups[i*root.columns+j].title;}
+            for item[n] in root.groups[i*root.columns+j].cards:Tile{item:item;index:n;picked=>{root.pick(item.slot);}}
+        }
+    }
+}

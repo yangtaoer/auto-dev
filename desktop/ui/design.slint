@@ -6,6 +6,7 @@ export struct RowData {
     kind: string, clickable: bool, progress: int, slot: int,
     ticket: string, subject: string, project: string, owner: string, analysis: bool,
     phase: int, current: bool,
+    swatch-bg:color, swatch-face:color, swatch-rail:color, swatch-text:color, swatch-accent:color,
 }
 export struct FieldData {
     group: string, label: string, hint: string, kind: string, value: string, choices: [string],
@@ -49,6 +50,14 @@ export component Pill inherits Rectangle {
     accessible-role: button; accessible-label: label;
     accessible-action-default => { if !root.disabled { root.clicked(); } }
     accessible-enabled: !disabled;
+    forward-focus:button-keys;
+    button-keys:=FocusScope{
+        enabled:!root.disabled;
+        key-pressed(e)=>{
+            if e.text==Key.Return || e.text==" " {root.clicked();return accept;}
+            return reject;
+        }
+    }
     horizontal-stretch: 0; min-height: 30px; preferred-height: 36px;
     preferred-width: icon-only ? 34px : line.preferred-width + (quiet ? 18px : 30px);
     min-width: icon-only ? 32px : line.min-width + 14px;
@@ -57,8 +66,8 @@ export component Pill inherits Rectangle {
     background: primary ? (danger ? #b53826 :
         (hit.has-hover ? @linear-gradient(110deg,#ff9861,#ff682e) : @linear-gradient(106deg,#ff844c,#ff5623))) :
         hit.has-hover ? #e2f0e7 : quiet ? transparent : #ffffffac;
-    border-color: primary ? (danger ? #a83124 : #fa632d) : quiet ? transparent : hit.has-hover ? #8ebcab : #c7dbd0;
-    border-width: 1px; border-radius: prominent ? 15px : 11px;
+    border-color:button-keys.has-focus ? Studio.green : primary ? (danger ? #a83124 : #fa632d) : quiet ? transparent : hit.has-hover ? #8ebcab : #c7dbd0;
+    border-width:button-keys.has-focus ? 2px : 1px; border-radius: prominent ? 15px : 11px;
     drop-shadow-blur: primary ? 9px : 0px; drop-shadow-offset-y: 3px;
     drop-shadow-color: primary ? #ff632325 : transparent;
     opacity: disabled ? 0.48 : hit.pressed ? 0.76 : 1;
@@ -79,6 +88,7 @@ export component Input inherits Rectangle {
     in property <string> hint;
     in property <string> icon;
     in property <bool> secret;
+    in property <bool> clearable:false;
     in property <bool> enabled: true;
     callback edited(string);
     callback accepted();
@@ -100,7 +110,7 @@ export component Input inherits Rectangle {
     if root.icon != "": Symbol { x: 10px; width: 28px; text: root.icon; color: editor.has-focus ? Studio.green : Studio.muted; }
     editor := TextInput {
         accessible-role: none;
-        x: root.icon == "" ? 13px : 44px; width: root.width - self.x - (root.secret ? 45px : 13px);
+        x: root.icon == "" ? 13px : 44px; width: root.width - self.x - (root.secret ? 45px : root.clearable && root.text!="" ? 34px : 13px);
         height: root.height - 6px; vertical-alignment: center;
         font-family: "Microsoft YaHei UI"; font-size: root.height > 46px ? 15px : 13px;
         input-type: root.secret && !eye.pressed ? InputType.password : InputType.text;
@@ -113,6 +123,14 @@ export component Input inherits Rectangle {
         font-size: 13px; color: #718480; }
     Symbol { x: root.width - 38px; width: 30px; visible: root.secret;
         text: eye.pressed ? "\u{ed1a}" : "\u{e7b3}"; color: Studio.muted; }
+    if root.clearable && root.text!="" && !root.secret:Rectangle{
+        width:28px;height:28px;border-radius:8px;x:root.width - 33px;
+        background:clear-hit.has-hover ? #e2f1e8 : transparent;
+        accessible-role:button;accessible-label:"清除搜索";
+        accessible-action-default=>{if root.enabled {root.text="";root.edited("");editor.focus();}}
+        Label{text:"×";font-size:18px;color:Studio.muted;horizontal-alignment:center;}
+        clear-hit:=TouchArea{enabled:root.enabled;mouse-cursor:pointer;clicked=>{root.text="";root.edited("");editor.focus();}}
+    }
     eye := TouchArea { x: root.width - 44px; width: 44px; enabled: root.secret; mouse-cursor: pointer; }
 }
 

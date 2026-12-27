@@ -74,12 +74,12 @@ export component Login inherits Rectangle {
                 if !root.small: Rectangle { height: root.height > 785px ? 19px : 6px; }
                 VerticalLayout { spacing: 7px;
                     Label { text: "用户名"; font-size: 15px; font-weight: 600; height: 21px; }
-                    username := Input { height: root.small ? 41px : 53px; hint: "请输入用户名";
+                    username := Input { accessible-label:"用户名"; height: root.small ? 41px : 53px; hint: "请输入用户名";
                         icon: "\u{e77b}"; enabled: !root.busy; accepted => { password.focus-input(); } }
                 }
                 VerticalLayout { spacing: 7px;
                     Label { text: "密码"; font-size: 15px; font-weight: 600; height: 21px; }
-                    password := Input { height: root.small ? 41px : 53px; hint: "请输入密码";
+                    password := Input { accessible-label:"密码"; height: root.small ? 41px : 53px; hint: "请输入密码";
                         icon: "\u{e72e}"; enabled: !root.busy; secret: true;
                         accepted => { if !root.busy { root.login(username.text,self.text,remember.checked); } } }
                 }

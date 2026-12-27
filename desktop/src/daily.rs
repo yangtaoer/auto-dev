@@ -190,7 +190,9 @@ fn history(month: String, kind_filter: String, state_filter: String) -> Page {
                     "可在列表中搜索标题、项目或 TFS 编号。",
                     "查询",
                     vec![
-                        field("month", "月份 YYYY-MM", &month),
+                        field("month", "查询月份", &month)
+                            .kind("month")
+                            .group("past"),
                         select(
                             "kind",
                             "类型",
@@ -204,12 +206,14 @@ fn history(month: String, kind_filter: String, state_filter: String) -> Page {
                         select("state", "状态", states, &state_filter),
                     ],
                     |f| {
-                        Ok(history(
-                            f.required("month", "月份")?,
-                            f.string("kind"),
-                            f.string("state"),
-                        )
-                        .go())
+                        let month = f.required("month", "月份")?;
+                        let first =
+                            chrono::NaiveDate::parse_from_str(&format!("{month}-01"), "%Y-%m-%d")
+                                .map_err(|_| "请按 YYYY-MM 填写月份")?;
+                        if first.format("%Y-%m").to_string() != month {
+                            return Err("请按 YYYY-MM 填写月份".into());
+                        }
+                        Ok(history(month, f.string("kind"), f.string("state")).go())
                     },
                 ),
             );
@@ -235,12 +239,19 @@ fn history(month: String, kind_filter: String, state_filter: String) -> Page {
                     } else {
                         "手动".into()
                     },
-                    state(&s(r, "state")).into(),
                     mail(r),
                     s(r, "message"),
                 ]);
                 panel.item(
-                    row(line([s(r, "day"), ticket, s(r, "title")]), desc),
+                    row(line([s(r, "day"), ticket, s(r, "title")]), desc).badge(
+                        state(&s(r, "state")),
+                        match s(r, "state").as_str() {
+                            "created" | "closed" => 1,
+                            "failed" | "close_failed" => 2,
+                            "uncertain" | "reviewed" => 3,
+                            _ => 0,
+                        },
+                    ),
                     open(s(r, "day"), s(r, "project_key")).go(),
                 );
             }
@@ -254,11 +265,14 @@ fn date_form(current: &str, project: &str) -> Cmd {
         "切换日期",
         "可补填以前的日期，不能提前填写。",
         "查看",
-        vec![field("day", "日期 YYYY-MM-DD", current)],
+        vec![field("day", "补填日期", current).kind("date").group("past")],
         move |f| {
             let day = f.required("day", "日期")?;
-            chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d")
+            let parsed = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d")
                 .map_err(|_| "请按 YYYY-MM-DD 填写日期")?;
+            if parsed.to_string() != day || parsed > crate::pickers::today() {
+                return Err("请选择今天或以前的有效日期".into());
+            }
             Ok(open(day, key.clone()).go())
         },
     )
@@ -388,6 +402,8 @@ impl State {
         };
         let mut d = ReportData {
             day: day.into(),
+            picked: day.into(),
+            today: s(&self.data, "today").into(),
             project: self.index(&self.project),
             role: i,
             story,
@@ -947,7 +963,7 @@ impl State {
             }
             "project" => open(d.day.into(), self.project(n)).go(),
             "now" => open(s(&self.data, "today"), self.project.clone()).go(),
-            "date" => date_form(&d.day, &self.project),
+            "date" => open(d.picked.into(), self.project.clone()).go(),
             "history" => history(
                 d.day.chars().take(7).collect(),
                 String::new(),

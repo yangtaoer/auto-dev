@@ -1,4 +1,5 @@
-import { ComboBox, ScrollView, TextEdit } from "std-widgets.slint";
+import { ChoiceField, DateField, Pickers } from "pickers.slint";
+import { ScrollView, TextEdit } from "std-widgets.slint";
 import { FieldData, Studio, Input, Label, Tick, Pill, Symbol } from "design.slint";
 
 component Choice inherits Rectangle {
@@ -83,6 +84,84 @@ component Submission inherits Rectangle {
     }
 }
 
+// Status and type, project and owner, then the interval. The form uses the
+// same field model as the other sheets so cancel never applies a filter.
+component LedgerFilter inherits Rectangle {
+    in-out property <[FieldData]> fields;
+    private property <bool> admin:root.fields.length==7;
+    private property <int> from-index:root.fields.length - 2;
+    height:385px;
+    function range(n:int){
+        root.fields[root.from-index].value=Pickers.dates(n)[0];
+        root.fields[root.from-index+1].value=Pickers.dates(n)[1];
+    }
+    VerticalLayout {
+        spacing:13px;alignment:start;
+        VerticalLayout {spacing:6px;height:65px;
+            Label {text:root.fields[0].label;font-size:13px;font-weight:600;}
+            Input {height:40px;hint:"输入关键词";icon:"\u{e721}";accessible-label:root.fields[0].label;
+                text:root.fields[0].value;edited(v)=>{root.fields[0].value=v;}}
+        }
+        for line[i] in 2: HorizontalLayout {spacing:14px;height:65px;
+            for col[j] in (i==1 && !root.admin ? 1 : 2):VerticalLayout {
+                spacing:6px;horizontal-stretch:1;
+                Label{text:root.fields[1+i*2+j].label;font-size:13px;font-weight:600;}
+                ChoiceField {height:40px;label:root.fields[1+i*2+j].label;
+                    model:root.fields[1+i*2+j].choices;value:root.fields[1+i*2+j].choice;
+                    selected(n)=>{root.fields[1+i*2+j].choice=n;}}
+            }
+        }
+        Rectangle {height:1px;background:Studio.line;}
+        HorizontalLayout{height:32px;spacing:5px;alignment:start;
+            Label{text:"日期范围";font-size:13px;font-weight:600;width:76px;}
+            for item[i] in ["今天","近 7 天","本月","上月","不限"]: Pill {
+                label:item;height:32px;
+                quiet:root.fields[root.from-index].value!=Pickers.dates(i)[0] || root.fields[root.from-index+1].value!=Pickers.dates(i)[1];
+                clicked=>{root.range(i);}
+            }
+        }
+        HorizontalLayout{height:65px;spacing:14px;
+            for side[i] in 2: VerticalLayout{spacing:6px;horizontal-stretch:1;
+                Label{text:root.fields[root.from-index+i].label;font-size:13px;font-weight:600;}
+                DateField{label:root.fields[root.from-index+i].label;value:root.fields[root.from-index+i].value;height:40px;
+                    edited(v)=>{root.fields[root.from-index+i].value=v;}}
+            }
+        }
+    }
+}
+
+component AccountFields inherits VerticalLayout {
+    in-out property <[FieldData]> fields;
+    spacing:13px;alignment:start;
+    HorizontalLayout {height:65px;spacing:14px;
+        for column[i] in 2:VerticalLayout{spacing:6px;
+            Label{text:root.fields[i].label;font-weight:600;font-size:13px;}
+            Input{accessible-label:root.fields[i].label;text:root.fields[i].value;height:40px;edited(v)=>{root.fields[i].value=v;}}
+        }
+    }
+    VerticalLayout{height:111px;spacing:6px;
+        Label{text:root.fields[2].label;font-weight:600;font-size:13px;}
+        TextEdit{accessible-label:root.fields[2].label;wrap:word-wrap;
+            text:root.fields[2].value;edited(v)=>{root.fields[2].value=v;}}
+    }
+    HorizontalLayout {height:65px;spacing:14px;
+        VerticalLayout {spacing:6px;
+            Label{text:root.fields[3].label;font-weight:600;font-size:13px;}
+            Input{accessible-label:root.fields[3].label;secret:true;text:root.fields[3].value;height:40px;edited(v)=>{root.fields[3].value=v;}}
+        }
+        if root.fields.length==7:VerticalLayout {spacing:6px;
+            Label{text:root.fields[4].label;font-weight:600;font-size:13px;}
+            ChoiceField{label:root.fields[4].label;value:root.fields[4].choice;model:root.fields[4].choices;height:40px;
+                selected(n)=>{root.fields[4].choice=n;}}
+        }
+    }
+    HorizontalLayout {height:50px;spacing:14px;
+        if root.fields.length==7:Tick{label:root.fields[5].label;checked:root.fields[5].checked;boxed:true;toggled(v)=>{root.fields[5].checked=v;}}
+        Tick{label:root.fields[root.fields.length - 1].label;checked:root.fields[root.fields.length - 1].checked;boxed:true;
+            toggled(v)=>{root.fields[root.fields.length - 1].checked=v;}}
+    }
+}
+
 export component Sheet inherits Rectangle {
     in property <string> title;
     in property <string> note;
@@ -93,6 +172,11 @@ export component Sheet inherits Rectangle {
     callback submit();
     callback cancel();
     private property <bool> task: fields.length > 1 && fields[0].group == "ticket";
+    private property <bool> account:(fields.length==5 || fields.length==7) && fields[0].group=="account";
+    private property <bool> ledger: fields.length>=6 && fields[0].group=="ledger";
+    private property <bool> reading:fields.length>0 && fields[0].kind=="read";
+    private property <bool> compact:fields.length<3 && !reading && !task;
+    private property <bool> writing:fields.length>0 && fields[0].kind=="body";
     private property <bool> need-story: task && fields[1].choice == 0 && fields[0].value == "";
     private property <bool> short: self.height < 670px;
     in property <bool> motion;
@@ -106,8 +190,8 @@ export component Sheet inherits Rectangle {
         background: Studio.paper; border-radius: 21px; border-color: #fff; border-width: 1px;
         drop-shadow-color: #16392d3d; drop-shadow-offset-y: 16px; drop-shadow-blur: 42px;
         y: (parent.height - self.height)/2 + 16px*(1 - root.reveal);
-        width: min(root.task ? 888px : 610px,root.width - 48px);
-        height: min(root.height - 32px, root.task ? 604px : max(226px, form.preferred-height + 204px));
+        width: min(root.task ? 888px : root.ledger || root.account ? 704px : root.reading ? 780px : root.writing ? 690px : root.compact ? 496px : 620px,root.width - 40px);
+        height: min(root.height - 32px, root.task ? 604px : max(218px, form.preferred-height + (root.short ? 146px : 176px) + (root.note!="" ? 34px : 0px)));
         Rectangle {
             clip: true; border-radius: 20px; width: parent.width - 2px; height: parent.height - 2px;
             Rectangle { y: 0; height: 109px;
@@ -133,15 +217,22 @@ export component Sheet inherits Rectangle {
                     horizontal-scrollbar-policy: always-off;
                     form := VerticalLayout {
                         alignment: start; width: form-scroll.visible-width - 12px; spacing: 13px;
+                        if root.ledger: LedgerFilter {fields <=> root.fields;}
+                        if root.account:AccountFields {fields <=> root.fields;}
+                        if !root.account && !root.ledger && !root.task:VerticalLayout {
+                        spacing:13px;
                         for field in root.fields: VerticalLayout {
                             spacing: 6px;
                             if field.kind != "bool" && field.label != "": Label { text: field.label; font-size: 13px; font-weight: 600; wrap: word-wrap; }
                             if field.kind == "text" || field.kind == "secret": Input {
+                                accessible-label: field.label;
                                 hint: field.hint; height: 40px; secret: field.kind == "secret";
                                 text: field.value; edited(t) => { field.value = t; }
                             }
                             if field.kind == "body" || field.kind == "read": TextEdit {
-                                height: field.kind == "read" ? min(root.height - 262px, 430px) : 118px;
+                                accessible-label:field.label;
+                                height: field.kind == "read" ? min(root.height - 255px, 480px) :
+                                    root.fields.length==1 ? clamp(root.height*0.3,145px,265px) : root.fields.length>4 ? 94px : 118px;
                                 placeholder-text: field.hint; read-only: field.kind == "read"; wrap: word-wrap;
                                 text: field.value; edited(t) => { field.value = t; }
                             }
@@ -149,10 +240,16 @@ export component Sheet inherits Rectangle {
                                 boxed: true; label: field.label; checked: field.checked;
                                 toggled(value) => { field.checked = value; }
                             }
-                            if field.kind == "choice": ComboBox {
-                                model: field.choices; current-index: field.choice; height: 38px;
-                                selected(t) => { field.choice = self.current-index; }
+                            if field.kind == "choice": ChoiceField {
+                                label:field.label; model: field.choices; value: field.choice; height: 40px;
+                                selected(n) => { field.choice = n; }
                             }
+                            if field.kind=="month" || field.kind=="date":DateField {
+                                label:field.label;format:field.kind;value:field.value;height:40px;
+                                limit:field.group=="past" ? Pickers.dates(0)[0] : "";
+                                edited(v)=>{field.value=v;}
+                            }
+                        }
                         }
                     }
                 }

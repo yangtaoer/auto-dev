@@ -54,17 +54,22 @@ pub fn themes() -> Page {
                     },
                 )
             });
-            p.item(
-                row(s(theme, "name"), s(theme, "subtitle")).badge(
-                    if theme["mode"] == "dark" {
-                        "深色"
-                    } else {
-                        "浅色"
-                    },
-                    0,
-                ),
-                action,
+            let mut card = row(s(theme, "name"), s(theme, "subtitle")).badge(
+                if theme["mode"] == "dark" {
+                    "深色"
+                } else {
+                    "浅色"
+                },
+                0,
             );
+            let palette = &theme["tokens"];
+            card.kind = "swatch".into();
+            card.swatch_bg = crate::color(&s(palette, "skin-bg"));
+            card.swatch_face = crate::color(&s(palette, "skin-surface"));
+            card.swatch_rail = crate::color(&s(palette, "skin-sidebar"));
+            card.swatch_text = crate::color(&s(palette, "skin-ink"));
+            card.swatch_accent = crate::color(&s(palette, "skin-accent"));
+            p.item(card, action);
             let preview = s(theme, "preview");
             if preview.starts_with("/api/workshop/assets/") {
                 p.item(

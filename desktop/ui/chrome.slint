@@ -156,7 +156,7 @@ export component Trend inherits Rectangle {
     private property <int> chosen: -1;
     private property <int> current: chosen>=0 && chosen<days.length ? chosen : days.length - 1;
     private property <Volume> today: days[current];
-    height: 240px;
+    height:root.width<705px ? 202px : 240px;
     background: Studio.paper; border-color: Studio.line; border-width: 1px; border-radius: 16px;
     VerticalLayout { padding: 18px; spacing: 10px;
         HorizontalLayout { height: 26px; spacing: 16px;
@@ -196,7 +196,7 @@ export component Trend inherits Rectangle {
                 }
             }
         }
-        Label { height: 16px; text: "选择日期可查看当天的数量"; color: Studio.muted; font-size: 11px; }
+        Label { height:16px;text:"选择日期可查看当天的数量"; color: Studio.muted; font-size: 11px; }
     }
 }
 
@@ -212,14 +212,19 @@ export component Tile inherits Rectangle {
     private property <bool> brief: root.item.kind == "brief";
     private property <bool> mine: root.item.kind=="question";
     private property <bool> reply: root.item.kind=="reply";
-    private property <bool> long: root.item.kind == "text" || brief || mine || reply;
+    private property <bool> fact:root.item.kind=="fact";
+    private property <bool> long:root.item.kind=="text" || brief || mine || reply;
+    private property <bool> hovered:hit.has-hover || keys.has-focus;
+    keys:=FocusScope{enabled:root.item.clickable;
+        key-pressed(e)=>{if e.text==Key.Return || e.text==" " {root.picked();return accept;}return reject;}
+    }
     private property <bool> exit: settings && item.title == "退出登录";
-    min-height: section ? 38px : long ? max(74px, flow.preferred-height + 27px) :
+    min-height: section ? 35px : fact ? max(54px,flow.preferred-height+22px) : long ? max(74px, flow.preferred-height + 27px) :
         item.note != "" ? 91px : item.sub == "" ? 54px : 77px;
-    background: section ? transparent : mine ? #e0f3e8 : reply ? #fffefa : hit.has-hover && root.item.clickable ? #f2faf1 :
+    background: section ? transparent : mine ? #e0f3e8 : reply ? #fffefa : root.hovered && root.item.clickable ? #f2faf1 :
         brief ? @linear-gradient(92deg,#e4f5ee,#fffcf3) : #fffefbf7;
     border-width: section ? 0px : 1px; border-radius: 13px;
-    border-color: hit.has-hover && root.item.clickable ? #85b59f : brief ? #adcfbf : Studio.line;
+    border-color:root.hovered && root.item.clickable ? #85b59f : brief ? #adcfbf : Studio.line;
     animate border-color {duration: 130ms;}
     if root.brief: Rectangle {
         width: 4px; height: parent.height * 0.55; border-radius: 2px; x: 0; background: #23936e;
@@ -234,12 +239,17 @@ export component Tile inherits Rectangle {
                     root.item.title == "个人 TFS 凭据" ? "\u{e72e}" : root.item.title == "快捷键" ? "\u{e765}" :
                     "\u{e8ac}"; }
         }
-        VerticalLayout {
+        if root.fact:HorizontalLayout {
+            spacing:12px;horizontal-stretch:1;
+            Label{text:root.item.title;color:Studio.muted;font-weight:600;font-size:13px;width:clamp(root.width*0.23,105px,164px);wrap:word-wrap;}
+            Label{text:root.item.sub;color:Studio.ink;font-size:14px;horizontal-stretch:1;wrap:word-wrap;}
+        }
+        if !root.fact:VerticalLayout {
             alignment: center; spacing: 5px; horizontal-stretch: 1;
             Label { text: root.item.title; font-size: root.section ? 17px : root.reply || root.mine ? 13px : 15px;
                 color: root.exit ? Studio.ember : Studio.ink; font-weight: 650; }
             if root.item.sub != "": Label { text: root.item.sub; font-size: root.long ? 14px : 13px;
-                color: root.long ? #345654 : Studio.muted; wrap: root.long ? word-wrap : no-wrap; }
+                color: root.long ? #345654 : Studio.muted; wrap:root.long || root.settings ? word-wrap : no-wrap; }
             if root.item.kind=="share": Rectangle {
                 height: 5px; border-radius: 3px; background: #e5eee8;
                 Rectangle { x:0; width: parent.width * root.item.progress / 100; background: Studio.green; border-radius: 3px; }

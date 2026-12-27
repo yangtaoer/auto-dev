@@ -100,7 +100,7 @@ fn edit_user(u: &V, myself: bool) -> Cmd {
     let id = s(u, "id");
     let create = id.is_empty();
     let mut fields = vec![
-        field("username", "用户名", s(u, "username")),
+        field("username", "用户名", s(u, "username")).group("account"),
         field("name", "姓名", s(u, "display_name")),
         field(
             "emails",
