@@ -1,0 +1,46 @@
+body .rail-toggle {
+  display:grid;place-items:center;cursor:pointer;min-height:0;width:34px;height:34px;
+  padding:0;flex:none;border:1px solid color-mix(in srgb,var(--skin-ink) 18%, transparent);
+  border-radius:9px;color:var(--skin-ink);box-shadow:none;background:color-mix(in srgb,var(--skin-surface) 66%,transparent);
+}
+.mint-workspace .sidebar .rail-toggle{position:absolute;right:9px;top:10px;z-index:5}
+.rail-toggle:hover,.chat-rail .nav-item:hover {color:var(--skin-accent);background:var(--skin-surface)}
+.rail-small .rail-toggle svg {transform:scaleX(-1)}
+.rail-hint:not([hidden]) {position:fixed;z-index:9900;transform:translateY(-50%);background:var(--skin-ink);color:var(--skin-bg);border-radius:7px;padding:7px 11px;font-size:13px;pointer-events:none;box-shadow:0 6px 22px #071f261f}
+body.mint-workspace:not(.mobile-modules) .sidebar nav {overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;flex-shrink:1}
+body.mint-workspace:not(.mobile-modules) .sidebar-character-stage{min-height:0}
+@media(min-width:901px){
+ body.mint-workspace:not(.mobile-modules,.rail-small) .sidebar nav {flex:0 1 auto;max-height:calc(100% - 154px);grid-auto-rows:max-content}
+ body.mint-workspace:not(.mobile-modules,.rail-small) .sidebar .admin-sidebar-nav>.nav-item{min-height:37px;font-size:14px}
+}
+body.mint-workspace.rail-small {--sidebar-width:68px!important}
+body.mint-workspace.rail-small .app-shell {grid-template-columns:68px minmax(0,1fr)!important}
+body.mint-workspace.rail-small .sidebar {padding:15px 8px!important;width:68px!important;min-width:0;align-items:center}
+body.mint-workspace.rail-small .sidebar .rail-toggle{position:static;margin:0 auto 18px}
+body.rail-small .sidebar :is(.logo,.sidebar-foot,.sidebar-character-stage,summary),body.rail-small .nav-item span,body.rail-small .sidebar .nav-item::before,body.rail-small .sidebar .nav-item::after{display:none!important}
+body.mint-workspace.rail-small .sidebar nav,body.mint-workspace.rail-small .sidebar .sidebar-nav-group>div,.chat-rail nav {display:flex!important;flex-direction:column;gap:5px!important;align-items:center;padding:0!important;width:100%}
+body.mint-workspace.rail-small .sidebar .sidebar-nav-group{border:none;padding:0;margin:0;width:100%}
+body.mint-workspace.rail-small .sidebar nav .nav-item,.chat-rail .nav-item{
+  min-width:0;display:flex;justify-content:center;align-items:center;gap:12px;border:0;box-shadow:none;
+  width:42px;height:42px;min-height:42px;flex:none;padding:0;border-radius:11px;color:var(--skin-ink);text-decoration:none;
+}
+body.mint-workspace.rail-small .sidebar nav .nav-item:is(:hover,.active),.chat-rail a[aria-current] {background:var(--skin-surface);color:var(--skin-accent)}
+body.rail-small .sidebar nav .nav-item svg,.chat-rail .nav-symbol{width:21px;height:21px;display:block!important;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.chat-rail{display:flex;flex-direction:column;align-items:center;padding:15px 8px;background:var(--skin-surface-alt);border-right:1px solid var(--skin-line);gap:18px;position:fixed;inset:0 auto 0 0;z-index:6;width:68px;box-sizing:border-box}
+.chat-rail nav{overflow:auto;scrollbar-width:thin}
+.chat-rail ~ .qa-shell {margin-left:68px;width:calc(100% - 68px)}
+body:not(.rail-small) .chat-rail {width:184px}
+body:not(.rail-small) .chat-rail ~ .qa-shell {margin-left:184px;width:calc(100% - 184px)}
+body:not(.rail-small) .chat-rail .nav-item {width:100%;padding:0 15px;justify-content:flex-start;font-weight:600;font-size:14px}
+@media (prefers-reduced-motion:no-preference){
+  .mint-workspace:not(.mobile-modules) .app-shell {transition:grid-template-columns .2s ease}
+  .chat-rail,.chat-rail ~ .qa-shell{transition:width .2s ease,margin-left .2s ease}
+}
+@media(max-width:900px){
+  body.mint-workspace:not(.rail-small) .sidebar .rail-toggle {position:static;margin:0 auto 10px}
+  body.mint-workspace:not(.rail-small) .sidebar .logo {margin-bottom:8px}
+}
+@media(max-width:720px){
+  .chat-rail{display:none}
+  body.qa-workspace .chat-rail ~ .qa-shell{width:100%;margin-left:0}
+}

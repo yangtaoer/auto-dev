@@ -517,7 +517,7 @@ pub fn settings() -> Panel {
     );
     p
 }
-fn pat() -> Page {
+pub fn pat() -> Page {
     let path = "/api/me/story-pat";
     Page::new("个人 PAT", path, move |v, _| {
         let mut p = Panel::new("个人 TFS 凭据", "凭据以执行器公钥加密，不保存到离线缓存。");

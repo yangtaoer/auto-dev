@@ -1,4 +1,4 @@
-import { createMotionScenes } from "./motion.js?v=111";
+import { createMotionScenes } from "./motion.js?v=112";
 import { createDeliveryStory } from "./story.js?v=54";
 
 const byId = (id) => document.getElementById(id);

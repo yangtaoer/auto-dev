@@ -16,6 +16,10 @@
   <link rel="stylesheet" href="/static/workspace-statistics.css?v={{ app_version }}">
   <script defer data-poll src="/static/workspace-statistics.js?v={{ app_version }}"></script>
   {% include 'media-head.html' %}
+  {% if not mobile_workspace %}
+  <link rel="stylesheet" href="/static/rail.css?v={{ app_version }}">
+  <script defer src="/static/rail.js?v={{ app_version }}"></script>
+  {% endif %}
 </head>
 <body class="mint-ui qa-workspace{% if mobile_workspace %} qa-mobile{% endif %}">
   <svg class="qa-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -31,6 +35,7 @@
     <svg class="qa-icon" aria-hidden="true"><use href="{{ '#qa-' ~ name ~ '-icon' if local else '/static/editorial-icons.svg#' ~ name }}"></use></svg>
   {%- endmacro %}
   {% set workspace_home = '/mobile/' if mobile_workspace else '/' %}
+  {% if not mobile_workspace %}{% set conversation = 'project-qa' %}{% include 'workspace-rail.html' %}{% endif %}
   <div id="qa-shell" class="qa-shell" data-history="closed" data-max-files="{{ max_files }}" data-max-bytes="{{ max_bytes }}" data-base-url="{{ '/mobile/?view=qa' if mobile_workspace else '/project-qa' }}">
     <div class="qa-scrim" id="qa-scrim" hidden></div>
     <aside class="qa-history" id="qa-history" aria-label="对话历史">

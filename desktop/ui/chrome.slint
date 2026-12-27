@@ -17,8 +17,11 @@ export component Garden inherits Rectangle {
     in property <length> available;
     callback navigate(int);
     callback logout();
+    callback fold();
+    callback hover(string,length);
+    in property <bool> compact;
     private property <bool> dense: items.length > 8 || available < 720px;
-    private property <length> artwork: clamp(available - (items.length > 8 ? 605px : (dense ? 455px : 518px)),0px,278px);
+    private property <length> artwork: compact ? 0px : clamp(available - (items.length > 8 ? 648px : (dense ? 498px : 565px)),0px,255px);
     private property <bool> has-task: activity.length > 0 && artwork > 208px;
     background: #dbede2;
     Image { source: @image-url("../../app/static/themes/backgrounds/mint-garden.png"); width: parent.width; height: parent.height; image-fit: cover; }
@@ -27,26 +30,31 @@ export component Garden inherits Rectangle {
     Rectangle { x: parent.width - 1px; width: 1px; background: #15473d13; }
     VerticalLayout {
         x: 0; width: root.width; height: root.height;
-        padding-left: 15px; padding-right: 15px; padding-top: 13px; padding-bottom: 10px;
+        padding-left: root.compact ? 9px : 15px; padding-right: root.compact ? 6px : 15px; padding-top: 13px; padding-bottom: 10px;
         Rectangle {
-            height: root.dense ? 83px : 105px;
-            Image { source: @image-url("../../app/static/brand/autodev-sidebar-mark.png"); width: root.dense ? 87px : 107px; y: 6px;
+            height: root.compact ? 54px : root.dense ? 83px : 105px;
+            if !root.compact: Image { source: @image-url("../../app/static/brand/autodev-sidebar-mark.png"); width: root.dense ? 87px : 107px; y: 6px;
                 height: root.dense ? 32px : 40px; image-fit: contain; }
-            Label { y: root.dense ? 35px : 44px; height: 42px; font-family: "Segoe UI";
+            if !root.compact: Label { y: root.dense ? 35px : 44px; height: 42px; font-family: "Segoe UI";
                 text: "AutoDev"; horizontal-alignment: center; color: Studio.ink;
                 font-weight: 700; font-size: root.dense ? 27px : 32px; letter-spacing: -1px; }
+            Pill {
+                x: root.compact ? 7px : parent.width - 29px; y: 1px; width:34px; height:34px;
+                label: root.compact ? "展开菜单" : "收起菜单"; icon-only:true;glyph:"\u{e700}";quiet:!root.compact;
+                clicked => {root.fold();}
+            }
         }
         nav-list := ScrollView {
             horizontal-scrollbar-policy: always-off;
             VerticalLayout {
                 width: nav-list.visible-width - 3px; spacing: root.dense ? 1px : 4px; alignment: start;
                 for item[i] in root.items: VerticalLayout {
-                    if item.group != "" && i > 0: Rectangle {
+                    if !root.compact && item.group != "" && i > 0: Rectangle {
                         height: root.dense ? 13px : 12px;
                         Rectangle { width: parent.width - 22px; height: 1px; background: #0e50401f; }
                     }
                     Rectangle {
-                        height: root.dense ? 34px : 43px; border-radius: 14px;
+                        height: root.compact ? 39px : root.dense ? 34px : 43px; border-radius: 14px;
                         background: root.selected == i ? @linear-gradient(104deg,#fffefc,#fcfff4c4) :
                             hit.has-hover ? #ffffff93 : transparent;
                         border-width: 1px; border-color: root.selected == i ? #ffffffc4 : transparent;
@@ -56,15 +64,18 @@ export component Garden inherits Rectangle {
                         if root.selected == i: Rectangle {
                             width: 4px; x: 0px; height: parent.height * 0.55; background: Studio.orange; border-radius: 2px;
                         }
-                        HorizontalLayout {
-                            padding-left: 13px; padding-right: 11px; spacing: 10px;
+                        if root.compact: Symbol {text:item.icon;font-size:18px;color:root.selected==i ? Studio.ember : Studio.ink;}
+                        if !root.compact: HorizontalLayout {
+                            padding-left: 13px; padding-right: root.width < 190px ? 4px : 11px; spacing: 10px;
                             Symbol { width: 21px; font-size: 17px; text: item.icon; color: root.selected == i ? Studio.ember : #214c47; }
                             Label { text: item.title; font-weight: root.selected == i ? 700 : 600;
                                 color: root.selected == i ? Studio.ember : Studio.ink; font-size: root.dense ? 14px : 15px; }
-                            Label { text: (i < 9 ? "0" : "") + (i+1); color: root.selected == i ? Studio.ember : #58736e;
+                            if root.width >= 190px: Label { text: (i < 9 ? "0" : "") + (i+1); color: root.selected == i ? Studio.ember : #58736e;
                                 font-family: "Bahnschrift"; font-size: 11px; horizontal-alignment: right; width: 17px; }
                         }
-                        hit := TouchArea { mouse-cursor: pointer; clicked => { root.navigate(i); } }
+                        hit := TouchArea { mouse-cursor: pointer; clicked => { root.navigate(i); }
+                            changed has-hover => { if root.compact {root.hover(self.has-hover ? item.title : "", self.absolute-position.y + 2px);} }
+                        }
                     }
                 }
             }
@@ -92,7 +103,11 @@ export component Garden inherits Rectangle {
                 TouchArea { mouse-cursor: pointer; clicked => { root.task(root.activity[root.cursor].slot); } }
             }
         }
-        Rectangle {
+        if root.compact: Pill {
+            icon-only:true;glyph:"\u{e8ac}";label:"退出登录";height:40px;
+            clicked => {root.logout();}
+        }
+        if !root.compact: Rectangle {
             height: 61px; border-radius: 14px; background: #fffef3db; border-width: 1px; border-color: #ffffffe0;
             HorizontalLayout {
                 spacing: 8px; padding-left: 11px; padding-right: 8px;

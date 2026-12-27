@@ -434,6 +434,7 @@ pub enum Cmd {
     Call(Rc<Call>),
     Tool(&'static str),
 
+    Report(&'static str, V),
     Refresh(String),
     Download(String, String),
     Preview(String, String, bool),

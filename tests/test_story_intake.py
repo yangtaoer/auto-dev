@@ -517,7 +517,7 @@ class StoryTests(unittest.TestCase):
         )
 
     def test_sidebar_numbers_include_requirements_for_both_roles(self):
-        for actor, count in ((self.pm, 7), (self.admin, 12)):
+        for actor, count in ((self.pm, 8), (self.admin, 13)):
             with self.subTest(role=actor["role"]):
                 self.login(actor)
                 page = self.client.get("/")
@@ -528,6 +528,8 @@ class StoryTests(unittest.TestCase):
                 self.assertIn(">04</span><span>需求助手</span>", nav)
                 self.assertIn(">05</span><span>每日填报</span>", nav)
                 self.assertIn(">06</span><span>系统问答</span>", nav)
+                self.assertIn(f">{count:02d}</span><span>Skills 共享</span>", nav)
+                self.assertEqual(nav.count('data-view="skills"'), 1)
 
     def test_isolation_and_authentication(self):
         self.assertEqual(self.client.get("/requirements").status_code, 200)

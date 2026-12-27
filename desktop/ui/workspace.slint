@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Label, Studio, Pill, Symbol, Orange, Badge, Input, Stat, Nav, FieldData, RowData, Volume } from "design.slint";
 import { UpgradeSheet, UpdateBadge } from "upgrades.slint";
+import { DailyView, ReportData, ReportPrefs, ReportTemplate } from "daily.slint";
 import { Dialogue,ChatData } from "conversation.slint";
 import { DesktopSettings, DesktopOptions } from "settings.slint";
 import { Sheet } from "forms.slint";
@@ -22,6 +23,19 @@ export component Desk inherits Window {
     default-font-family: "Microsoft YaHei UI"; default-font-size: 14px;
     background: #f6f8f1;
     in property <bool> secondary;
+    in property <bool> daily;
+    in-out property <ReportData> draft;
+    in-out property <ReportPrefs> report-prefs;
+    in-out property <ReportTemplate> report-template;
+    in property <[string]> report-projects;
+    in property <string> report-mode;
+    in property <string> report-notice;
+    in property <string> report-plan;
+    in property <bool> report-first;
+    in property <bool> report-enabled;
+    in property <bool> report-watching;
+    in-out property <int> report-edits;
+    callback report(string,int);
     in property <bool> signed-in;
     in property <bool> offline;
     in property <bool> busy;
@@ -103,7 +117,13 @@ export component Desk inherits Window {
     private property <bool> narrow: root.width < 1060px;
     private property <bool> use-summary: dashboard && tabs.length == 1 && stats.length > 0;
     private property <length> pad: root.narrow ? 18px : 28px;
-    private property <length> rail-width: secondary ? 0px : (narrow ? 176px : 212px);
+    in property <bool> compact-menu;
+    in property <bool> chat-menu;
+    in property <bool> in-chat;
+    private property <bool> folded: in-chat ? !chat-menu : compact-menu;
+    private property <length> rail-width: secondary ? 0px : folded ? 68px : (narrow ? 176px : 212px);
+    private property <string> menu-hint;
+    private property <length> menu-y;
     private property <length> available: self.width - rail-width;
     private property <bool> idle: dashboard && cards.length == 0 && search == "" && !busy;
     private property <bool> no-result: rows.length + steps.length + cards.length == 0;
@@ -112,8 +132,11 @@ export component Desk inherits Window {
         x: 0; width: root.rail-width; height: root.height; items: root.nav; selected: root.selected;
         account: root.account; initial: root.initial; role: root.role;
         available: root.height; accent: root.rail; activity:root.cards; clock:root.clock;
+        compact: root.folded;
+        fold => {root.menu-hint="";root.tool("menu");}
+        hover(name,y) => {root.menu-hint=name;root.menu-y=y;}
         task(index) => { root.pick(index); }
-        navigate(i) => { root.navigate(i); }
+        navigate(i) => { root.menu-hint="";root.navigate(i); }
         logout => { root.tool("logout"); }
     }
     VerticalLayout {
@@ -179,7 +202,7 @@ export component Desk inherits Window {
                 font-size: 13px; color: #874615; horizontal-alignment: center; }
         }
         Rectangle {
-            VerticalLayout { visible: root.room.key=="";
+            VerticalLayout { visible: root.room.key=="" && !root.daily;
         HorizontalLayout {
             height: root.dashboard ? 74px : (root.narrow ? 70px : 78px); padding-top: 15px; spacing: 9px;
             if root.dashboard: Rectangle {
@@ -313,6 +336,14 @@ export component Desk inherits Window {
             }
         }
             }
+            if root.daily: DailyView {
+                width:parent.width;height:parent.height;
+                draft <=> root.draft; prefs <=> root.report-prefs; format <=> root.report-template;
+                projects:root.report-projects;mode:root.report-mode;notice:root.report-notice;plan:root.report-plan;
+                offline:root.offline;first:root.report-first;enabled-plan:root.report-enabled;sending:root.sending;
+                watching:root.report-watching;edits <=> root.report-edits;
+                act(key,n)=>{root.report(key,n);}
+            }
             if root.room.key!="": Dialogue {
                 y: 10px; height:parent.height - 10px; width:parent.width; data:root.room;
                 search-pulse:root.search-pulse;
@@ -330,6 +361,11 @@ export component Desk inherits Window {
                 color: #587269; font-size: 11px; }
             Label { text: root.version; color: #587269; horizontal-alignment: right; font-size: 11px; }
         }
+    }
+    if root.folded && root.menu-hint!="" && root.signed-in && root.dialog-title=="": Rectangle {
+        x:root.rail-width + 4px; y:root.menu-y; width:106px; height:34px;
+        border-radius:8px;background:Studio.ink;
+        Label {text:root.menu-hint;color:white;horizontal-alignment:center;font-size:13px;}
     }
     login-pane := Login {
         film:root.film; film-ready:root.film-ready; clock:root.clock; play-motion:root.play-motion;

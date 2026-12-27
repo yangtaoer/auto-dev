@@ -18,9 +18,14 @@
   <link rel="stylesheet" href="/static/workspace-statistics.css?v={{ app_version }}">
   <script defer data-poll src="/static/workspace-statistics.js?v={{ app_version }}"></script>
   {% include 'media-head.html' %}
+  {% if not mobile_workspace %}
+  <link rel="stylesheet" href="/static/rail.css?v={{ app_version }}">
+  <script defer src="/static/rail.js?v={{ app_version }}"></script>
+  {% endif %}
 </head>
 <body class="mint-ui qa-workspace story{% if mobile_workspace %} qa-mobile{% endif %}">
   {% macro icon(name) -%}<svg class="qa-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#{{name}}"/></svg>{%- endmacro %}
+  {% if not mobile_workspace %}{% set conversation = 'requirements' %}{% include 'workspace-rail.html' %}{% endif %}
   <div class="qa-shell" id="shell" data-history="closed">
     <div class="qa-scrim" id="scrim" hidden></div>
     <aside class="qa-history" aria-label="需求历史">

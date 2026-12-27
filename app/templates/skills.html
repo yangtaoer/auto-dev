@@ -1,0 +1,30 @@
+<section class="view" id="view-skills" aria-label="Skills 共享">
+  <div class="skills-board">
+    <header>
+      <div class="skill-mark"><svg aria-hidden="true"><use href="/static/editorial-icons.svg#skill"/></svg></div>
+      <div><h2>分享一个技能</h2><p>粘贴 GitHub 公开仓库、技能目录或 SKILL.md 链接。自动生成介绍和用法，确认后团队可见。</p></div>
+    </header>
+    <form id="skill-add">
+      <input type="url" maxlength="900" required aria-label="GitHub 链接" placeholder="https://github.com/组织/仓库/tree/main/skills/技能目录" autocomplete="off">
+      <button class="skill-main" type="submit">生成预览</button>
+    </form>
+    <div id="skill-feedback" role="status"></div>
+    <div id="skill-staging"></div>
+    <div class="skill-bar"><h2>团队技能库 <small id="skill-count"></small></h2>
+      <div><input type="search" aria-label="搜索技能" id="skill-search" placeholder="搜索名称、用途或分享人"><button id="skill-refresh">刷新</button></div>
+    </div>
+    <div id="skill-library"></div>
+  </div>
+  <dialog id="skill-detail" aria-labelledby="skill-heading">
+    <form id="skill-form" class="skills-board">
+      <div class="skill-bar"><h2 id="skill-heading">核对技能</h2><button type="button" data-dismiss>关闭</button></div>
+      <a id="skill-source" target="_blank" rel="noopener noreferrer"></a>
+      <label>技能名称<input name="name" maxlength="96" required></label>
+      <label>技能描述<textarea name="description" rows="4" maxlength="700" required></textarea></label>
+      <label>使用方法<textarea name="usage" rows="7" maxlength="2400" required></textarea></label>
+      <p>请先核对来源和权限要求。平台只读取文档，不会安装或运行技能。</p>
+      <div role="alert"></div>
+      <footer><button id="skill-remove" type="button">移除</button><button type="button" id="skill-copy">复制用法</button><button class="skill-main" type="submit">确认分享</button></footer>
+    </form>
+  </dialog>
+</section>

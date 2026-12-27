@@ -465,7 +465,8 @@ from .services.workshop_schema import SCHEMA as WORKSHOP_SCHEMA
 from .services.project_qa_schema import SCHEMA as PROJECT_QA_SCHEMA
 from .services.intake_schema import SCHEMA as INTAKE_SCHEMA
 from .services.daily_schema import SCHEMA as DAILY_SCHEMA
-BASE_SCHEMA = SCHEMA + WORKSHOP_SCHEMA + PROJECT_QA_SCHEMA + INTAKE_SCHEMA + DAILY_SCHEMA
+from .services.shared_skills import SCHEMA as SKILLS_SCHEMA
+BASE_SCHEMA = SCHEMA + WORKSHOP_SCHEMA + PROJECT_QA_SCHEMA + INTAKE_SCHEMA + DAILY_SCHEMA + SKILLS_SCHEMA
 SCHEMA = BASE_SCHEMA + task_execution.SCHEMA
 
 

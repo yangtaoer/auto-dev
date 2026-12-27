@@ -96,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.111",
+    version="1.0-Beta.112",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -3519,6 +3519,8 @@ from .intake_api import router as intake_router
 app.include_router(intake_router)
 from .daily_api import router as daily_router
 app.include_router(daily_router)
+from .shared_skills_api import router as shared_skills_router
+app.include_router(shared_skills_router)
 from .system_release_api import router as system_release_router
 app.include_router(system_release_router)
 

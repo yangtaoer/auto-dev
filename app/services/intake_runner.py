@@ -163,8 +163,8 @@ def start(store, stop, *, qa_wakeup=None):
         normal = max(1, min(6, int(os.getenv("AUTODEV_INTAKE_PARALLEL", "3"))))
     except ValueError:
         normal = 3
-    from . import daily_runner
-    signals = {"normal": threading.Event(), "research": threading.Event(), "daily": threading.Event()}
+    from . import daily_runner, shared_skills
+    signals = {"normal": threading.Event(), "research": threading.Event(), "daily": threading.Event(), "skills": threading.Event()}
 
     def listen():
         while not stop.is_set():
@@ -266,6 +266,7 @@ def start(store, stop, *, qa_wakeup=None):
         ("live", listen, ()),
         ("normal", serve, ("normal",)),
         ("research", serve, ("research",)),
+        ("skills", shared_skills.serve, (store, stop, signals["skills"])),
         ("daily", daily_runner.serve, (store, stop, signals["daily"])),
     ):
         threading.Thread(

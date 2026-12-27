@@ -7,6 +7,7 @@ mod conversation;
 mod daily;
 mod motion;
 mod shell;
+mod skills;
 mod startup;
 mod storage;
 mod tasks;
@@ -56,6 +57,7 @@ enum Action {
     Navigate(Id, i32),
     Tab(Id, i32, bool),
     Key(Id, &'static str),
+    Report(Id, String, i32),
     Tool(Id, String),
     Compose(Id, bool),
     CopyLine(Id, i32),
@@ -100,6 +102,7 @@ fn routes(admin: bool) -> Vec<(Nav, Page)> {
         add("", "\u{e9d9}", admin::models());
     }
     add("", "\u{e790}", workshop::studio());
+    add("", "\u{e735}", skills::library());
     items
 }
 
@@ -111,6 +114,7 @@ struct Surface {
     index: usize,
     panel: Panel,
     notebook: conversation::Notebook,
+    report: daily::State,
     filtered: Vec<usize>,
     form: Option<Rc<Dialog>>,
     next: Option<Next>,
@@ -161,6 +165,10 @@ impl Surface {
         let sender = tx.clone();
         ui.on_login(move |name, pw, save| {
             let _ = sender.send(Action::Login(name.to_string(), pw.to_string(), save));
+        });
+        let sender = tx.clone();
+        ui.on_report(move |key, n| {
+            let _ = sender.send(Action::Report(id, key.to_string(), n));
         });
         let sender = tx.clone();
         ui.on_tool(move |name| {
@@ -216,6 +224,7 @@ impl Surface {
                 index: 0,
                 panel: Panel::new("", ""),
                 notebook: conversation::Notebook::default(),
+                report: daily::State::default(),
                 filtered: vec![],
                 form: None,
                 next: None,
@@ -491,6 +500,7 @@ impl App {
         w.identity(self.session.as_ref().unwrap());
         self.updater.paint(&w.ui);
         w.ui.set_offline(self.offline);
+        w.ui.set_compact_menu(self.prefs.compact_menu);
         w.ui.set_rail(color(&self.prefs.color));
     }
     fn clear(&mut self, reason: &str) {
@@ -519,6 +529,8 @@ impl App {
         w.pending = false;
         w.watcher = None;
         w.notebook.cleared(&w.ui);
+        w.report = Default::default();
+        daily::State::reset(&w.ui);
         w.tabs.clear();
         w.next = None;
         w.close_form();
@@ -543,9 +555,20 @@ impl App {
     }
     fn go(&mut self, id: Id, page: Page) {
         let w = self.windows.get_mut(&id).unwrap();
+        let page =
+            if page.name == "每日填报" && page.path == "/api/daily" && w.report.unsaved(&w.ui) {
+                w.tabs
+                    .iter()
+                    .find(|p| p.name == "每日填报")
+                    .cloned()
+                    .unwrap_or(page)
+            } else {
+                page
+            };
         let family = conversation::Family::parse(&page.path);
         if let Some(pos) = w.tabs.iter().position(|t| {
             t.path == page.path
+                || (page.name == "每日填报" && t.name == page.name)
                 || (family.is_some() && conversation::Family::parse(&t.path) == family)
         }) {
             w.tabs[pos] = page;
@@ -565,6 +588,8 @@ impl App {
         let w = self.windows.get_mut(&id).unwrap();
         w.close_form();
         let path = w.page().path.clone();
+        w.ui.set_chat_menu(false);
+        w.ui.set_in_chat(conversation::Family::parse(&path).is_some());
         w.notebook.select(&w.ui, &path);
         w.ui.set_search("".into());
         w.ui.invoke_top();
@@ -585,7 +610,15 @@ impl App {
                 })
                 .map_or(-1, |i| i as i32),
         );
+        let keep = w.page().name == "每日填报" && w.report.keep(&w.ui, &path);
+        w.ui.set_daily(keep);
         w.render(Panel::new(&w.page().name, ""));
+        if keep {
+            w.seq += 1;
+            w.pending = false;
+            w.ui.set_busy(false);
+            return;
+        }
         self.load(id, true);
     }
     fn load(&mut self, id: Id, show: bool) {
@@ -620,8 +653,11 @@ impl App {
         let w = self.windows.get_mut(&id).unwrap();
         w.ui.set_room(ChatData::default());
         let session = self.session.as_ref().unwrap();
-        let page = w.page();
+        let page = w.page().clone();
         if let Some((saved, v)) = self.store.read(session, &page.path) {
+            if page.name == "每日填报" {
+                w.report.show(&w.ui, &page.path, &v);
+            }
             let mut p = (page.draw)(&v, session);
             p.subtitle = format!(
                 "{} 分钟前同步    ·    {}",
@@ -695,6 +731,13 @@ impl App {
         match cmd {
             Cmd::None => w.close_form(),
 
+            Cmd::Report(key, data) => {
+                w.close_form();
+                match w.report.receive(&w.ui, key, &data) {
+                    Ok(next) => self.command(id, next),
+                    Err(e) => w.message(e),
+                }
+            }
             Cmd::Refresh(msg) => {
                 w.close_form();
                 self.load(id, true);
@@ -908,6 +951,18 @@ impl App {
         let Some(w) = self.windows.get_mut(&id) else {
             return;
         };
+        if key == "menu" {
+            if w.ui.get_in_chat() {
+                w.ui.set_chat_menu(!w.ui.get_chat_menu());
+            } else if let Some(session) = &self.session {
+                self.prefs.compact_menu = !self.prefs.compact_menu;
+                w.ui.set_compact_menu(self.prefs.compact_menu);
+                if !self.store.save_prefs(&session.scope(), &self.prefs) {
+                    w.message("此设备未能保存菜单偏好");
+                }
+            }
+            return;
+        }
         if key == "updates" && w.form.is_none() {
             self.updater.paint(&w.ui);
             w.ui.set_update_error("".into());
@@ -960,6 +1015,15 @@ impl App {
             "settings" => self.go(id, local_page("桌面设置", "local:settings")),
             "home" => self.go(id, tasks::home()),
             "records" => self.go(id, tasks::records()),
+            "refresh" if w.ui.get_daily() && w.report.unsaved(&w.ui) => self.command(
+                id,
+                confirm(
+                    "刷新日报",
+                    "要丢弃未保存的修改并重新读取此日报吗？",
+                    "丢弃并刷新",
+                    Cmd::Refresh("正在重新读取日报".into()),
+                ),
+            ),
             "refresh" => {
                 self.pulse_at = Instant::now();
                 self.load(id, true);
@@ -1089,8 +1153,16 @@ impl App {
                 || w.next.is_some()
                 || w.pending
                 || w.form.is_some()
-                || now < w.due
             {
+                continue;
+            }
+            if w.ui.get_daily() && !self.offline && !w.ui.get_update_open() {
+                if let Some(cmd) = w.report.tick(&w.ui, now) {
+                    self.command(id, cmd);
+                }
+                continue;
+            }
+            if now < w.due {
                 continue;
             }
             if let Some((url, cursor, _)) = &w.watcher {
@@ -1302,6 +1374,9 @@ impl App {
                             self.store.save(session, &w.page().path, &data);
                             let mut panel = (w.page().draw)(&data, session);
                             let path = w.page().path.clone();
+                            if w.page().name == "每日填报" {
+                                w.report.show(&w.ui, &path, &data);
+                            }
                             if let Some(interval) =
                                 w.notebook.show(&w.ui, &path, &mut panel, &data, session)
                             {
@@ -1535,6 +1610,19 @@ impl App {
                 });
                 if let Some(id) = id {
                     self.tool(id, key)
+                }
+            }
+            Action::Report(id, key, n) => {
+                if !self.interactive(id) {
+                    return;
+                }
+                let w = self.windows.get_mut(&id).unwrap();
+                if !w.ui.get_daily() || w.pending {
+                    return;
+                }
+                match w.report.act(&w.ui, &key, n) {
+                    Ok(cmd) => self.command(id, cmd),
+                    Err(msg) => w.message(msg),
                 }
             }
             Action::Tool(id, key) => self.tool(id, &key),

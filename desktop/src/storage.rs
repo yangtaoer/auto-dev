@@ -152,6 +152,7 @@ fn protect(bytes: &[u8], scope: &str, encrypt: bool) -> Option<Vec<u8>> {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
+    pub compact_menu: bool,
     pub popup: bool,
     pub reduced_motion: bool,
     pub voice: bool,
@@ -164,6 +165,7 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            compact_menu: false,
             popup: true,
             reduced_motion: false,
             voice: false,

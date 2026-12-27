@@ -1031,8 +1031,9 @@ mod tests {
     fn manager_navigation_and_permissions_are_scoped() {
         let pm = crate::routes(false);
         let admin = crate::routes(true);
-        assert_eq!(pm.len(), 7);
-        assert_eq!(admin.len(), 12);
+        assert_eq!(pm.len(), 8);
+        assert!(pm.iter().any(|(_, page)| page.path == "/api/shared-skills"));
+        assert_eq!(admin.len(), 13);
         assert!(
             pm.iter()
                 .all(|(_, p)| !p.path.starts_with("/api/admin/") && p.path != "/api/users")

@@ -1,0 +1,313 @@
+import { ComboBox, ScrollView, TextEdit } from "std-widgets.slint";
+import { Label, Studio, Pill, Tick, Input, Symbol } from "design.slint";
+
+export struct ReportData {
+    day:string, project:int, role:int, story:bool, hours:string, activity:string, close:bool,
+    parent-id:string, raw:string, title:string, body:string, checks:string, personal:bool, custom:bool,
+    state:string, status:string, locked:bool, receipt:string, item:string,
+}
+export struct ReportPrefs {
+    role:int, project:int, story:bool, task-id:string, story-id:string, activity:string, hours:string,
+    close:bool, time:string, weekends:bool, holidays:bool, makeup:bool, calendar:string, mail:string, auth:string,
+}
+export struct ReportTemplate {
+    role:int, story:bool, title:string, instruction:string, style:int, sections:[string],
+    discussion:string, request:string, saved:bool,
+}
+// A Slint edit can replace a one-way text binding. Feed server-side changes
+// (lookup, organization, switching days) back without moving the caret on edits.
+component ReportMemo inherits TextEdit {
+    in property <string> value;
+    text: value;
+    changed value => { if self.text!=self.value {self.text=self.value;} }
+}
+component ReportInput inherits Input {
+    in property <string> value;
+    text: value;
+    changed value => { if self.text!=self.value {self.text=self.value;} }
+}
+component ReportTick inherits Tick {
+    in property <bool> value;
+    checked: value;
+    changed value => { if self.checked!=self.value {self.checked=self.value;} }
+}
+component ReportChoice inherits ComboBox {
+    in property <int> value;
+    current-index:value;
+    changed value => { if self.current-index!=self.value {self.current-index=self.value;} }
+}
+component Heading inherits Label {font-weight:700; font-size:16px; height:26px;}
+component Hint inherits Label {font-size:12px; color:Studio.muted;height:20px;}
+component Pad inherits Rectangle {border-radius:16px;background:Studio.paper;border-color:Studio.line;border-width:1px;}
+component TypeSwitch inherits HorizontalLayout {
+    in property <bool> story;
+    in property <bool> locked;
+    callback choose(bool);
+    spacing:3px;
+    for value[i] in ["任务","用户情景"]:Pill{
+        label:value;quiet:root.story!=(i==1);disabled:root.locked;
+        clicked=>{if root.story!=(i==1){root.choose(i==1);}}
+    }
+}
+
+export component DailyView inherits Rectangle {
+    in-out property <ReportData> draft;
+    in-out property <ReportPrefs> prefs;
+    in-out property <ReportTemplate> format;
+    in property <[string]> projects;
+    in property <string> mode;
+    in property <string> notice;
+    in property <string> plan;
+    in property <bool> first;
+    in property <bool> enabled-plan;
+    in property <bool> sending;
+    in property <bool> watching;
+    in-out property <int> edits;
+    private property <bool> compact: self.width<820px;
+    private property <bool> small: self.width<700px;
+    private property <bool> locked: draft.locked || watching || root.offline;
+    in property <bool> offline;
+    private property <bool> busy: watching || sending || offline;
+    private property <[string]> roles:["研发","项目经理","运维"];
+    private property <[string]> activities:["开发","需求","部署"];
+    callback act(string,int);
+    function run(key:string){root.act(key,0);}
+    function dirty(){root.edits+=1;root.draft.status="尚未保存";}
+    VerticalLayout {
+        padding-top:14px;spacing:11px;
+        HorizontalLayout {height:40px;spacing:7px;
+            Label {text: root.first ? "设置工作身份" : root.compact ? "每日填报" : "TFS 每日填报";font-weight:700;font-size:root.compact ? 21px : 24px;}
+            if !root.compact && !root.first: Rectangle {width:root.enabled-plan ? 148px : 82px;height:40px;
+                Rectangle {x:6px;y:7px;width:parent.width - 6px;height:26px;border-radius:13px;background:#e0f2e5;
+                    Label {text:root.plan;color:Studio.green;font-weight:600;horizontal-alignment:center;font-size:12px;}
+                }
+            }
+            Rectangle{horizontal-stretch:1;}
+            if !root.first:Pill {label:root.mode=="today" ? "今日填写" : "返回填写";quiet:root.mode!="today";disabled:root.busy;clicked=>{root.run("today");}}
+            if !root.first:Pill {label:"填报记录";quiet:true;disabled:root.busy;clicked=>{root.run("history");}}
+            if !root.first:Pill {label:"我的模板";quiet:root.mode!="format";disabled:root.busy;clicked=>{root.run("format");}}
+            if !root.first:Pill {label:"填报设置";quiet:root.mode!="prefs";disabled:root.busy;clicked=>{root.run("prefs");}}
+        }
+        if root.watching || root.notice!="":Rectangle {height:34px;background:Studio.mint;border-radius:9px;
+            HorizontalLayout {padding-left:12px;spacing:5px;
+                Label {text:root.notice;color:Studio.green;font-size:13px;horizontal-stretch:1;}
+                if root.watching:Pill {label:"刷新进度";quiet:true;disabled:root.sending;clicked=>{root.run("poll");}}
+                if root.watching:Pill {label:"停止等待";quiet:true;disabled:root.sending;clicked=>{root.run("stop");}}
+            }
+        }
+        if root.mode=="today":VerticalLayout {
+            spacing:10px;
+            HorizontalLayout {spacing:7px;height:36px;
+                if !root.compact:Label{text:"工作身份";font-size:13px;color:Studio.muted;}
+                ReportChoice {model:root.roles;value:root.draft.role;enabled:!root.locked;width:104px;
+                    selected(v)=>{root.draft.role=self.current-index;root.draft.activity=root.activities[self.current-index];root.run("kind");root.dirty();}}
+                ReportChoice {model:root.projects;value:root.draft.project;enabled:!root.busy;horizontal-stretch:1;min-width:90px;
+                    selected(v)=>{root.act("project",self.current-index);}}
+                Pill {label:root.draft.day;glyph:"\u{e787}";disabled:root.busy;clicked=>{root.run("date");}}
+                Pill {label:"今天";disabled:root.busy;clicked=>{root.run("now");}}
+            }
+            work := ScrollView {
+                horizontal-scrollbar-policy:always-off;
+                HorizontalLayout {
+                    width:work.visible-width; height:max(work.visible-height,root.small ? 532px : 472px);spacing:12px;
+                    Pad {width:(work.visible-width - 12px)*0.48;
+                        VerticalLayout {padding:root.small ? 12px : 18px;spacing:10px;
+                            HorizontalLayout {height:25px;
+                                Heading{text:"今日工作内容";}
+                                Hint{text:root.draft.status;horizontal-alignment:right;color:Studio.green;}
+                            }
+                            ReportMemo {vertical-stretch:1;min-height:92px;value:root.draft.raw;wrap:word-wrap;read-only:root.locked;
+                                placeholder-text:"原始工作记录";accessible-label:"原始工作记录";
+                                edited(v)=>{root.draft.raw=v;root.dirty();}}
+                            HorizontalLayout {height:36px;
+                                ReportTick {label:root.small ? "个人模板" : "使用个人模板";value:root.draft.personal;enabled:root.draft.custom && !root.locked;
+                                    toggled(v)=>{root.draft.personal=v;}}
+                                Pill {label:root.small ? "整理内容" : "整理工作内容";disabled:root.locked || root.busy;
+                                    clicked=>{root.run("organize");}}
+                            }
+                            Rectangle {height:1px;background:Studio.line;}
+                            HorizontalLayout {height:36px;
+                                Heading{text:"本次填报";}
+                                TypeSwitch {story:root.draft.story;locked:root.locked;choose(v)=>{root.draft.story=v;root.run("type");root.dirty();}}
+                            }
+                            if !root.draft.story:HorizontalLayout {height:58px;spacing:10px;
+                                VerticalLayout {width:98px;spacing:3px;
+                                    Hint{text:"工时（小时）";}
+                                    ReportInput {value:root.draft.hours;hint:"工时";enabled:!root.locked;edited(v)=>{root.draft.hours=v;root.dirty();}}
+                                }
+                                VerticalLayout {spacing:3px;horizontal-stretch:1;
+                                    Hint{text:"TFS 活动";}
+                                    ReportInput {value:root.draft.activity;hint:"活动类型";enabled:!root.locked;edited(v)=>{root.draft.activity=v;root.dirty();}}
+                                }
+                            }
+                            VerticalLayout {height:59px;spacing:3px;
+                                Hint{text:root.draft.story ? "父级特性" : "父级用户情景";}
+                                HorizontalLayout {spacing:6px;
+                                    ReportInput {value:root.draft.parent-id;hint:"编号或标题";horizontal-stretch:1;enabled:!root.locked;
+                                        edited(v)=>{root.draft.parent-id=v;root.dirty();}accepted=>{root.run("parent");}}
+                                    Pill {label:"查找";disabled:root.busy || root.locked;clicked=>{root.run("parent");}}
+                                }
+                            }
+                            if !root.draft.story:ReportTick {label:"创建后关闭本次任务";value:root.draft.close;enabled:!root.locked;
+                                toggled(v)=>{root.draft.close=v;root.dirty();}}
+                        }
+                    }
+                    Pad {horizontal-stretch:1;
+                        VerticalLayout {padding:root.small ? 12px : 18px;spacing:9px;
+                            HorizontalLayout {height:25px;
+                                Heading{text:"整理结果";}
+                                Hint{text:root.locked ? "只读" : "可直接编辑";horizontal-alignment:right;}
+                            }
+                            Hint{text:"工作项标题";}
+                            ReportInput {value:root.draft.title;hint:"标题";height:37px;enabled:!root.locked;edited(v)=>{root.draft.title=v;root.dirty();}}
+                            Hint{text:"正文";}
+                            ReportMemo {value:root.draft.body;wrap:word-wrap;vertical-stretch:1;min-height:130px;read-only:root.locked;
+                                placeholder-text:"整理后在这里核对内容，也可以直接填写。";accessible-label:"工作内容";edited(v)=>{root.draft.body=v;root.dirty();}}
+                            if root.draft.story:Hint{text:"验收条件（每行一项）";}
+                            if root.draft.story:ReportMemo {height:110px;value:root.draft.checks;wrap:word-wrap;read-only:root.locked;
+                                placeholder-text:"验收条件";edited(v)=>{root.draft.checks=v;root.dirty();}}
+                            if root.draft.receipt!="":Label {text:root.draft.receipt;color:Studio.green;wrap:word-wrap;height:55px;font-size:13px;}
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {height:40px;spacing:8px;
+                Hint{text:root.draft.locked ? "已锁定，避免重复创建" : "手动填报需本人确认";horizontal-stretch:1;}
+                if root.draft.item!="":Pill {label:"查看 TFS #"+root.draft.item;clicked=>{root.run("item");}}
+                if !root.draft.locked:Pill {label:"保存草稿";disabled:root.busy;clicked=>{root.run("save");}}
+                if !root.draft.locked:Pill {label:"核对并创建";primary:true;disabled:root.busy;clicked=>{root.run("review");}}
+                if root.draft.state=="uncertain":Pill {label:"核对结果";disabled:root.busy;clicked=>{root.run("verify");}}
+                if root.draft.state=="close_failed":Pill {label:"仅重试关闭";disabled:root.busy;clicked=>{root.run("close");}}
+            }
+        }
+        if root.mode=="prefs":VerticalLayout {spacing:10px;
+            prefs-view := ScrollView {
+                horizontal-scrollbar-policy:always-off;
+                HorizontalLayout {
+                    width:prefs-view.visible-width;height:max(prefs-view.visible-height,510px);spacing:12px;
+                    Pad {width:(prefs-view.visible-width - 12px)*0.51;
+                        VerticalLayout {spacing:9px;padding:root.small ? 12px : 18px;alignment:start;
+                            Heading{text:"我的工作身份";}
+                            HorizontalLayout {height:35px;spacing:6px;
+                                ReportChoice {model:root.roles;value:root.prefs.role;horizontal-stretch:1;
+                                    selected(v)=>{root.prefs.role=self.current-index;root.prefs.activity=root.activities[self.current-index];}}
+                                TypeSwitch {story:root.prefs.story;choose(v)=>{root.prefs.story=v;}}
+                            }
+                            Hint{text:"所属项目";}
+                            ReportChoice {height:35px;model:root.projects;value:root.prefs.project;enabled:!root.busy;
+                                selected(v)=>{root.act("pref-project",self.current-index);}}
+                            Hint{text:"任务 · 默认父级用户情景";}
+                            HorizontalLayout {height:36px;spacing:5px;
+                                ReportInput {hint:"用户情景编号或标题";value:root.prefs.task-id;edited(t)=>{root.prefs.task-id=t;}horizontal-stretch:1;}
+                                Pill{label:"查找用户情景";disabled:root.busy;clicked=>{root.run("task-parent");}}
+                            }
+                            Hint{text:"用户情景 · 默认父级特性";}
+                            HorizontalLayout {height:36px;spacing:5px;
+                                ReportInput {hint:"特性编号或标题";value:root.prefs.story-id;edited(t)=>{root.prefs.story-id=t;}horizontal-stretch:1;}
+                                Pill{label:"查找特性";disabled:root.busy;clicked=>{root.run("story-parent");}}
+                            }
+                            if !root.prefs.story:HorizontalLayout {height:60px;spacing:10px;
+                                VerticalLayout {width:98px;spacing:4px;
+                                    Hint{text:"工时（小时）";}
+                                    ReportInput {hint:"工时";value:root.prefs.hours;edited(t)=>{root.prefs.hours=t;}}
+                                }
+                                VerticalLayout {spacing:4px;horizontal-stretch:1;
+                                    Hint{text:"TFS 活动";}
+                                    ReportInput {hint:"活动";value:root.prefs.activity;edited(t)=>{root.prefs.activity=t;}}
+                                }
+                            }
+                            if !root.prefs.story:ReportTick {label:"创建后关闭任务";value:root.prefs.close;toggled(b)=>{root.prefs.close=b;}}
+                            HorizontalLayout {height:34px;
+                                Hint {text:root.prefs.auth;horizontal-stretch:1;}
+                                Pill{label:"个人 PAT";disabled:root.busy;clicked=>{root.run("pat");}}
+                            }
+                        }
+                    }
+                    Pad {horizontal-stretch:1;
+                        VerticalLayout {spacing:10px;padding:root.small ? 12px : 18px;alignment:start;
+                            HorizontalLayout {height:28px;
+                                Heading{text:"自动填报";}
+                                Hint{text:root.plan;color:Studio.green;horizontal-alignment:right;}
+                            }
+                            Hint{text:"执行时间（北京时间）";}
+                            HorizontalLayout {height:36px;spacing:6px;
+                                ReportInput {hint:"17:30";value:root.prefs.time;edited(v)=>{root.prefs.time=v;}horizontal-stretch:1;}
+                                Pill {label:"预览日历";disabled:root.busy;clicked=>{root.run("calendar");}}
+                            }
+                            ReportTick {label:"跳过周末";value:root.prefs.weekends;toggled(v)=>{root.prefs.weekends=v;}}
+                            ReportTick {label:"跳过法定节假日";value:root.prefs.holidays;toggled(v)=>{root.prefs.holidays=v;}}
+                            ReportTick {label:"补班日执行";value:root.prefs.makeup;toggled(v)=>{root.prefs.makeup=v;}}
+                            Rectangle {background:Studio.mint;border-radius:10px;height:142px;
+                                Label {x:10px;width:parent.width - 20px;wrap:word-wrap;text:root.prefs.calendar;font-size:13px;}
+                            }
+                            Hint {text:root.prefs.mail;}
+                            Label {text:root.enabled-plan ? "保存有变更的设置后，需重新核对自动计划。" : "先保存设置并确认对应模板，再核对自动创建计划。";font-size:12px;color:Studio.muted;wrap:word-wrap;height:40px;}
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {height:39px;spacing:7px;
+                if !root.first:Pill {label:root.enabled-plan ? "暂停自动填报" : "核对自动计划";disabled:root.busy;clicked=>{root.run(root.enabled-plan ? "pause" : "plan");}}
+                Rectangle{horizontal-stretch:1;}
+                Pill {label:"保存设置";primary:true;disabled:root.busy;clicked=>{root.run("profile");}}
+            }
+        }
+        if root.mode=="format":VerticalLayout {spacing:10px;
+            HorizontalLayout {height:35px;spacing:8px;
+                ReportChoice {model:root.roles;value:root.format.role;enabled:!root.busy;width:110px;selected(v)=>{root.act("template-role",self.current-index);}}
+                TypeSwitch {story:root.format.story;locked:root.busy;choose(v)=>{root.act("template-kind",v ? 1 : 0);}}
+                Hint {text:root.format.saved ? "已确认" : "待确认";horizontal-alignment:right;color:Studio.green;horizontal-stretch:1;}
+                Pill {label:"恢复默认";disabled:root.busy;clicked=>{root.run("default");}}
+            }
+            formats := ScrollView {horizontal-scrollbar-policy:always-off;
+                HorizontalLayout {width:formats.visible-width;height:max(450px,formats.visible-height);spacing:12px;
+                    Pad {width:(formats.visible-width - 12px)*0.42;
+                        VerticalLayout {padding:14px;spacing:10px;
+                            Heading {text:"AI 解析模板";}
+                            ReportMemo {wrap:word-wrap;read-only:true;value:root.format.discussion;vertical-stretch:1;
+                                placeholder-text:"可以粘贴现有格式，或描述每个栏目的来源。生成后可以继续对话调整。";}
+                            ReportMemo {wrap:word-wrap;value:root.format.request;accessible-label:"模板调整要求";placeholder-text:"例如，进度取平台记录，最后加一栏明日计划。";
+                                height:112px;edited(v)=>{root.format.request=v;}}
+                            HorizontalLayout {height:35px;
+                                Pill {label:"清空对话";quiet:true;disabled:root.busy;clicked=>{root.run("clear");}}
+                                Rectangle{horizontal-stretch:1;}
+                                Pill {label:"发送调整";disabled:root.busy;clicked=>{root.run("parse");}}
+                            }
+                        }
+                    }
+                    Pad {horizontal-stretch:1;
+                        VerticalLayout {padding:14px;spacing:8px;
+                            HorizontalLayout {height:35px;
+                                Heading{text:"标题规则";}
+                                ReportChoice {model:["编号","分段","逐行","括号"];value:root.format.style;width:108px;enabled:!root.busy;
+                                    selected(v)=>{root.format.style=self.current-index;root.format.saved=false;}}
+                            }
+                            ReportInput {height:36px;value:root.format.title;hint:"{日期} {项目} {摘要}";enabled:!root.watching;edited(v)=>{root.format.title=v;root.format.saved=false;}}
+                            Hint {text:"可用 {姓名}  {日期}  {项目}  {身份}  {摘要}";}
+                            HorizontalLayout {height:34px;
+                                Heading {text:"栏目与来源";}
+                                Pill {label:"添加栏目";disabled:root.busy || root.format.sections.length>=12;clicked=>{root.act("section",-1);}}
+                            }
+                            parts := ScrollView {horizontal-scrollbar-policy:always-off;vertical-stretch:1;
+                                VerticalLayout {width:parts.visible-width;spacing:5px;alignment:start;
+                                    for part[i] in root.format.sections:HorizontalLayout {
+                                        height:36px;spacing:3px;
+                                        Pill {label:part;horizontal-stretch:1;disabled:root.busy;min-width:70px;clicked=>{root.act("section",i);}}
+                                        Pill {glyph:"\u{e74a}";icon-only:true;label:"上移栏目";disabled:root.busy || i==0;clicked=>{root.act("up",i);}}
+                                        Pill {glyph:"\u{e74d}";icon-only:true;label:"删除栏目";disabled:root.busy || root.format.sections.length<2;clicked=>{root.act("delete",i);}}
+                                    }
+                                }
+                            }
+                            Hint{text:"整理要求";}
+                            ReportMemo {height:78px;wrap:word-wrap;value:root.format.instruction;read-only:root.watching;placeholder-text:"语气、字数、格式等要求";edited(v)=>{root.format.instruction=v;root.format.saved=false;}}
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {height:39px;
+                Hint {text:"仅本人使用，保存前可预览示例。";horizontal-stretch:1;}
+                Pill {label:"预览并确认";primary:true;disabled:root.busy;clicked=>{root.run("preview");}}
+            }
+        }
+    }
+}

@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <symbol id="skill" viewBox="0 0 24 24"><path d="m10 3 2.4 6.5L19 12l-6.6 2.5L10 21l-2.5-6.5L1 12l6.5-2.5ZM19 2v6M16 5h6M20 16v5M17.5 18.5h5"/></symbol>
   <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Z M3 7l9 5 9-5 M12 12v10"/></symbol>
   <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 8.5a2.6 2.6 0 0 1 5 1c0 2-2.5 2-2.5 4 M12 17h.01"/></symbol>
   <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16 M4 12h16"/></symbol>

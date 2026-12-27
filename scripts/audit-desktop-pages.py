@@ -40,7 +40,7 @@ SCREENS = {
     "项目会话": "chat",
     "问答审阅": "qa-review",
     "每日填报": "daily",
-    "日报处理": "job",
+    "Skills 共享": "skills",
     "填报历史": "history",
     "创意工坊": "workshop",
     "主题外观": "themes",
@@ -70,6 +70,8 @@ VARIANTS = {
     "qa-review-detail",
     "delivered",
     "daily-new",
+    "job",
+    "daily-template",
     "trend-day",
 }
 
@@ -329,23 +331,23 @@ def review(ui, role, password, ids, db, captured):
     shot("question", "生成图片")
     preview("qa-edit", "重命名与分组")
     visit("daily-new", "每日填报", "设置工作身份")
-    visit("daily-profile", "设置工作身份", "工时")
-    ui.press_last("保存")
-    ui.expect("填写日报")
-    visit("daily-edit", "填写日报", "原始工作记录")
-    ui.enter(4, "完成交付字段与测试记录核对")
-    ui.press_last("保存草稿")
-    shot("daily", "完成交付字段与测试记录核对")
-    preview("daily-organize", "整理内容")
-    preview("daily-date", "切换日期")
-    preview("daily-template", "编辑填报模板")
-    preview("daily-parent", "查询父项")
-    visit("history", "历史记录", "选择月份")
-    preview("month", "选择月份")
+    shot("daily-profile", "工时")
+    ui.click("保存设置")
+    ui.expect("今日工作内容")
+    editor=next(e for e in ui.edits() if "原始工作记录" in e.Name)
+    editor.GetValuePattern().SetValue("完成交付字段与测试记录核对")
+    ui.click("保存草稿")
+    shot("daily","已保存")
+    shot("daily-edit","整理结果")
+    visit("history", "填报记录", "筛选记录")
+    preview("month", "筛选记录")
     ui.click("每日填报")
-    visit("daily-parse", "AI 解析模板", "描述模板需求")
-    ui.enter(-1, "将记录分为进度和明日计划两栏")
-    visit("job", "解析", "返回填报")
+    visit("daily-template","我的模板","AI 解析模板")
+    editor=next(e for e in ui.edits() if "模板调整要求" in e.Name)
+    editor.GetValuePattern().SetValue("将记录分为进度和明日计划两栏")
+    visit("job", "发送调整", "刷新进度")
+    visit("skills","Skills 共享","分享技能")
+    preview("skills-new","分享技能","生成预览")
     visit("workshop", "创意工坊", "新建作品")
     preview("workshop-mail", "推荐邮件")
     visit("rank", "主题排行", "启用次数")
@@ -500,6 +502,13 @@ def browser_audit(creds, ids, db, out, main):
         tap("#dy-setup-template")
         shot("daily-template", "#dy-template")
 
+    def skills():
+        go()
+        nav("skills","skills","#skill-add")
+        tap(".rail-toggle")
+        shot("icons","body.rail-small")
+        tap(".rail-toggle")
+
     def workshop():
         go()
         nav("workshop", "workshop", "[data-studio-create]")
@@ -572,6 +581,7 @@ def browser_audit(creds, ids, db, out, main):
                     intake,
                     releases,
                     daily,
+                    skills,
                     workshop,
                     personal,
                     story,
