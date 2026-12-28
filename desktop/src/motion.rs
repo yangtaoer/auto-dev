@@ -1,6 +1,6 @@
 //! Bounded login film decoder and a single playback clock for every visible surface.
 //! No rendering work continues when a window is minimized or sent to the tray.
-use crate::{Desk, shell};
+use crate::{Desk, shell, storage::DesktopMotion};
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
 use std::{
     sync::mpsc::{Receiver, SyncSender, sync_channel},
@@ -125,7 +125,9 @@ impl Default for Clock {
     }
 }
 impl Clock {
-    pub fn advance(&mut self, ui: &Desk, now: Instant, reduced: bool, eco: bool) {
+    pub fn advance(&mut self, ui: &Desk, now: Instant, mode: DesktopMotion) {
+        let reduced = mode == DesktopMotion::Still;
+        let eco = mode == DesktopMotion::Eco;
         if now >= self.next_settings {
             self.system = animations_allowed();
             self.next_settings = now + Duration::from_secs(5);

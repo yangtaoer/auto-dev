@@ -167,12 +167,13 @@ export component Ornament inherits Rectangle {
 }
 
 
-// Sample the original high-resolution brand artwork. The source rectangle
-// only excludes its transparent outer padding. Do not animate this component.
+// Rasterized at the actual display scale, with no animated overlay.
 export component BrandMark inherits Image {
-    source:@image-url("../../app/static/brand/autodev-logo.png");
-    source-clip-x:20;source-clip-y:56;source-clip-width:920;source-clip-height:308;
+    source:@image-url("brand.svg");
+    // The SVG renderer already antialiases at physical resolution. Sample
+    // that texture one-to-one without a second bilinear smoothing pass.
     image-fit:contain;
+    image-rendering:pixelated;
 }
 
 export component Label inherits Text {

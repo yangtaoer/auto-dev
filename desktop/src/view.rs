@@ -443,7 +443,10 @@ pub enum Cmd {
     Older(V),
     DesignSent(String),
     Theme(V),
-    Applied(V),
+    Applied {
+        shared: Option<V>,
+        motion: Option<crate::storage::DesktopMotion>,
+    },
 }
 pub fn call(
     method: Method,

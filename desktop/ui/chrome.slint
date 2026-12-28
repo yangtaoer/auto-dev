@@ -36,7 +36,8 @@ export component Garden inherits Rectangle {
         Rectangle {
             height: root.compact ? 54px : root.dense ? 83px : 105px;
             if !root.compact:BrandMark {
-                width:root.dense ? 92px : 112px;height:root.dense ? 31px : 38px;y:7px;
+                // 3:1 at 100%, 125%, 150%, 175% and 200% DPI.
+                width:root.dense ? 96px : 120px;height:self.width/3;y:6px;
             }
             if !root.compact: Label { y: root.dense ? 35px : 44px; height: 42px; font-family: "Segoe UI";
                 text: "AutoDev"; horizontal-alignment: center; color: Studio.ink;

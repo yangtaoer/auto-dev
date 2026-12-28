@@ -196,7 +196,39 @@ impl Default for Preferences {
     }
 }
 
+// Desktop playback belongs to the Windows profile and account scope.
+// Keep the existing booleans on disk, including explicit pause/eco choices
+// made before desktop playback was decoupled from web appearance.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DesktopMotion {
+    Full,
+    Eco,
+    Still,
+}
+
+impl DesktopMotion {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Eco => "eco",
+            Self::Still => "static",
+        }
+    }
+}
 impl Preferences {
+    pub fn motion(&self) -> DesktopMotion {
+        if self.reduced_motion {
+            DesktopMotion::Still
+        } else if self.eco_motion {
+            DesktopMotion::Eco
+        } else {
+            DesktopMotion::Full
+        }
+    }
+    pub fn set_motion(&mut self, mode: DesktopMotion) {
+        self.reduced_motion = mode == DesktopMotion::Still;
+        self.eco_motion = mode == DesktopMotion::Eco;
+    }
     pub fn audible(&self, hour: u32) -> bool {
         self.volume > 0 && (!self.quiet_nights || (8..22).contains(&hour))
     }
@@ -287,6 +319,27 @@ fn cacheable(route: &str) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn desktop_motion_is_full_by_default_and_preserves_per_account_opt_out() {
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        let mut prefs: Preferences = serde_json::from_value(json!({"volume":46})).unwrap();
+        assert_eq!(prefs.motion(), DesktopMotion::Full);
+        for mode in [
+            DesktopMotion::Eco,
+            DesktopMotion::Still,
+            DesktopMotion::Full,
+        ] {
+            prefs.set_motion(mode);
+            assert!(store.save_prefs("1:admin", &prefs));
+            let saved = store.prefs("1:admin");
+            assert_eq!(saved.motion(), mode);
+            assert_eq!(store.prefs("2:pm").motion(), DesktopMotion::Full);
+            assert_eq!(saved.volume, 46);
+        }
+        let old: Preferences =
+            serde_json::from_value(json!({"reduced_motion":true,"eco_motion":true})).unwrap();
+        assert_eq!(old.motion(), DesktopMotion::Still);
+    }
     #[test]
     fn legacy_preferences_and_night_boundaries() {
         let mut p: Preferences =

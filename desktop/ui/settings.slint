@@ -5,7 +5,7 @@ import { Studio, Label, Symbol, Pill } from "design.slint";
 
 export struct DesktopOptions {
     registered: bool, hidden: bool, startup-error: string,
-    tray: bool, has-tray: bool, popup: bool, reduce: bool, eco:bool, limited:bool,
+    tray: bool, has-tray: bool, popup: bool, reduce: bool, eco:bool,
     sound: bool, voice: bool, quiet: bool, volume: int,
 }
 
@@ -139,15 +139,15 @@ export component DesktopSettings inherits Rectangle {
         TravelingLight{width:parent.width - 28px;height:2px;y:0px;rate:root.options.eco ? 0.17 : 0.38;}
         HorizontalLayout{padding:17px;spacing:16px;
             VerticalLayout{spacing:5px;alignment:center;
-                Label{text:"场景动画";font-size:16px;font-weight:700;}
+                Label{text:"本机动画";font-size:16px;font-weight:700;}
                 Label{
-                    text:root.options.reduce ? "本机已减少动效" : root.options.limited ? "账号主题已减少动效" :
-                        !Studio.moving ? "Windows 已关闭动画" : Studio.ready ? "实时 3D  ·  "+Studio.fps+" FPS" : "兼容模式  ·  图集和粒子";
+                    text:root.options.reduce ? "本机已减少动效" : !Studio.moving ? "Windows 已关闭动画" :
+                        (root.options.eco ? "节能动画" : "完整动画") + (Studio.ready ? "  ·  "+Studio.fps+" FPS" : "  ·  兼容模式");
                     font-size:12px;color:Studio.muted;
                 }
             }
             OptionSwitch{label:"节能动画";active:root.options.eco;enabled:Studio.moving;
-                reduced:!Studio.moving;note:"降低刷新频率，保留互动效果";
+                reduced:!Studio.moving;note:root.options.reduce ? "已暂停，关闭减少动态效果可恢复" : "默认完整，开启后降低刷新频率";
                 change(v)=>{root.edit("eco",v);}}
             Pill{label:"打开剧场";glyph:"\u{e740}";height:36px;clicked=>{Studio.open-scene();}}
         }

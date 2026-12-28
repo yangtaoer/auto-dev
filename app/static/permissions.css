@@ -15,3 +15,17 @@ body.mint-workspace .sidebar .sidebar-nav-group:not(:has(.nav-item)){display:non
 body.mint-workspace:not(.mobile-modules,.rail-small) .sidebar .nav-item {grid-template-columns:25px minmax(0,1fr);column-gap:12px}
 body [data-no-access]{display:none!important}
 @media(max-width:560px){#rights-editor form{padding:15px}#rights-editor fieldset{grid-template-columns:minmax(0,1fr)}#rights-editor label{min-height:42px}}
+#rights-editor [data-role-tabs]:not([hidden]){display:flex;align-items:center;gap:5px;padding:4px;background:var(--skin-surface-alt);border-radius:12px;margin:0 0 11px}
+#rights-editor [data-role-choice]{background:transparent;color:var(--skin-muted);border:1px solid transparent;font:inherit;font-size:14px;font-weight:600;padding:8px 15px;border-radius:9px;cursor:pointer;min-height:37px}
+#rights-editor [data-role-choice][aria-pressed="true"]{color:var(--skin-success);background:var(--skin-surface);border-color:var(--skin-line);box-shadow:0 2px 5px #09272112}
+#rights-editor [data-visible-count]{margin-left:auto;color:var(--skin-muted);font-size:12px;padding-right:8px}
+#rights-editor label small{color:var(--skin-muted);font-size:11px;margin-left:auto}
+#rights-editor label:has(small){flex-wrap:wrap}
+#rights-editor form label.unavailable:has(small){opacity:.76}
+#rights-editor footer{flex-wrap:wrap}
+@media(max-width:540px){
+  #rights-editor [data-role-choice]{padding:7px 10px}
+  #rights-editor [data-visible-count]{padding-right:4px}
+  .mobile-modules #view-users .user-toolbar{display:flex;gap:6px;flex-wrap:wrap}
+  .mobile-modules #view-users .user-toolbar .btn{flex:1 1 auto;padding-inline:9px;min-height:39px;white-space:nowrap}
+}

@@ -93,6 +93,12 @@ CREATE TABLE IF NOT EXISTS users (
     permission_revision INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS role_menus (
+    role TEXT PRIMARY KEY CHECK(role IN ('admin','pm')),
+    disabled TEXT NOT NULL DEFAULT '[]',
+    revision INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS user_emails (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -753,8 +759,9 @@ def json_value(value: str | None, fallback: Any) -> Any:
 def public_user(user: dict[str, Any]) -> dict[str, Any]:
     result = {key: user[key] for key in ("id", "username", "display_name", "email", "role", "active")}
     result["active"] = bool(result["active"])
-    from .access import capabilities
+    from .access import capabilities, can_manage_roles
     result["permissions"] = capabilities(user)
+    result["can_manage_role_menus"] = can_manage_roles(user)
     result["permission_revision"] = user.get("permission_revision",0)
     result["qa_local_access"] = bool(user.get("qa_local_access"))
     configured = rows(
@@ -799,8 +806,9 @@ def get_session_user(token: str | None) -> dict[str, Any] | None:
         return None
     token_hash = sha256(token.encode()).hexdigest()
     user = row(
-        """SELECT u.*, s.expires_at AS session_expires_at
+        """SELECT u.*, s.expires_at AS session_expires_at, r.disabled AS role_hidden
            FROM sessions s JOIN users u ON u.id=s.user_id
+           LEFT JOIN role_menus r ON r.role=u.role
            WHERE s.token_hash=? AND (s.expires_at='' OR s.expires_at>?) AND u.active=1""",
         (token_hash, utc_now()),
     )

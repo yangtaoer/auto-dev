@@ -4,7 +4,7 @@ use crate::{
     Desk, StudioData, StudioDraft, StudioEntry, StudioMessage,
     api::{Api, Error},
     skin,
-    storage::Session,
+    storage::{DesktopMotion, Session},
     view::*,
 };
 use reqwest::Method;
@@ -510,8 +510,11 @@ impl Room {
         ui.set_room_studio(data);
     }
 
-    fn appearance(&self, actor: &Session) -> Cmd {
+    fn appearance(&self, actor: &Session, mode: DesktopMotion) -> Cmd {
         let prefs = &actor.appearance;
+        let font = prefs["font_size"].as_str().unwrap_or("normal").to_owned();
+        let density = prefs["density"].as_str().unwrap_or("compact").to_owned();
+        let web_motion = prefs["motion"].as_str().unwrap_or("full").to_owned();
         let id = s(prefs, "theme_id");
         let id = if id.is_empty() {
             "mint-garden".into()
@@ -520,34 +523,58 @@ impl Room {
         };
         form(
             "外观设置",
-            "同步网页端与桌面端。Windows 减少动效选项优先。",
+            "字号和密度随账号同步。动画仅在本机生效，默认完整，遵循 Windows 动画设置。",
             "保存设置",
             vec![
                 select(
                     "font",
                     "字号",
                     choices(&[("normal", "标准"), ("large", "大号")]),
-                    &s(prefs, "font_size"),
+                    &font,
                 ),
                 select(
                     "density",
                     "信息密度",
                     choices(&[("compact", "紧凑"), ("comfortable", "舒适")]),
-                    &s(prefs, "density"),
+                    &density,
                 ),
                 select(
                     "motion",
-                    "动画",
-                    choices(&[("full", "完整"), ("reduced", "减少"), ("static", "静态")]),
-                    &s(prefs, "motion"),
+                    "本机动画",
+                    choices(&[("full", "完整"), ("eco", "节能"), ("static", "静态")]),
+                    mode.key(),
                 ),
             ],
             move |f| {
+                let selected = match f.string("motion").as_str() {
+                    "full" => DesktopMotion::Full,
+                    "eco" => DesktopMotion::Eco,
+                    "static" => DesktopMotion::Still,
+                    _ => return Err("请选择动画模式".into()),
+                };
+                let size = f.string("font");
+                let spacing = f.string("density");
+                if size == font && spacing == density {
+                    return Ok(if selected == mode {
+                        Cmd::None
+                    } else {
+                        Cmd::Applied {
+                            shared: None,
+                            motion: Some(selected),
+                        }
+                    });
+                }
+                // The appearance endpoint requires all four fields. A desktop
+                // setting must never be copied into the account motion value.
+                let motion = (selected != mode).then_some(selected);
                 Ok(call(
                     Method::PUT,
                     "/api/me/appearance",
-                    json!({"theme_id":id,"font_size":f.string("font"),"density":f.string("density"),"motion":f.string("motion")}),
-                    |v| Cmd::Applied(v["appearance"].clone()),
+                    json!({"theme_id":id,"font_size":size,"density":spacing,"motion":web_motion}),
+                    move |v| Cmd::Applied {
+                        shared: Some(v["appearance"].clone()),
+                        motion,
+                    },
                 ))
             },
         )
@@ -569,7 +596,14 @@ impl Room {
         ui.set_artist(Default::default());
         design(id).go()
     }
-    pub fn action(&mut self, ui: &Desk, key: &str, n: i32, actor: &Session) -> Result<Cmd, String> {
+    pub fn action(
+        &mut self,
+        ui: &Desk,
+        key: &str,
+        n: i32,
+        actor: &Session,
+        mode: DesktopMotion,
+    ) -> Result<Cmd, String> {
         let idx = n as usize;
         let d = &self.data["design"];
         let owned = yes(d, "can_edit");
@@ -583,7 +617,7 @@ impl Room {
             "new" if actor.can("design") => gallery("new").go(),
             "mine" if actor.can("workshop") => studio().go(),
             "open" if actor.can("workshop") => design(&s(&self.data["items"][idx], "id")).go(),
-            "appearance" if actor.can("wallpaper") => self.appearance(actor),
+            "appearance" if actor.can("wallpaper") => self.appearance(actor, mode),
             "system" | "public" | "owned" if actor.can("wallpaper") => gallery(key).go(),
             "ranking" | "history" if actor.can("workshop") => usage(key).go(),
             "mail" => save(
@@ -609,8 +643,9 @@ impl Room {
                             s(&t, "name")
                         ),
                         "确认使用",
-                        call(Method::PUT, "/api/me/appearance", body, |v| {
-                            Cmd::Applied(v["appearance"].clone())
+                        call(Method::PUT, "/api/me/appearance", body, |v| Cmd::Applied {
+                            shared: Some(v["appearance"].clone()),
+                            motion: None,
                         }),
                     )
                 } else {

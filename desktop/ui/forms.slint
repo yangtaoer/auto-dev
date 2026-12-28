@@ -176,6 +176,7 @@ export component Sheet inherits Rectangle {
     callback cancel();
     private property <bool> task: fields.length > 1 && fields[0].group == "ticket";
     private property <bool> account:(fields.length==5 || fields.length==7) && fields[0].group=="account";
+    private property <bool> role-menus:fields.length>0 && fields[0].group=="role-menu";
     private property <bool> ledger: fields.length>=6 && fields[0].group=="ledger";
     private property <bool> reading:fields.length>0 && fields[0].kind=="read";
     private property <bool> compact:fields.length<3 && !reading && !task;
@@ -229,7 +230,19 @@ export component Sheet inherits Rectangle {
                         alignment: start; width: form-scroll.visible-width - 12px; spacing: 13px;
                         if root.ledger: LedgerFilter {fields <=> root.fields;}
                         if root.account:AccountFields {fields <=> root.fields;}
-                        if !root.account && !root.ledger && !root.task:VerticalLayout {
+                        if root.role-menus:Rectangle{
+                            height:ceil(root.fields.length/2)*55px;
+                            for entry[i] in root.fields:Tick{
+                                y:floor(i/2)*55px;
+                                x:mod(i,2)*(parent.width+10px)/2;
+                                width:(parent.width - 10px)/2;height:48px;
+                                boxed:true;label:entry.label;checked:entry.checked;
+                                enabled:entry.hint!="locked" && !root.sending;
+                                opacity:self.enabled ? 1 : 0.71;
+                                toggled(v)=>{entry.checked=v;}
+                            }
+                        }
+                        if !root.role-menus && !root.account && !root.ledger && !root.task:VerticalLayout {
                         spacing:13px;
                         for field in root.fields: VerticalLayout {
                             spacing: 6px;
@@ -248,6 +261,8 @@ export component Sheet inherits Rectangle {
                             }
                             if field.kind == "bool": Tick {
                                 boxed: true; label: field.label; checked: field.checked;
+                                enabled:field.group!="role-hidden";
+                                opacity:self.enabled ? 1 : 0.64;
                                 toggled(value) => { field.checked = value; }
                             }
                             if field.kind == "choice": ChoiceField {

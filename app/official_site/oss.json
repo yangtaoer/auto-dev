@@ -15,16 +15,16 @@
     "assets/tour-delivery.webp": "34edc088a2aeeb17523d2d433415f80a7ae7678121606eb0fc325cd7f5fcf900",
     "assets/tour-desktop.webp": "ab6a56f6d22400a71c0beb2b9e85b0efc6bd58755c4b25d2e97bdd7ea29bb07d",
     "assets/tour-submit.webp": "c721f920c786cc5c00eec4ef8e6b03f1f91b84cb035887fb377cb514a9c11715",
-    "assets/windows-qa.webp": "0655f6c79bfdbedc5716c8e22cbf2e26d8aff2656d170831b969a78c60efbc2d",
-    "assets/windows-settings.webp": "7ca8097da9e7891fce604cbc08e00561f64e63eeb41821ddafd692fe6ba8cdbc",
-    "assets/windows-stories.webp": "ae9f9d476313c114b6ed247e3c3d5b78ce9da8dbc523295cae5837a81bbbfab5",
-    "assets/windows-update.webp": "8b837036d2f0cbf6a5d55c6c77b642d58f6b7a5a57c4e3f6d1541a632771de2e",
-    "assets/windows-workspace.webp": "a4b6eec3e2f2181b939a7c11a5a5d6f9b56062ef8c2355469686f02c4db3922f",
-    "downloads/AutoDev-1.0-Beta.118-HarmonyOS-unsigned.hap": "ffba25441f6fabe561165daf54e472681638a72dc29cd01b61d9896599260c7f",
-    "downloads/AutoDev-1.0-Beta.118-iOS-Source.zip": "789f82cf65529187f4a0004fa4fa86c75cdd1c81eb4f44be33f941375280a5d0",
+    "assets/windows-qa.webp": "a628ce8120504673e54548a738e340ec2a619607a061fbc0a2ef86dafab9ed82",
+    "assets/windows-settings.webp": "8bec4c209541fa4cb8e65bad2e8253af63e3798984bb45d6b7723c16e6d644f2",
+    "assets/windows-stories.webp": "d154f37f06f7d12b84780271af2ad4071704cd9783f2afd002f369f2cbc0dd90",
+    "assets/windows-update.webp": "52964a2cf84a6c9546a710e310b5c84bacfceceb1e7b4ff0f7f917719d181b8a",
+    "assets/windows-workspace.webp": "6401947d9ffd366f5140029ecb208f7edd45c0059610812e242c5ab5806af2b0",
+    "downloads/AutoDev-1.0-Beta.119-HarmonyOS-unsigned.hap": "7be84d623435ea47f79a53b36f9e634afd7ca21d42d5eeec04a830302229b214",
+    "downloads/AutoDev-1.0-Beta.119-iOS-Source.zip": "33528a8586dd4a1f330eb2b88568ea98ea65d66307dd549a9a870fb5c5860a02",
     "downloads/AutoDev-iOS-Web-App.mobileconfig": "a2d197fda3e65377feb4bd3c7d17c971809002f5003a2ed0925986f700e8e1c8",
     "official.css": "7b84478d9a96ef8aaa7de20108a58821408120170d1e0ea07bf0d76ce0afd1af",
     "official.js": "af482e0fb197f87a873f25280322a826cf31a419ff014dcdc70299b8c42983ad"
   },
-  "source": "7669ed413ee80fe4570147d3d1b120794ef41689871f27f5dec29fb87f2f0120"
+  "source": "a6fd7b468c0c23c02a970bcab05a12a2f3a7b3b02469942fc6073ab07a502b86"
 }

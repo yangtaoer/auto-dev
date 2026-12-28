@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 94 1023 341" width="960" height="320">
+  <!-- Static AutoDev lockup symbol. Coordinates follow the approved
+       design/brand/autodev-logo-source.png. All facets use one silhouette. -->
+  <defs>
+    <linearGradient id="sun" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#e7481b"/><stop offset=".56" stop-color="#ff6620"/><stop offset="1" stop-color="#ec4b1d"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#106265"/><stop offset="1" stop-color="#0c5054"/>
+    </linearGradient>
+    <path id="bracket" d="M64 214 127 152 C136 143 151 143 160 153 S168 177 159 186 L73 272 158 355 C168 365 167 380 158 389 S134 398 124 388 L24 290 C14 280 14 264 24 254 Z"/>
+    <clipPath id="cap"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#bracket"/></clipPath>
+    <clipPath id="ribbon">
+      <path fill-rule="evenodd" clip-rule="evenodd" d="
+        M526 212 586 151 C621 115 659 96 706 96
+        C797 96 869 172 869 266 C869 358 797 433 710 433
+        C650 433 617 404 579 368 L526 321 472 376
+        C434 415 392 433 344 433 C253 433 183 359 183 267
+        C183 172 253 96 344 96 C395 96 436 119 472 157 Z
+        M469 270 421 222 C395 196 373 178 344 178
+        C296 178 258 219 258 268 C258 318 297 357 344 357
+        C375 357 397 341 425 314 Z
+        M582 270 632 219 C657 193 680 178 709 178
+        C756 178 793 220 793 268 C793 317 757 357 709 357
+        C680 357 657 343 632 320 Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#cap)">
+    <path fill="url(#sun)" d="M12 140H172V401H12Z"/>
+    <path fill="#e9a524" d="M45 194 116 265 174 191V136H99Z"/>
+    <path fill="url(#teal)" d="M33 360 110 282 172 346V403H87Z"/>
+  </g>
+  <g transform="translate(1051 541) rotate(180)" clip-path="url(#cap)">
+    <path fill="url(#sun)" d="M12 140H172V401H12Z"/>
+    <path fill="#e9a524" d="M45 194 116 265 174 191V136H99Z"/>
+    <path fill="url(#teal)" d="M33 360 110 282 172 346V403H87Z"/>
+  </g>
+  <g clip-path="url(#ribbon)">
+    <path fill="url(#sun)" d="M180 90H875V437H180Z"/>
+    <path fill="#ed541c" d="M250 106 332 176 465 144 411 82H292Z"/>
+    <path fill="#c53d19" d="M245 103 267 117 374 185 258 261 214 207Z"/>
+    <path fill="#eaa524" d="M178 247 258 187 269 111 179 155Z"/>
+    <path fill="#302d2b" d="M185 241 258 187 262 273 279 326Z"/>
+    <path fill="#eeab27" d="M242 397 303 272 410 326 328 386 245 411Z"/>
+    <path fill="#c53c19" d="M240 400 360 365 Q449 362 504 353 L396 445 274 439Z"/>
+    <path fill="#edab26" d="M460 145 536 196 483 268Z"/>
+    <path fill="#e4481e" d="M532 196 673 171 590 278 539 250Z"/>
+    <path fill="#c53c19" d="M570 257 636 323 600 385Z"/>
+    <path fill="url(#teal)" d="M469 270 526 212 570 257 604 376 618 411 526 327Z"/>
+    <path fill="#cd411b" d="M664 173 766 94 848 155 812 213 749 196Z"/>
+    <path fill="#eead28" d="M755 197 812 213 792 297 741 229Z"/>
+    <path fill="#302d2b" d="M812 213 843 164 883 215 869 276Z"/>
+    <path fill="#e6491e" d="M619 419 735 354 818 389 762 448 673 444Z"/>
+    <path fill="#302d2b" d="M717 350 790 285 813 391Z"/>
+  </g>
+</svg>

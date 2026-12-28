@@ -212,7 +212,7 @@
       <section class="view" id="view-users">
         <div class="account-registry">
           <div class="section-heading"><h2>账号列表 <small id="user-count"></small></h2>
-            <div class="user-toolbar"><button type="button" class="btn btn-secondary" data-pat-open>我的 PAT 设置</button><button class="btn btn-primary" id="new-user">＋ 新建账号</button></div>
+            <div class="user-toolbar">{% if user.can_manage_role_menus %}<button type="button" class="btn btn-secondary" data-role-menus>角色菜单</button>{% endif %}<button type="button" class="btn btn-secondary" data-pat-open>我的 PAT 设置</button><button class="btn btn-primary" id="new-user">＋ 新建账号</button></div>
           </div>
           <div class="user-filters">
             <input type="search" id="user-search" placeholder="搜索姓名、账号或邮箱" aria-label="搜索账号">

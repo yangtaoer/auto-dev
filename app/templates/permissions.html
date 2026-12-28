@@ -2,7 +2,16 @@
 <dialog id="rights-editor" aria-labelledby="rights-name">
   <form>
     <h2 id="rights-name">菜单与操作权限</h2>
-    <p>勾选允许使用的功能，关闭主入口会一并暂停下级操作。关闭每日填报会暂停已启用的自动计划。</p>
+    <div class="rights-caption">
+      {% if user.can_manage_role_menus %}
+      <div data-role-tabs role="group" aria-label="选择角色" hidden>
+        <button type="button" data-role-choice="pm" aria-pressed="true">项目经理</button>
+        <button type="button" data-role-choice="admin" aria-pressed="false">管理员</button>
+        <span data-visible-count aria-live="polite"></span>
+      </div>
+      {% endif %}
+    <p data-policy-note>勾选允许使用的功能，关闭主入口会一并暂停下级操作。关闭每日填报会暂停已启用的自动计划。</p>
+    </div>
     <div data-permissions></div>
     <div role="alert"></div>
     <footer><button type="button" class="btn btn-ghost" data-dismiss>取消</button><button type="submit" class="btn btn-primary">保存权限</button></footer>

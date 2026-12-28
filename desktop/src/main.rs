@@ -33,7 +33,7 @@ use std::{
     sync::mpsc::{Sender, channel},
     time::{Duration, Instant},
 };
-use storage::{Preferences, Session, Store, Vault};
+use storage::{DesktopMotion, Preferences, Session, Store, Vault};
 use tokio::runtime::Runtime;
 use view::*;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
@@ -841,22 +841,50 @@ impl App {
             }
             Cmd::Folder(path) => shell::folder(&path),
             Cmd::Theme(item) => self.try_theme(id, item),
-            Cmd::Applied(settings) => {
-                if let Some(s) = self.session.as_mut() {
-                    s.appearance = settings;
-                    if s.remembered {
-                        self.vault.save(s);
+            Cmd::Applied { shared, motion } => {
+                w.close_form();
+                let changed = shared.is_some();
+                if let Some(settings) = shared {
+                    if let Some(s) = self.session.as_mut() {
+                        s.appearance = settings;
+                        if s.remembered {
+                            self.vault.save(s);
+                        }
                     }
-                }
-                self.dress(None);
-                if let Some(actor) = &self.session {
-                    for w in self.windows.values() {
-                        if !w.ui.get_room_studio().mode.is_empty() {
-                            w.room.paint(&w.ui, actor);
+                    self.dress(None);
+                    if let Some(actor) = &self.session {
+                        for w in self.windows.values_mut() {
+                            if !w.ui.get_room_studio().mode.is_empty() {
+                                w.room.paint(&w.ui, actor);
+                            }
                         }
                     }
                 }
-                w_message(&mut self.windows, id, "外观已应用，偏好已同步");
+                let mut text = if changed {
+                    "外观已应用，偏好已同步"
+                } else {
+                    "本机动画设置已保存"
+                };
+                if let Some(mode) = motion
+                    && let Some(actor) = self.session.as_ref()
+                {
+                    let mut prefs = self.prefs.clone();
+                    prefs.set_motion(mode);
+                    if self.store.save_prefs(&actor.scope(), &prefs) {
+                        self.prefs = prefs;
+                        self.paint_settings();
+                        if changed {
+                            text = "外观已同步，动画设置仅保存在本机";
+                        }
+                    } else {
+                        text = if changed {
+                            "外观已同步，但本机动画设置保存失败"
+                        } else {
+                            "本机动画设置保存失败，请检查可用空间"
+                        };
+                    }
+                }
+                w_message(&mut self.windows, id, text);
             }
             Cmd::CancelDownload(n) => {
                 if let Some(d) = self.downloads.get_mut(n) {
@@ -966,7 +994,6 @@ impl App {
             quiet: prefs.quiet_nights,
             reduce: prefs.reduced_motion,
             eco: prefs.eco_motion,
-            limited: self.skin.limited(),
         };
         for w in self.windows.values() {
             w.ui.set_options(settings.clone());
@@ -1005,8 +1032,16 @@ impl App {
             "volume" => prefs.volume = value.clamp(0, 100) as u8,
             "popup" => prefs.popup = enabled,
             "voice" => prefs.voice = enabled,
-            "reduce" => prefs.reduced_motion = enabled,
-            "eco" => prefs.eco_motion = enabled,
+            "reduce" => prefs.set_motion(if enabled {
+                DesktopMotion::Still
+            } else {
+                DesktopMotion::Full
+            }),
+            "eco" if prefs.motion() != DesktopMotion::Still => prefs.set_motion(if enabled {
+                DesktopMotion::Eco
+            } else {
+                DesktopMotion::Full
+            }),
             "tray" if self.tray.is_some() => prefs.tray = enabled,
             _ => return,
         }
@@ -1119,7 +1154,10 @@ impl App {
             self.command(
                 id,
                 call(reqwest::Method::PUT, "/api/me/appearance", values, |r| {
-                    Cmd::Applied(r["appearance"].clone())
+                    Cmd::Applied {
+                        shared: Some(r["appearance"].clone()),
+                        motion: None,
+                    }
                 }),
             );
         }
@@ -1308,12 +1346,7 @@ impl App {
         }
         let frame_time = Instant::now();
         for (&id, w) in &mut self.windows {
-            w.clock.advance(
-                &w.ui,
-                frame_time,
-                self.prefs.reduced_motion || self.skin.limited(),
-                self.prefs.eco_motion,
-            );
+            w.clock.advance(&w.ui, frame_time, self.prefs.motion());
             if !w.hooked
                 && let Some(hwnd) = shell::handle(w.ui.window())
             {
@@ -1890,10 +1923,13 @@ impl App {
                 if w.ui.get_room_studio().mode.is_empty() {
                     return;
                 }
-                match w
-                    .room
-                    .action(&w.ui, &key, n, self.session.as_ref().unwrap())
-                {
+                match w.room.action(
+                    &w.ui,
+                    &key,
+                    n,
+                    self.session.as_ref().unwrap(),
+                    self.prefs.motion(),
+                ) {
                     Ok(next) => {
                         if key == "revision" {
                             let photos = w.room.pictures();

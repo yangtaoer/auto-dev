@@ -203,9 +203,6 @@ impl Theme {
             |key: &str, default: &str| self.settings[key].as_str().unwrap_or(default).to_string();
         json!({"theme_id":t["id"],"motion":get("motion","full"),"density":get("density","compact"),"font_size":get("font_size","normal")})
     }
-    pub fn limited(&self) -> bool {
-        matches!(self.settings["motion"].as_str(), Some("static" | "reduced"))
-    }
 }
 pub struct Resources {
     pub theme: V,

@@ -92,6 +92,63 @@ pub fn flags(ui: &Desk, user: &Session) {
     ui.set_may_theme(user.can("wallpaper"));
     ui.set_is_admin(user.admin);
 }
+pub fn role_menus() -> Cmd {
+    form(
+        "角色菜单",
+        "选择角色后勾选要显示的菜单。个人账号的额外限制会保留。",
+        "配置菜单",
+        vec![select(
+            "role",
+            "选择角色",
+            choices(&[("pm", "项目经理"), ("admin", "管理员")]),
+            "pm",
+        )],
+        |a| {
+            let role = a.required("role", "角色")?;
+            let path = format!("/api/admin/roles/{role}/menus");
+            Ok(get(path.clone(), move |policy| {
+                let mut keys = Vec::new();
+                let fields = arr(policy, "items")
+                    .iter()
+                    .map(|r| {
+                        let key = s(r, "key");
+                        let mut label = s(r, "label");
+                        let locked = yes(r, "locked");
+                        if locked {
+                            label.push_str("  ·  始终保留");
+                        } else {
+                            keys.push(key.clone());
+                        }
+                        check(&key, label, yes(r, "enabled"))
+                            .group("role-menu")
+                            .hint(if locked { "locked" } else { "" })
+                    })
+                    .collect();
+                let revision = policy["revision"].clone();
+                let target = path.clone();
+                let name = s(policy, "name");
+                let count = s(policy, "count");
+                form(
+                    &format!("{name} · 角色菜单"),
+                    &format!(
+                        "勾选显示，取消勾选将停用对应功能。影响当前 {count} 个账号及以后加入此角色的账号。隐藏每日填报会暂停自动计划。"
+                    ),
+                    "保存角色菜单",
+                    fields,
+                    move |answers| {
+                        let disabled: Vec<_> = keys.iter().filter(|k| !answers.on(k)).collect();
+                        Ok(save(
+                            reqwest::Method::PUT,
+                            target.clone(),
+                            serde_json::json!({"revision":revision,"disabled":disabled}),
+                        ))
+                    },
+                )
+            }))
+        },
+    )
+}
+
 pub fn permissions(users: &Value, actor: &Session) -> Cmd {
     let choices: Choices = arr(users, "users")
         .iter()
@@ -122,15 +179,21 @@ pub fn permissions(users: &Value, actor: &Session) -> Cmd {
         |a| {
             let path = format!("/api/users/{}/permissions", a.required("account", "账号")?);
             Ok(get(path.clone(), move |policy| {
-                let keys: Vec<String> = arr(policy, "items").iter().map(|i| s(i, "key")).collect();
+                let keys: Vec<String> = arr(policy, "items")
+                    .iter()
+                    .filter(|i| !yes(i, "inherited"))
+                    .map(|i| s(i, "key"))
+                    .collect();
                 let fields = arr(policy, "items")
                     .iter()
                     .map(|r| {
-                        check(
-                            &s(r, "key"),
-                            line([s(r, "group"), s(r, "label")]),
-                            yes(r, "enabled"),
-                        )
+                        let mut label = line([s(r, "group"), s(r, "label")]);
+                        if yes(r, "inherited") {
+                            label.push_str("  ·  角色已隐藏");
+                            check(&s(r, "key"), label, false).group("role-hidden")
+                        } else {
+                            check(&s(r, "key"), label, yes(r, "enabled"))
+                        }
                     })
                     .collect();
                 let revision = policy["revision"].clone();

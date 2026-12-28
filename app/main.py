@@ -96,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.118",
+    version="1.0-Beta.119",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -1673,6 +1673,17 @@ def sync_runner_projects(payload: RunnerProjectSync) -> dict:
     }
 
 
+@app.get("/api/admin/roles/{role}/menus")
+def read_role_menus(role: str, response: Response, actor: Annotated[dict, Depends(admin_user)]):
+    response.headers["Cache-Control"]="private, no-store"
+    return access.role_policy(actor,role)
+
+
+@app.put("/api/admin/roles/{role}/menus")
+def write_role_menus(role: str, payload: access.Change, actor: Annotated[dict, Depends(admin_user)]):
+    return access.role_policy(actor,role,payload)
+
+
 @app.get("/api/users/{user_id}/permissions")
 def read_permissions(user_id: int, response: Response, actor: Annotated[dict, Depends(admin_user)]):
     target=row("SELECT * FROM users WHERE id=?", (user_id,))
@@ -1717,22 +1728,23 @@ def create_user(payload: UserInput, user: Annotated[dict, Depends(admin_user)]) 
 
 
 @app.get("/api/users")
-def list_users(response: Response, _: Annotated[dict, Depends(admin_user)]) -> dict:
+def list_users(response: Response, actor: Annotated[dict, Depends(admin_user)]) -> dict:
     response.headers["Cache-Control"] = "private, no-store"
     credentials = {}
     for item in rows("SELECT owner_id,suffix,updated_at FROM story_credentials ORDER BY updated_at DESC"):
         suffix = item["suffix"] if len(item["suffix"]) == 4 else ""
         credentials.setdefault(item["owner_id"], []).append(
             {"masked": "•••• •••• " + (suffix or "••••"), "updated_at": item["updated_at"]})
-    users = rows("""SELECT u.*, coalesce(r.tasks,0) tasks, coalesce(r.delivered,0) delivered,
+    users = rows("""SELECT u.*, m.disabled AS role_hidden, coalesce(r.tasks,0) tasks, coalesce(r.delivered,0) delivered,
                       r.latest AS last_request_at, coalesce(s.stories,0) stories
-               FROM users u LEFT JOIN (
+               FROM users u LEFT JOIN role_menus m ON m.role=u.role LEFT JOIN (
                 SELECT requester_id,count(*) tasks,sum(status='delivered') delivered,max(created_at) latest
                 FROM visible_delivery_requests GROUP BY requester_id
                ) r ON r.requester_id=u.id LEFT JOIN (
                 SELECT owner_id,count(created_item) stories FROM story_drafts GROUP BY owner_id
                ) s ON u.id=s.owner_id ORDER BY u.role,u.display_name""")
-    return {"users": [{**public_user(u), "created_at": u["created_at"], "last_request_at": u["last_request_at"],
+    return {"can_manage_role_menus": access.can_manage_roles(actor),
+            "users": [{**public_user(u), "created_at": u["created_at"], "last_request_at": u["last_request_at"],
                        "tasks": u["tasks"], "delivered": u["delivered"], "stories": u["stories"],
                        "pats": credentials.get(u["id"], [])} for u in users]}
 
@@ -1761,14 +1773,20 @@ def update_user(user_id: int, payload: UserUpdateInput, actor: Annotated[dict, D
         "role": payload.role,
         "active": int(payload.active),
     }
-    if payload.role != existing["role"]:
-        fields["permission_revision"]=existing["permission_revision"]+1
     if payload.password:
         fields["password_hash"] = hash_password(payload.password)
     if payload.qa_local_access is not None:
         fields["qa_local_access"] = int(payload.qa_local_access)
     now = utc_now()
     with transaction() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        latest = conn.execute("SELECT role,permission_revision FROM users WHERE id=?", (user_id,)).fetchone()
+        if not latest or latest["permission_revision"] != existing["permission_revision"]:
+            raise HTTPException(409,"权限或角色已更新，请重新打开。")
+        if payload.role != latest["role"]:
+            fields["permission_revision"] = latest["permission_revision"]+1
+            if "daily" in access.role_hidden({"role":payload.role}):
+                conn.execute("UPDATE daily_profiles SET enabled=0,approval='{}',revision=revision+1 WHERE owner_id=?", (user_id,))
         try:
             conn.execute(
                 f"UPDATE users SET {','.join(f'{key}=?' for key in fields)} WHERE id=?",

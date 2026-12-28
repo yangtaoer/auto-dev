@@ -44,6 +44,9 @@ fn account_list(role: String, state: String, pat: String) -> Page {
                 |a| Ok(account_list(a.string("role"), a.string("state"), a.string("pat")).go()),
             ),
         );
+        if yes(v, "can_manage_role_menus") {
+            p.btn("角色菜单", crate::navigation::role_menus());
+        }
         p.btn("菜单权限", crate::navigation::permissions(v, actor));
         if !role.is_empty() || !state.is_empty() || !pat.is_empty() {
             p.btn("清空条件", users().go());

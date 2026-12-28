@@ -1,4 +1,4 @@
-"""Roles are the upper bound. A user's explicit restrictions only remove rights.
+"""Role menus and personal restrictions can only remove existing rights.
 
 All clients share the same policy. Old accounts inherit their former role without
 backfilling customer data. Every request resolves the latest user row.
@@ -78,6 +78,7 @@ PREFIX = {
     "/api/admin/project-experiences": "experiences",
     "/api/admin/model-settings": "models",
     "/api/users": "users",
+    "/api/admin/roles": "users",
     "/api/projects": "projects",
     "/api/mobile/projects": "projects",
     "/api/system-releases": "system-releases",
@@ -111,10 +112,160 @@ def denied(user):
     return set(FEATURES)
 
 
+# Only navigation roots are role-configurable. Existing account permissions
+# still govern the operations below each root. Account management itself is
+# retained for administrators so they can always restore a hidden menu.
+ROLE_NAMES = {"admin": "管理员", "pm": "项目经理"}
+MENUS = {
+    "dashboard": "任务总览",
+    "requests": "交付记录",
+    "system-releases": "系统发版",
+    "requirements": "需求助手",
+    "daily": "每日填报",
+    "project-qa": "系统问答",
+    "projects": "自主项目",
+    "experiences": "项目经验",
+    "analytics": "统计看板",
+    "users": "账号管理",
+    "models": "研发设置",
+    "workshop": "创意工坊",
+    "skills": "技能共享",
+    "submit": "发起任务",
+    "wallpaper": "主题外观",
+}
+
+
+def menu_keys(role):
+    if role not in ROLE_NAMES:
+        raise HTTPException(404, "未找到该角色。")
+    return [k for k in MENUS if role == "admin" or k not in ADMIN]
+
+
+def role_hidden(user):
+    # Sessions and listings already include this column. Raw user records
+    # (for example the login response) must resolve the same policy.
+    if "role_hidden" in user:
+        data = user["role_hidden"]
+    else:
+        from .db import row
+
+        policy = row("SELECT disabled FROM role_menus WHERE role=?", (user["role"],))
+        data = policy["disabled"] if policy else None
+    return denied({"disabled_features": data}) & (MENUS.keys() - {"users"})
+
+
+def role_blocks(user):
+    hidden = role_hidden(user)
+    return hidden | {child for child, parent in PARENT.items() if parent in hidden}
+
+
+def can_manage_roles(actor):
+    # Role restrictions apply to this admin's own work, but don't remove
+    # the ability to restore the role. Delegated account managers cannot
+    # edit a whole role or lift their individual restrictions.
+    return actor["role"] == "admin" and not denied(actor)
+
+
+def _policy(c, role):
+    keys = menu_keys(role)
+    saved = c.execute(
+        "SELECT revision,disabled FROM role_menus WHERE role=?", (role,)
+    ).fetchone()
+    hidden = role_hidden({"role_hidden": saved["disabled"] if saved else None})
+    count = c.execute("SELECT count(*) FROM users WHERE role=?", (role,)).fetchone()[0]
+    items = []
+    for key in keys:
+        label = "支持项目" if key == "projects" and role == "pm" else MENUS[key]
+        group = "常用入口" if key in {"submit", "wallpaper"} else FEATURES[key][1]
+        items.append(
+            dict(
+                key=key,
+                label=label,
+                group=group,
+                enabled=key not in hidden,
+                locked=key == "users",
+            )
+        )
+    return dict(
+        role=role,
+        name=ROLE_NAMES[role],
+        count=count,
+        revision=saved["revision"] if saved else 0,
+        items=items,
+    )
+
+
+def _manager(c, actor_id):
+    row = c.execute(
+        "SELECT * FROM users WHERE id=? AND active=1", (actor_id,)
+    ).fetchone()
+    if not row or not can_manage_roles(dict(row)):
+        raise HTTPException(403, "请由权限完整的管理员设置角色菜单。")
+
+
+def role_policy(actor, role, change=None):
+    from .db import transaction, utc_now
+
+    with transaction() as c:
+        c.execute("BEGIN IMMEDIATE" if change is not None else "BEGIN")
+        _manager(c, actor["id"])
+        policy = _policy(c, role)
+        if change is None:
+            return policy
+        if change.revision != policy["revision"]:
+            raise HTTPException(409, "角色菜单已变更，请重新打开后再保存。")
+        choices = {item["key"] for item in policy["items"] if not item["locked"]}
+        after = set(change.disabled)
+        if after - choices or len(after) != len(change.disabled):
+            raise HTTPException(422, "包含不可隐藏的菜单或该角色不支持的选项。")
+        before = {item["key"] for item in policy["items"] if not item["enabled"]}
+        if after == before:
+            return policy
+        now = utc_now()
+        c.execute(
+            """INSERT INTO role_menus(role,disabled,revision,updated_at) VALUES(?,?,1,?)
+               ON CONFLICT(role) DO UPDATE SET disabled=excluded.disabled,
+                   revision=role_menus.revision+1,updated_at=excluded.updated_at""",
+            (role, json.dumps(sorted(after)), now),
+        )
+        # Invalidate already open clients and stale per-user editors without
+        # rewriting a single personal permission bit.
+        c.execute(
+            "UPDATE users SET permission_revision=permission_revision+1 WHERE role=?",
+            (role,),
+        )
+        if "daily" in after - before:
+            c.execute(
+                """UPDATE daily_profiles SET enabled=0,approval='{}',revision=revision+1
+                         WHERE owner_id IN (SELECT id FROM users WHERE role=?)""",
+                (role,),
+            )
+        c.execute(
+            """INSERT INTO audit_logs(actor_id,action,target_type,target_id,detail,created_at)
+               VALUES(?,?,?,?,?,?)""",
+            (
+                actor["id"],
+                "role.menus",
+                "role",
+                role,
+                json.dumps(
+                    {
+                        "previous": sorted(before),
+                        "disabled": sorted(after),
+                        "accounts": policy["count"],
+                        "revision": policy["revision"] + 1,
+                    }
+                ),
+                now,
+            ),
+        )
+        return _policy(c, role)
+
+
 def capabilities(user):
     if isinstance(user.get("permissions"), dict):
         return user["permissions"]
-    excluded = denied(user)
+    excluded = denied(user) | role_hidden(user)
     admin = user.get("role") == "admin"
     return {
         key: key not in excluded
@@ -176,6 +327,7 @@ def enforce(user, request):
 
 def describe(user):
     excluded = denied(user)
+    blocked = role_blocks(user)
     return {
         "revision": user.get("permission_revision", 0),
         "id": user["id"],
@@ -186,7 +338,8 @@ def describe(user):
                 key=k,
                 label=label,
                 group=group,
-                enabled=k not in excluded,
+                enabled=k not in excluded and k not in blocked,
+                inherited=k in blocked,
                 parent=PARENT.get(k, ""),
             )
             for k, (label, group) in FEATURES.items()
@@ -231,7 +384,11 @@ def change(actor, identifier, data):
         ):
             raise HTTPException(422, "权限项与账号角色不匹配。")
         before = denied(owner)
-        after = set(data.disabled) | (before - choices)
+        blocked = role_blocks(owner)
+        # A role lock is not an individual denial. Older clients may submit
+        # the effective unchecked value. Preserve the stored decision instead.
+        editable = choices - blocked
+        after = (set(data.disabled) & editable) | (before - editable)
         if any(not allowed(actor, k) for k in before - after):
             raise HTTPException(403, "不能授予自己未拥有的权限。")
         c.execute(

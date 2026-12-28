@@ -193,7 +193,7 @@ def effects(ui, out, report, video):
     ui.shot("folded")
     ui.click("展开菜单")
     ui.click("设置")
-    ui.expect("实时 3D")
+    ui.expect("完整动画")
     ui.click("打开剧场")
     ui.expect("退出剧场")
     ui.expect(names[0])
