@@ -45,6 +45,7 @@ fn description(status: &str) -> Option<&'static str> {
 }
 
 pub struct Notice {
+    pub status: String,
     pub text: String,
     pub task: String,
 }
@@ -76,7 +77,18 @@ impl Watch {
         } else {
             (*first).into()
         };
+        // Mixed batches should never play a celebration over a failure.
+        let status = changes
+            .iter()
+            .filter_map(|(key, _)| self.states.get(key))
+            .max_by_key(|v| match v.as_str() {
+                "failed" | "rejected" => 2,
+                "delivered" => 0,
+                _ => 1,
+            })?
+            .clone();
         Some(Notice {
+            status,
             text,
             task: task.clone(),
         })
@@ -197,6 +209,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn mixed_updates_prioritize_attention_over_celebrations() {
+        let mut w = Watch::default();
+        assert!(
+            w.update(1, Role::Pm, tasks(&["developing", "developing"]))
+                .is_none()
+        );
+        let n = w
+            .update(1, Role::Pm, tasks(&["delivered", "failed"]))
+            .unwrap();
+        assert_eq!(n.status, "failed");
+    }
     #[test]
     fn no_free_text_as_speech() {
         assert_eq!(description("<speak>"), None);

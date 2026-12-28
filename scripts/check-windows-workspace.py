@@ -71,23 +71,27 @@ class UI:
     def nodes(self):
         return [node for node, level in auto.WalkControl(self.root, includeTop=True)]
 
+    def read_tree(self, read):
+        # Status changes, animation and polls can replace nodes mid-read.
+        # Only retry a fresh read. Invoking an action twice is never safe.
+        for attempt in range(4):
+            try:
+                return read(self.nodes())
+            except COMError as err:
+                if err.hresult != -2147220991 or attempt == 3:
+                    raise
+                time.sleep(0.065)
+
     def find(self, name):
-        return next(
-            (
-                node
-                for node in self.nodes()
-                if node.ControlTypeName == "ButtonControl"
-                and node.Name.strip().startswith(name)
-            ),
-            None,
-        )
+        return self.read_tree(lambda nodes: next(
+            (node for node in nodes if node.ControlTypeName == "ButtonControl"
+             and node.Name.strip().startswith(name)), None
+        ))
 
     def has(self, name):
-        return any(
-            name in node.Name
-            for node in self.nodes()
-            if node.ControlTypeName != "EditControl"
-        )
+        return self.read_tree(lambda nodes: any(
+            name in node.Name for node in nodes if node.ControlTypeName != "EditControl"
+        ))
 
     def expect(self, name):
         try:
@@ -99,21 +103,21 @@ class UI:
         return wait(lambda: self.find(name))
 
     def press_last(self, name):
-        btn = next(
+        btn = self.read_tree(lambda nodes: next(
             c
-            for c in reversed(self.nodes())
+            for c in reversed(nodes)
             if c.ControlTypeName == "ButtonControl" and c.Name.strip() == name
-        )
+        ))
         btn.GetInvokePattern().Invoke()
         time.sleep(0.4)
 
     def toggle(self, name):
-        btn = next(
+        btn = self.read_tree(lambda nodes: next(
             c
-            for c in self.nodes()
+            for c in nodes
             if c.ControlTypeName == "CheckBoxControl"
             and c.Name.strip().startswith(name)
-        )
+        ))
         btn.GetTogglePattern().Toggle()
         time.sleep(0.2)
 
@@ -140,9 +144,16 @@ class UI:
                 (0, height // 2, 200, height - 85),
             ]
         )
+        if (width,height)==(1280,810) and label in ("login","dashboard"):
+            # Include the transparent edges and wordmark. A missing logo cannot pass.
+            # The independent separator below the wordmark starts at y=268.
+            logo=(944,100,1168,260) if label=="login" else (43,14,168,96)
+            assert len({f.crop(logo).tobytes() for f in snapshots})==1,label
+            assert snapshots[0].crop(logo).getcolors(maxcolors=48) is None
+            print(label,"brand mark present and static",flush=True)
         if label == "dashboard":
-            regions.append((width * 5 // 8, 150, width - 110, 310))
-            # The stage runs above the cards. The empty floor beneath the two
+            regions.extend([(251, 193, 724, 279), (246, 387, 728, 456)])
+            # Task illustrations and progress run in the cards. The empty floor beneath the two
             # running tasks must be static, without even a frozen set of stripes.
             floor = (250, height - 142, width - 45, height - 56)
             assert len({frame.crop(floor).tobytes() for frame in snapshots}) == 1
@@ -162,7 +173,7 @@ class UI:
         time.sleep(0.35)
 
     def edits(self):
-        return [node for node in self.nodes() if node.ControlTypeName == "EditControl"]
+        return self.read_tree(lambda nodes: [node for node in nodes if node.ControlTypeName == "EditControl"])
 
     def enter(self, n, value):
         entry = self.edits()[n]
@@ -397,7 +408,7 @@ def test(root, exe, out):
                 )
             )
             ui.expect("已保存")
-            ui.click("Skills 共享")
+            ui.click("技能共享")
             ui.expect("分享技能")
             print("Daily draft saved", flush=True)
             ui.click("系统发版")

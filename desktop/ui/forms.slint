@@ -1,3 +1,4 @@
+import { Drift, TravelingLight } from "effects.slint";
 import { Ornament } from "design.slint";
 import { Memo } from "design.slint";
 import { ChoiceField, DateField, Pickers } from "pickers.slint";
@@ -199,8 +200,15 @@ export component Sheet inherits Rectangle {
             Rectangle { y: 0; height: 109px;
                 background: root.danger ? @linear-gradient(180deg,Studio.kit.warning-soft,Studio.paper) : @linear-gradient(180deg,Studio.mint,Studio.paper);
             }
+            if !root.danger:Drift{
+                x:parent.width*0.51;y:0px;width:parent.width*0.41;height:85px;
+                count:6;seed:13;speed:1.48;
+            }
+            TravelingLight{y:0px;height:3px;width:parent.width - 39px;rate:root.sending ? 0.89 : 0.24;
+                tint:root.danger ? Studio.kit.danger : Studio.green;}
             if root.task: Image { source: @image-url("../../app/static/mobile-v2/work.webp");
-                width: 133px; height: 89px; x: parent.width - 192px; y: 5px; image-fit: contain; }
+                width: 133px; height: 89px; x: parent.width - 192px; y:5px+(root.motion ? sin(Studio.time*154deg)*3px : 0px);
+                transform-rotation:root.motion ? 3deg*cos(Studio.time*139deg) : 0deg; image-fit: contain; }
         }
         VerticalLayout {
             padding: root.short ? 17px : 27px; spacing: root.short ? 9px : 14px;

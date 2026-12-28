@@ -105,6 +105,7 @@ fn animations_allowed() -> bool {
 }
 
 pub struct Clock {
+    pub actor: crate::companion::Player,
     elapsed: Duration,
     last: Instant,
     film: Option<Film>,
@@ -114,6 +115,7 @@ pub struct Clock {
 impl Default for Clock {
     fn default() -> Self {
         Self {
+            actor: Default::default(),
             elapsed: Duration::ZERO,
             last: Instant::now(),
             film: None,
@@ -146,12 +148,9 @@ impl Clock {
         let visible = ui.window().is_visible()
             && !ui.window().is_minimized()
             && shell::handle(ui.window()).is_some_and(|h| unsafe { IsWindowVisible(h) != 0 });
-        let play = visible
-            && self.system
-            && !reduced
-            && !ui.get_update_open()
-            && ui.get_dialog_title().is_empty()
-            && !ui.get_show_image();
+        if !ui.get_signed_in() {
+            self.actor.reset();
+        }
         let animate = visible && self.system && !reduced;
         if animate != ui.get_play_motion() {
             ui.set_play_motion(animate);
@@ -160,11 +159,14 @@ impl Clock {
             ui.set_film_ready(false);
             ui.set_film(Image::default());
         }
-        if !play {
+        if !animate {
             return;
         }
         self.elapsed += dt.min(Duration::from_millis(100));
         ui.set_clock((self.elapsed.as_micros() % 3_600_000_000) as f32 * 0.000001);
+        if ui.get_signed_in() && !ui.get_showing_scene() && !ui.get_secondary() {
+            self.actor.present(ui, dt.as_secs_f32());
+        }
         if gpu && ui.get_stage_visible() {
             ui.window().request_redraw();
         }

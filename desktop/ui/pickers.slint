@@ -1,3 +1,4 @@
+import { TravelingLight, Petal } from "effects.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Studio, Label, Symbol, Input, Pill } from "design.slint";
 
@@ -83,14 +84,16 @@ export component ChoiceField inherits Rectangle {
     border-width:1px;border-radius:Studio.curve(10px);
     border-color:keys.has-focus || expanded ? Studio.green : hit.has-hover ? Studio.green : Studio.line;
     drop-shadow-blur:6px;drop-shadow-color:keys.has-focus || expanded ? Studio.shadow : transparent;
-    animate border-color {duration:120ms;}
+    animate border-color {duration:Studio.moving ? 120ms : 0ms;}
     Label {
         x:root.width<145px ? 9px : 13px;width:parent.width - self.x - 30px;
         text:root.model.length==0 ? "暂无选项" : root.caption=="" ? "请选择" : root.caption;
         font-size:13px;color:!root.available || root.caption=="" ? Studio.muted : Studio.ink;
     }
     Symbol {x:root.width - 28px; width:22px;font-size:11px;
-        text:root.expanded ? "\u{e70e}" : "\u{e70d}";color:root.available ? Studio.green : Studio.muted;}
+        text:"\u{e70d}";color:root.available ? Studio.green : Studio.muted;
+        transform-rotation:root.expanded ? 180deg : 0deg;
+        animate transform-rotation{duration:Studio.moving ? 213ms : 0ms;easing:ease-out;}}
     keys:=FocusScope{
         enabled:root.available;
         key-pressed(e)=>{
@@ -150,7 +153,9 @@ export component DateField inherits Rectangle {
         accessible-action-default=>{root.expand();}
         key-pressed(e)=>{if e.text==" " || e.text==Key.Return || e.text==Key.DownArrow {root.expand();return accept;}return reject;}
         if !root.editable:Label{x:35px;width:parent.width - 39px;text:root.value;font-size:14px;font-family:"Segoe UI";font-weight:600;}
-        Symbol{x:root.editable ? 0px : 3px;width:32px;text:root.time ? "\u{e823}" : "\u{e787}";color:Studio.green;font-size:16px;}
+        Symbol{x:root.editable ? 0px : 3px;width:32px;text:root.time ? "\u{e823}" : "\u{e787}";color:Studio.green;font-size:16px;
+            transform-rotation:root.active ? -15deg : 0deg;
+            animate transform-rotation{duration:Studio.moving ? 225ms : 0ms;easing:ease-out;}}
         target:=TouchArea{enabled:root.enabled;mouse-cursor:pointer;clicked=>{keys.focus();root.expand();}}
     }
 }
@@ -219,7 +224,11 @@ component OptionMenu inherits Rectangle {
                             border-radius:8px;
                             background:hit.has-hover ? Studio.hover : root.cursor==i ? Studio.mint : transparent;
                             border-color:root.cursor==i ? Studio.line : transparent;border-width:1px;
-                            Label{x:12px;width:parent.width - 43px;text:Pickers.options[n];font-size:13px;
+                            property <float> hot:hit.has-hover || root.cursor==i ? 1 : 0;
+                            animate hot{duration:Studio.moving ? 155ms : 0ms;easing:ease-out;}
+                            animate background{duration:Studio.moving ? 140ms : 0ms;}
+                            Rectangle{x:1px;width:3px;height:parent.height*0.57*parent.hot;border-radius:2px;background:Studio.green;}
+                            Label{x:12px+3px*parent.hot;width:parent.width - 46px;text:Pickers.options[n];font-size:13px;
                                 wrap:root.searchable ? word-wrap : no-wrap;font-weight:n==Pickers.initial ? 700 : 400;
                                 color:n==Pickers.initial ? Studio.green : Studio.ink;}
                             if n==Pickers.initial:Symbol{x:parent.width - 30px;width:22px;text:"\u{e73e}";font-size:14px;color:Studio.green;}
@@ -240,6 +249,9 @@ component DateMenu inherits Rectangle {
     private property <string> current-month:Pickers.month-key(root.focus-day);
     private property <[CalendarCell]> cells:root.months ? root.page.months : root.page.days;
     private property <int> columns:root.months ? 3 : 7;
+    private property <float> flipped:-10;
+    changed current-month=>{root.flipped=Studio.time;}
+    changed months=>{root.flipped=Studio.time;}
     function shift(n:int,by-month:bool){root.focus-day=Pickers.shift(root.focus-day,n,by-month,Pickers.limit);}
     function choose(value:string){
         if root.months && !root.month-only {
@@ -294,9 +306,15 @@ component DateMenu inherits Rectangle {
                     accessible-action-default=>{if cell.enabled {root.choose(cell.value);}}
                     background:self.active ? Studio.green : hit.has-hover ? Studio.mint : self.focused ? Studio.mint : transparent;
                     border-color:self.focused ? Studio.green : transparent;border-width:1px;border-radius:9px;
-                    Label {text:cell.label;horizontal-alignment:center;font-weight:parent.active || cell.today ? 700 : 500;
+                    animate background,border-color{duration:Studio.moving ? 145ms : 0ms;}
+                    property <float> hover-zoom:hit.has-hover && cell.enabled ? 1 : 0;
+                    animate hover-zoom{duration:Studio.moving ? 180ms : 0ms;easing:ease-out;}
+                    property <float> page:Studio.moving ? clamp((Studio.time - root.flipped - floor(i/root.columns)*0.017)*6.5,0,1) : 1;
+                    Label {opacity:0.3+0.7*parent.page;
+                        transform-scale:0.84+0.16*parent.page+parent.hover-zoom*0.12;
+                        text:cell.label;horizontal-alignment:center;font-weight:parent.active || cell.today ? 700 : 500;
                         color:!cell.enabled ? Studio.line : parent.active ? white : cell.today ? Studio.ember : cell.muted ? Studio.muted : Studio.ink;}
-                    if cell.today:Rectangle{width:4px;height:4px;y:parent.height - 6px;border-radius:2px;background:parent.active ? white : Studio.orange;}
+                    if cell.today:Rectangle{width:Studio.moving ? 5px+2px*sin(Studio.time*230deg) : 4px;height:4px;y:parent.height - 6px;border-radius:2px;background:parent.active ? white : Studio.orange;}
                     hit:=TouchArea{enabled:cell.enabled;mouse-cursor:pointer;clicked=>{root.choose(cell.value);}}
                 }
             }
@@ -325,7 +343,13 @@ export component PickerLayer inherits Rectangle {
     private property <bool> centered:calendar && max(lower,upper)<preferred;
     TouchArea{clicked=>{Pickers.dismiss();}}
     if root.centered:Rectangle {background:#0b332b33;}
+    property <float> intro:0;
+    init=>{intro=1;}
+    animate intro{duration:Studio.moving ? 196ms : 0ms;easing:ease-out;}
     panel:=Rectangle{
+        transform-origin:{x:self.width/2,y:root.centered ? self.height/2 : root.below ? 0px : self.height};
+        transform-scale-y:0.918+0.082*root.intro;opacity:0.48+0.52*root.intro;
+        TravelingLight{y:0px;width:parent.width - 22px;height:2px;rate:0.44;}
         width:min(root.width - 24px,root.calendar ? 336px : max(Pickers.span,Pickers.kind=="time" ? 203px : Pickers.options.length>6 ? 342px : 204px));
         height:min(root.height - 20px,root.calendar ? root.preferred : min(root.menu-height,max(150px,root.upper,root.lower)));
         x:clamp(Pickers.left,12px,root.width - self.width - 12px);

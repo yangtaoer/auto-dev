@@ -146,6 +146,7 @@ impl Pass {
     }
 }
 struct Target {
+    multisample: Option<gl::Framebuffer>,
     fbo: gl::Framebuffer,
     tex: gl::Texture,
     w: i32,
@@ -173,7 +174,6 @@ struct Owned {
     programs: Vec<gl::Program>,
     targets: Vec<gl::Framebuffer>,
     textures: Vec<gl::Texture>,
-    multisample: Option<gl::Framebuffer>,
     renderbuffers: Vec<gl::Renderbuffer>,
     buffers: Vec<gl::Buffer>,
     vao: Option<gl::VertexArray>,
@@ -197,7 +197,13 @@ impl Owned {
             self.targets.push(fbo);
             let tex = g.create_texture()?;
             self.textures.push(tex);
-            let fb = Target { fbo, tex, w, h };
+            let mut fb = Target {
+                fbo,
+                tex,
+                w,
+                h,
+                multisample: None,
+            };
             fb.bind(g);
             g.bind_texture(gl::TEXTURE_2D, Some(tex));
             let (format, base, ty, attachment) = if shadow {
@@ -252,7 +258,7 @@ impl Owned {
                 if samples >= 2 {
                     let ms = g.create_framebuffer()?;
                     self.targets.push(ms);
-                    self.multisample = Some(ms);
+                    fb.multisample = Some(ms);
                     g.bind_framebuffer(gl::FRAMEBUFFER, Some(ms));
                 }
                 for (kind, attachment) in [
@@ -316,6 +322,7 @@ pub struct Renderer {
     light: Pass,
     spark: Pass,
     scene: Target,
+    rail: Target,
     panorama: Target,
     shadow: Target,
     n: i32,
@@ -337,6 +344,9 @@ impl Renderer {
                 "#version 330 core\nvoid main(){}",
             )?;
             let paint = res.pass(&g, include_str!("model.vert"), include_str!("model.frag"))?;
+            // The rail is at most 215 logical pixels tall. Use a smaller
+            // resolve buffer at 2x DPI and only draw the selected actor.
+            let rail = res.target(&g, 448, 448, false, true)?;
             let scene = res.target(&g, 896, 896, false, true)?;
             let panorama = res.target(&g, 1600, 704, false, false)?;
             let shadow = res.target(&g, 1024, 1024, true, false)?;
@@ -352,9 +362,9 @@ impl Renderer {
                     g.vertex_attrib_pointer_f32(i as u32, len, gl::FLOAT, false, 56, i as i32 * 12);
                 }
             }
-            Ok((sky, spark, paint, light, scene, panorama, shadow))
+            Ok((sky, spark, paint, light, scene, rail, panorama, shadow))
         });
-        let (sky, spark, paint, light, scene, panorama, shadow) =
+        let (sky, spark, paint, light, scene, rail, panorama, shadow) =
             data.inspect_err(|_| res.release(&g))?;
         Ok(Self {
             g,
@@ -364,6 +374,7 @@ impl Renderer {
             paint,
             light,
             scene,
+            rail,
             panorama,
             shadow,
             n: 0,
@@ -371,7 +382,12 @@ impl Renderer {
         })
     }
     pub fn images(&self) -> (Image, Image) {
-        (self.scene.image(), self.panorama.image())
+        let img = if self.last.is_some_and(|f| f.actor.is_some()) {
+            &self.rail
+        } else {
+            &self.scene
+        };
+        (img.image(), self.panorama.image())
     }
     pub fn release(&mut self) {
         self.owned.release(&self.g);
@@ -402,8 +418,11 @@ impl Renderer {
             return true;
         }
         let g = &self.g;
-        let model = if self.last.is_none_or(|last| last.scene != f.scene) {
-            let Some(m) = Model::load(f.scene) else {
+        let model = if self
+            .last
+            .is_none_or(|last| last.scene != f.scene || last.actor.is_some() != f.actor.is_some())
+        {
+            let Some(m) = Model::load(f.scene, f.actor.is_some()) else {
                 return false;
             };
             self.n = m.indices.len() as i32;
@@ -433,10 +452,15 @@ impl Renderer {
                 );
             }
             g.enable(gl::DEPTH_TEST);
-            for (pass, target) in [(&self.light, &self.shadow), (&self.paint, &self.scene)] {
-                let main = target.tex == self.scene.tex;
+            let output = if f.actor.is_some() {
+                &self.rail
+            } else {
+                &self.scene
+            };
+            for (pass, target) in [(&self.light, &self.shadow), (&self.paint, output)] {
+                let main = target.tex == output.tex;
                 target.bind(g);
-                if main && let Some(ms) = self.owned.multisample {
+                if let Some(ms) = target.multisample {
                     g.bind_framebuffer(gl::FRAMEBUFFER, Some(ms));
                 }
                 g.clear(if main {
@@ -468,13 +492,13 @@ impl Renderer {
                 }
                 g.draw_elements(gl::TRIANGLES, self.n, gl::UNSIGNED_INT, 0);
             }
-            if let Some(ms) = self.owned.multisample {
-                let (w, h) = (self.scene.w, self.scene.h);
+            if let Some(ms) = output.multisample {
+                let (w, h) = (output.w, output.h);
                 g.bind_framebuffer(gl::READ_FRAMEBUFFER, Some(ms));
-                g.bind_framebuffer(gl::DRAW_FRAMEBUFFER, Some(self.scene.fbo));
+                g.bind_framebuffer(gl::DRAW_FRAMEBUFFER, Some(output.fbo));
                 g.blit_framebuffer(0, 0, w, h, 0, 0, w, h, gl::COLOR_BUFFER_BIT, gl::NEAREST);
             }
-            g.bind_texture(gl::TEXTURE_2D, Some(self.scene.tex));
+            g.bind_texture(gl::TEXTURE_2D, Some(output.tex));
             g.generate_mipmap(gl::TEXTURE_2D);
             if f.wide != 0. {
                 g.disable(gl::DEPTH_TEST);

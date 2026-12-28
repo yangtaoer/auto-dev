@@ -1,4 +1,4 @@
-import { Miniature } from "motion.slint";
+import { WorkspaceIcon, TravelingLight, Ripple, Petal, Twinkles } from "effects.slint";
 import { Ornament } from "design.slint";
 import { Memo } from "design.slint";
 import { ChoiceField } from "pickers.slint";
@@ -28,6 +28,8 @@ component ConversationItem inherits Rectangle {
         Label { text: root.item.label; font-weight: root.item.selected ? 700 : 550; font-size: 13px; }
         if root.item.note!="": Label { text: root.item.note; font-size: 11px; color: Studio.muted; }
     }
+    animate background{duration:Studio.moving ? 160ms : 0ms;}
+    if root.item.selected:TravelingLight{y:parent.height - 2px;height:2px;width:parent.width - 16px;rate:0.29;}
     tap := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
 }
 
@@ -44,10 +46,11 @@ component Turn inherits Rectangle {
     private property <bool> warn: entry.kind=="pending" || entry.kind=="alert";
     height: stack.preferred-height + 18px;
     Rectangle {
-        y: 0px; height: stack.preferred-height; width:root.me ? min(700px,parent.width*0.86) : parent.width;
+        y: (1 - root.arrival)*11px; height: stack.preferred-height; width:root.me ? min(700px,parent.width*0.86) : parent.width;
         x: root.me ? parent.width - self.width : 0px;
         border-radius:Studio.curve(15px);
         background: root.me ? Studio.mint : root.warn ? Studio.kit.warning-soft : root.note ? Studio.soft : transparent;
+        if root.warn:TravelingLight{height:2px;y:0px;width:parent.width - 26px;tint:Studio.kit.warning;}
         stack := VerticalLayout {
             padding-top: 9px; padding-bottom: 13px; padding-left: root.me || root.warn || root.note ? 15px : 0px;
             padding-right: 12px; spacing: 7px;
@@ -256,7 +259,8 @@ export component Dialogue inherits Rectangle {
             if root.data.lines.length==0 && !root.data.waiting: VerticalLayout {
                 alignment:center;spacing:9px;
                 HorizontalLayout { alignment:center; height:root.height<475px ? 48px : 103px;
-                    Miniature{width:132px;height:root.height<475px ? 48px : 108px;clock:root.clock;}
+                    WorkspaceIcon{width:148px;height:root.height<475px ? 48px : 108px;
+                        chat:true;story:root.data.story;}
                 }
                 Label {height:39px; text:root.data.review ? "选择要审阅的对话" : root.data.story ?
                     (root.data.landing ? "这次想改什么？" : "一起完善这份需求") : "你想问什么？";
@@ -297,7 +301,10 @@ export component Dialogue inherits Rectangle {
                 }
             }
             if root.data.waiting: HorizontalLayout {height:32px;spacing:6px;
-                Miniature {width:34px;height:32px;clock:root.clock;}
+                Rectangle{width:30px;height:30px;
+                    Ripple{width:28px;height:28px;}
+                    Petal{width:16px;height:16px;gleam:true;pigment:Studio.green;turn:Studio.time*140deg;}
+                }
                 if Studio.moving:HorizontalLayout{
                     width:26px;spacing:2px;
                     for i in 5:Rectangle{
@@ -321,6 +328,12 @@ export component Dialogue inherits Rectangle {
                 height:root.height<510px ? 114px : clamp(root.height*0.215,128px,184px);
                 background: Studio.paper; border-radius:Studio.curve(16px); border-width: 1px;
                 border-color: message.has-focus ? Studio.green : Studio.line;
+                animate border-color {duration:Studio.moving ? 195ms : 0ms;}
+                if root.data.waiting || message.has-focus:TravelingLight{
+                    width:parent.width - 24px;height:2px;y:0px;
+                    rate:root.data.waiting ? 0.71 : 0.27;
+                    tint:root.data.waiting ? Studio.green : Studio.orange;
+                }
                 drop-shadow-blur: 10px;drop-shadow-color:Studio.shadow;drop-shadow-offset-y:3px;
                 VerticalLayout { padding: 9px;spacing: 7px;
                     message := Memo {

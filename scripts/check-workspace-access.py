@@ -77,6 +77,7 @@ def run(exe, out):
                 p.locator(f'[data-manage-rights="{uid}"]').first.click()
                 p.locator("#rights-editor[open]").wait_for()
                 assert p.locator("#rights-editor input").count() >= 12
+                assert "技能共享" in p.locator("#rights-editor legend").all_text_contents()
                 p.wait_for_timeout(450)
 
             def save(p):
@@ -96,6 +97,8 @@ def run(exe, out):
                 admin.screenshot(path=out / "web-rights.png")
                 manager.goto(BASE + "/?view=skills", wait_until="domcontentloaded")
                 manager.locator("#skill-add").wait_for()
+                assert manager.locator(".sidebar [data-view=skills]").inner_text().strip()=="技能共享"
+                assert manager.locator("#view-skills").get_attribute("aria-label")=="技能共享"
                 assert not manager.locator(".sidebar .nav-index").count()
                 phone.goto(BASE + "/mobile/#all", wait_until="domcontentloaded")
                 phone.locator("#entry-studio").wait_for()
@@ -107,7 +110,7 @@ def run(exe, out):
                     ui.enter(1, creds["pm"])
                     ui.click("进入工作台")
                     ui.expect("调整工单查询和导出字段")
-                    ui.click("Skills 共享")
+                    ui.click("技能共享")
                     ui.expect("分享技能")
                     denied = [
                         "skills",
@@ -147,7 +150,7 @@ def run(exe, out):
                         "#entry-studio,#entry-look,#entry-reports"
                     ).count()
                     phone.screenshot(path=out / "phone-restricted.png")
-                    wait(lambda: not ui.find("Skills 共享"), timeout=27)
+                    wait(lambda: not ui.find("技能共享"), timeout=27)
                     ui.expect("任务总览")
                     wait(lambda: not ui.find("发起任务") and not ui.find("每日填报"))
                     ui.shot("native-restricted")
@@ -158,7 +161,7 @@ def run(exe, out):
                             '#rights-editor input[name="' + k + '"]'
                         ).check()
                     save(mobile_admin)
-                    wait(lambda: ui.find("Skills 共享"), timeout=27)
+                    wait(lambda: ui.find("技能共享"), timeout=27)
                     ui.click("每日填报")
                     ui.expect("设置工作身份")
                     ui.shot("native-restored")

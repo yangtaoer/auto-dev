@@ -1,4 +1,4 @@
-export { Skin, Studio } from "design.slint";
+export { Skin, Studio, ActorCue } from "design.slint";
 import { Ornament } from "design.slint";
 import { Pickers, PickerLayer } from "pickers.slint";
 export { Pickers, CalendarPage, CalendarCell } from "pickers.slint";
@@ -11,8 +11,8 @@ import { Dialogue,ChatData } from "conversation.slint";
 import { DesktopSettings, DesktopOptions } from "settings.slint";
 import { Sheet } from "forms.slint";
 import { Workroom, StudioData, StudioDraft } from "workroom.slint";
-import { Panorama, Theatre } from "scenes.slint";
-import { Miniature } from "motion.slint";
+import {Footnote, MarginLights, TravelingLight, Scatter, Ripple, WorkspaceIcon, Drift, Twinkles} from "effects.slint";
+import { Theatre } from "scenes.slint";
 import { Login } from "login.slint";
 import { Garden, Metrics, LiveMetrics, Tile, Trend } from "chrome.slint";
 import { ActiveBoard, Records, Steps } from "tasks.slint";
@@ -26,19 +26,25 @@ export component Desk inherits Window {
     in property <bool> play-motion;
     changed clock=>{Studio.time=root.clock;}
     changed signed-in=>{if !root.signed-in {Studio.close-scene();}}
-    private property <float> changed-page:-2;
+    private property <float> changed-page <=> Studio.changed-at;
     private property <float> slide:Studio.moving ? clamp(1 - mod(root.clock - root.changed-page+3600,3600)*3.95,0,1) : 0;
     changed heading=>{if Studio.expanded {Studio.close-scene();}root.changed-page=root.clock;}
     private property <int> skin-index:Studio.scene;
     changed skin-index=>{if root.signed-in {root.changed-page=root.clock;}}
     in-out property <bool> showing-scene <=> Studio.expanded;
     public function close-scene(){Studio.close-scene();}
-    private property <bool> panorama:dashboard && search=="" && !Studio.tucked;
-    private property <length> stage-height:clamp(root.height*0.235,126px,242px);
-    out property <bool> stage-visible: Studio.expanded || root.panorama || cards.length>0 || steps.length>0 || (!root.secondary && !root.folded) || root.in-chat || root.room.key!="" || root.no-result;
+    out property <bool> stage-visible:Studio.expanded || !root.secondary;
     out property <bool> stage-active:cards.length>0 && cards[0].current;
-    out property <float> stage-width:Studio.expanded ? -(root.width/root.height) :
-        root.panorama ? max(1.5,(list.visible-width - 12px)/root.stage-height) : 0;
+    out property <float> stage-width:Studio.expanded ? -(root.width/root.height) : 0;
+    out property <string> situation:
+        root.update-open || root.update-percent>0 || root.heading=="下载中心" ? "transferring" :
+        root.picking ? (Pickers.kind=="date" ? "calendar" : "find") :
+        root.sending ? "send" : root.dialog-title!="" ? "inspect" :
+        root.search!="" ? "find" :
+        root.room.key!="" ? (root.room.waiting ? "thinking" : root.prompt!="" ? "typing" : "chat") :
+        root.room-studio.mode!="" ? "paint" : root.settings ? "settings" : root.daily ? "daily" :
+        root.ledger ? "read" : root.distribution || root.detail ? "inspect" :
+        root.cards.length>0 ? (root.stage-active ? "work" : "waiting") : "free";
     init=>{Studio.moving=root.play-motion;}
     changed play-motion=>{Studio.moving=root.play-motion;}
     in property <image> film;
@@ -174,6 +180,12 @@ export component Desk inherits Window {
     private property <bool> idle: dashboard && cards.length == 0 && search == "" && !busy;
     private property <bool> no-result: rows.length + steps.length + cards.length == 0;
 
+    if root.signed-in && !root.folded && Studio.moving:MarginLights{
+        x:root.rail-width;width:root.pad - 5px;height:root.height - 106px;y:66px;seed:Studio.scene+2;
+    }
+    if root.signed-in && Studio.moving:MarginLights{
+        x:root.width - root.pad+5px;width:root.pad - 5px;height:root.height - 130px;y:78px;seed:Studio.scene+7;
+    }
     if root.signed-in && !root.secondary: Garden {
         x: 0; width: root.rail-width; height: root.height; items: root.nav; selected: root.selected;
         account: root.account; initial: root.initial; role: root.role;
@@ -194,6 +206,12 @@ export component Desk inherits Window {
         Rectangle {
             height: root.narrow ? 58px : 65px;
             Rectangle { height: 1px; y: parent.height - 1px; background: Studio.line; }
+            TravelingLight{height:2px;y:parent.height - 2px;active:root.busy || root.sending;rate:0.91;tint:Studio.orange;}
+            if Studio.moving && Studio.arrival<0.62:Rectangle{
+                height:2px;y:parent.height - 2px;x:0px;
+                width:parent.width*clamp(Studio.arrival*1.81,0,1);
+                opacity:clamp(1 - Studio.arrival*1.61,0,1);background:@linear-gradient(90deg,Studio.green,Studio.orange);
+            }
             HorizontalLayout {
                 spacing: 7px; padding-top: 12px; padding-bottom: 11px;
                 if root.can-back:Pill{label:"返回上一页";icon-only:true;glyph:"\u{e72b}";height:35px;clicked=>{root.tool("back");}}
@@ -212,7 +230,7 @@ export component Desk inherits Window {
                     label:"发起任务";icon-only:root.available<795px; glyph:"\u{e710}"; primary:true; disabled:root.offline; height:36px; clicked=>{root.tool("new");}
                 }
                 if !root.dense-actions && !root.use-summary: HorizontalLayout { spacing: 6px; alignment: center;
-                    Rectangle { y: 18px; width: 7px; height: 7px; border-radius: 4px; background: root.offline ? Studio.kit.warning : Studio.green; }
+                    Rectangle { y: 18px; width: 7px; height: 7px; border-radius: 4px; background: root.offline ? Studio.kit.warning : Studio.green; Ripple{width:21px;height:21px;pace:0.47;pigment:root.offline ? Studio.kit.warning : Studio.green;}}
                     Label { text: root.offline ? "离线" : "已连接"; color: root.offline ? Studio.kit.warning : Studio.green;
                         font-size: 12px; width: 45px; }
                     Rectangle { y: 12px; width: 1px; height: 18px; background: Studio.line; }
@@ -251,6 +269,9 @@ export component Desk inherits Window {
             if root.dashboard: Rectangle {
                 height: 43px; border-radius:Studio.curve(11px); horizontal-stretch: 1;
                 background: toggle.has-hover ? Studio.hover : Studio.paper;
+                animate background{duration:Studio.moving ? 167ms : 0ms;}
+                if toggle.has-hover:TravelingLight{width:parent.width - 15px;height:2px;y:parent.height - 3px;rate:0.56;}
+
                 border-width: 1px; border-color: Studio.line;
                 HorizontalLayout { padding-left: 14px; padding-right: 15px; spacing: 10px;
                     Label { text: "最近任务"; font-weight: 700; font-size: 16px; }
@@ -264,7 +285,9 @@ export component Desk inherits Window {
                         horizontal-alignment:right; width: 36px;
                     }
                     if root.cards.length>0 && root.search=="": Symbol {
-                        text: root.history-open ? "\u{e70e}" : "\u{e70d}"; font-size: 12px; width: 13px; color: Studio.green;
+                        text:"\u{e70d}";transform-rotation:root.history-open ? 180deg : 0deg;
+                        animate transform-rotation{duration:Studio.moving ? 189ms : 0ms;easing:ease-out;}
+                        font-size: 12px; width: 13px; color: Studio.green;
                     }
                 }
                 accessible-role: button; accessible-label: "最近任务";
@@ -310,7 +333,7 @@ export component Desk inherits Window {
         Rectangle {
             if root.no-result && !root.idle && !root.settings: VerticalLayout { spacing: 10px; alignment: center;
                 HorizontalLayout { alignment: center; height: 114px;
-                    Miniature{width:132px;height:114px;clock:root.clock;}
+                    WorkspaceIcon{width:140px;height:103px;waiting:root.busy;}
                 }
                 Label { text: root.busy ? "正在同步…" : Studio.fetching ? "正在准备主题素材…" : root.empty; horizontal-alignment: center;
                     color: Studio.muted; font-size: 15px; wrap: word-wrap; }
@@ -324,13 +347,14 @@ export component Desk inherits Window {
                         edit(key, v) => { root.preference(key, v); }
                         preview(name) => { root.tool(name); }
                     }
-                    if root.panorama:Panorama {
-                        height:root.stage-height;clock:root.clock;idle:root.idle;offline:root.offline;
-                    }
-                    if root.dashboard && Studio.tucked && root.search=="":HorizontalLayout {
-                        height:36px;alignment:start;
-                        Pill{label:"展开场景";glyph:"\u{e70d}";quiet:true;clicked=>{Studio.tucked=false;}}
-                        Pill{label:"打开剧场";glyph:"\u{e740}";quiet:true;clicked=>{Studio.open-scene();}}
+                    if root.idle && root.rows.length==0:Rectangle{
+                        height:126px;background:Studio.mint;border-radius:Studio.curve(16px);clip:true;
+                        Drift{x:parent.width*0.45;width:parent.width*0.55;count:12;seed:Studio.scene;}
+                        WorkspaceIcon{width:129px;height:112px;x:parent.width - 150px;}
+                        VerticalLayout{alignment:center;padding-left:24px;spacing:8px;
+                            Label{text:"当前没有运行中的任务";font-size:20px;font-weight:700;}
+                            Label{text:root.offline ? "离线时可查看已缓存的交付记录。" : root.may-submit ? "按 Ctrl + N 发起任务" : "任务开始后，这里会显示最新进展。";color:Studio.muted;}
+                        }
                     }
                     if root.dashboard && !root.no-result: HorizontalLayout {
                         height: 48px; spacing: 8px;
@@ -408,6 +432,9 @@ export component Desk inherits Window {
         HorizontalLayout { height:root.height<660px ? 26px : 33px;
             Label { text: root.busy ? "正在同步…" : root.offline ? "离线只读" : root.dashboard && root.available <= 900px ? root.subtitle : "AutoDev  ·  Windows";
                 color: Studio.muted; font-size: 11px; }
+            if root.available>=730px && Studio.moving:Footnote{
+                width:min(root.available*0.198,212px);height:parent.height;busy:root.busy || root.sending;
+            }
             Label { text: root.version; color: Studio.muted; horizontal-alignment: right; font-size: 11px; }
         }
     }
@@ -445,6 +472,17 @@ export component Desk inherits Window {
         y: root.dialog-title!="" ? 9px : root.room.key!="" ? 12px : root.height - self.height - 30px+15px*(1 - self.arrived);
         background: #173e36; border-radius:Studio.curve(11px);
         drop-shadow-offset-y: 6px; drop-shadow-blur: 18px; drop-shadow-color: #12353133;
+        if root.has-link && Studio.moving:TravelingLight{
+            y:parent.height - 2px;height:2px;width:parent.width - 20px;
+            tint:Studio.actor.tag=="warn" ? #ffab81 : #93eabd;
+        }
+        if Studio.moving && root.has-link && Studio.actor.tag=="celebrate":Rectangle{
+            for n in 2:Scatter{
+                u:clamp(Studio.actor.phase*1.45,0,1);count:14;
+                width:125px;height:122px;x:n==0 ? -76px : parent.width - 54px;
+                y:-71px;
+            }
+        }
         HorizontalLayout { padding: 11px; spacing: 8px;
             notice:=Label {text:root.message;color:white;wrap:word-wrap;horizontal-stretch:1;font-size:13px;}
             if root.has-link: Pill { label: "查看"; height: 34px; clicked => { root.tool("notice"); } }
@@ -462,7 +500,15 @@ export component Desk inherits Window {
         open => { root.tool("updates"); }
     }
     if root.signed-in && Studio.expanded:Theatre {clock:root.clock;}
+    if root.signed-in && Studio.moving && Studio.previewing && Studio.arrival<0.92:Rectangle{
+        x:root.rail-width;y:0px;width:root.available;height:99px;clip:true;
+        Drift{count:16;seed:Studio.scene;bright:true;speed:4.1;opacity:1 - Studio.arrival;}
+    }
     if root.picking:PickerLayer { width:parent.width; height:parent.height; }
+    if Studio.moving && root.clock>=Studio.touch-start && root.clock - Studio.touch-start<0.54:Scatter{
+        x:Studio.touch-x - self.width/2;y:Studio.touch-y - self.height/2;width:87px;height:72px;
+        u:(root.clock - Studio.touch-start)/0.54;count:7;
+    }
     if root.update-open: UpgradeSheet {
         heading: root.update-heading; body: root.update-details; button: root.update-button;
         error: root.update-error; percent: root.update-percent; version: root.version;

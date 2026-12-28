@@ -41,7 +41,7 @@ SCREENS = {
     "项目会话": "chat",
     "问答审阅": "qa-review",
     "每日填报": "daily",
-    "Skills 共享": "skills",
+    "技能共享": "skills",
     "填报历史": "history",
     "创意工坊": "workshop",
     "主题外观": "themes",
@@ -234,7 +234,7 @@ def review(ui, role, password, ids, db, captured):
             ui.expect(marker)
         time.sleep(0.28)
         assert not ui.has("请求失败") and not ui.has("无法读取页面"), key
-        assert not any(node.ControlTypeName=="TabItemControl" for node in ui.nodes()), key
+        assert not ui.read_tree(lambda nodes: any(node.ControlTypeName=="TabItemControl" for node in nodes)), key
         ui.shot(key)
         if args.layouts:
             responsive_shots(ui, key)
@@ -380,7 +380,7 @@ def review(ui, role, password, ids, db, captured):
     editor=next(e for e in ui.edits() if "模板调整要求" in e.Name)
     editor.GetValuePattern().SetValue("将记录分为进度和明日计划两栏")
     visit("job", "发送调整", "刷新进度")
-    visit("skills","Skills 共享","分享技能")
+    visit("skills","技能共享","分享技能")
     preview("skills-new","分享技能","生成预览")
     visit("workshop", "创意工坊", "新建作品")
     shot("workshop-mail","接收公开壁纸推荐邮件")

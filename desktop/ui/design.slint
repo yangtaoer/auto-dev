@@ -24,7 +24,26 @@ export struct Skin {
     depth:int,display:string,numbers:string,large:bool,spacious:bool
 }
 
+export struct ActorCue {
+    tag:string,phase:float,flip:float,seed:float,dx:float,lift:float,lean:float,height:float,face:int,eye:float
+}
 export global Studio {
+    in property <ActorCue> actor;
+    in-out property <int> taps;
+    in-out property <length> touch-x;
+    in-out property <length> touch-y;
+    in-out property <float> touch-start:-5;
+    public function sparkle(px:length,py:length){if self.moving{
+        self.touch-x=px;self.touch-y=py;self.touch-start=self.time;
+    }}
+    in-out property <bool> following;
+    in-out property <float> look-x;
+    in-out property <float> look-y;
+    in-out property <float> changed-at:-5;
+    out property <float> arrival:mod(time - changed-at+3600,3600);
+    public pure function enter(index:int) ->float{
+        return moving ? clamp((self.arrival - min(index,6)*0.039)*3.4,0,1) : 1;
+    }
     pure callback writing(string,int,float)->string;
     in property <Skin> kit;
     in property <bool> previewing;
@@ -39,7 +58,6 @@ export global Studio {
     in property <image> landscape;
     in property <int> fps;
     in-out property <bool> expanded;
-    in-out property <bool> tucked;
     in-out property <int> exhibit;
     out property <int> subject:expanded ? exhibit : scene;
     in-out property <float> yaw;
@@ -149,6 +167,14 @@ export component Ornament inherits Rectangle {
 }
 
 
+// Sample the original high-resolution brand artwork. The source rectangle
+// only excludes its transparent outer padding. Do not animate this component.
+export component BrandMark inherits Image {
+    source:@image-url("../../app/static/brand/autodev-logo.png");
+    source-clip-x:20;source-clip-y:56;source-clip-width:920;source-clip-height:308;
+    image-fit:contain;
+}
+
 export component Label inherits Text {
     font-family: Studio.kit.display; font-size: Studio.kit.large ? 15px : 14px; color: Studio.ink;
     vertical-alignment: center; overflow: elide;
@@ -240,6 +266,16 @@ export component Pill inherits Rectangle {
             background:#ffffff48;border-width:1px;border-color:#ffffffa9;
         }
     }
+    if root.primary && Studio.moving && !root.disabled:Rectangle{
+        clip:true;border-radius:Studio.button-radius;
+        Rectangle{
+            width:22px;height:root.height*2.2;
+            property <float> sweep:mod(Studio.time*0.196,1);
+            x:(parent.width+80px)*min(1,self.sweep*3.85) - 37px;
+            transform-rotation:24deg;
+            background:@linear-gradient(90deg,transparent,#fffbea55,transparent);
+        }
+    }
     line := HorizontalLayout {
         alignment: center; spacing: 7px;
         if root.glyph != "": Symbol { text: root.glyph; color: root.fg; font-size: 15px; }
@@ -248,7 +284,9 @@ export component Pill inherits Rectangle {
             horizontal-alignment: center; }
         if root.prominent: Symbol { text: "\u{e72a}"; font-size: 19px; }
     }
-    hit := TouchArea { enabled: !root.disabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    hit := TouchArea { enabled: !root.disabled; mouse-cursor: pointer;
+        clicked => { Studio.sparkle(self.absolute-position.x+self.mouse-x,self.absolute-position.y+self.mouse-y);root.clicked(); }
+    }
 }
 
 export component Input inherits Rectangle {
@@ -279,12 +317,16 @@ export component Input inherits Rectangle {
         width:(parent.width - 18px)*root.focus-level;
         y:parent.height - 2px;height:2px;
         background:@linear-gradient(90deg,transparent,Studio.green,Studio.orange,transparent);
+        Rectangle {width:5px;height:5px;border-radius:3px;background:Studio.green;
+            x:parent.width*(0.5+0.431*sin(Studio.time*144deg));
+            drop-shadow-color:Studio.green;drop-shadow-blur:5px;}
+
     }
     preferred-height: 40px;
     min-width: 76px;
     if Studio.textile:Rectangle {height:1px;width:parent.width - 14px;y:parent.height - 4px;background:Studio.line;}
     if Studio.linear || Studio.pixel:Rectangle{height:2px;y:parent.height - 2px;background:editor.has-focus ? Studio.orange : Studio.line;}
-    if root.icon != "": Symbol { x: 10px; width: 28px; text: root.icon; color: editor.has-focus ? Studio.green : Studio.muted; }
+    if root.icon != "": Symbol {transform-rotation:editor.has-focus && Studio.moving ? 7deg*sin(Studio.time*178deg) : 0deg; x: 10px; width: 28px; text: root.icon; color: editor.has-focus ? Studio.green : Studio.muted; }
     editor := TextInput {
         accessible-role: none;
         x: root.icon == "" ? 13px : 44px; width: root.width - self.x - (root.secret ? 45px : root.clearable && root.text!="" ? 34px : 13px);
@@ -316,7 +358,10 @@ component Mark inherits Rectangle {
     in property <bool> active;
     width: 18px; height: 18px; border-radius: 5px; border-width: 1px;
     border-color: checked || active ? Studio.green : Studio.line; background: checked ? Studio.green : Studio.paper;
-    if root.checked: Symbol { text: "\u{e73e}"; color: white; font-size: 12px; font-weight: 700; }
+    animate background, border-color {duration:Studio.moving ? 175ms : 0ms;}
+    private property <float> appear:checked ? 1 : 0;
+    animate appear{duration:Studio.moving ? 195ms : 0ms;easing:ease-out;}
+    if root.appear>0: Symbol { opacity:root.appear;transform-scale:max(0.1,root.appear+0.21*sin(root.appear*180deg));text: "\u{e73e}"; color: white; font-size: 12px; font-weight: 700; }
 }
 
 export component Tick inherits Rectangle {
@@ -367,6 +412,11 @@ export component Badge inherits Rectangle {
     in property <int> tone;
     height: 26px; width: max(58px,min(134px,status.preferred-width + 35px));
     background: Studio.tint(tone); border-radius:Studio.linear || Studio.pixel ? 1px : Studio.airy ? 13px : Studio.curve(12px);
+    if Studio.moving && (root.tone==3 || root.tone==4):Rectangle{
+        property <float> life:mod(Studio.time*(root.tone==3 ? 0.45 : 0.81),1);
+        width:6px+12px*life;height:self.width;x:13px - self.width/2;
+        border-radius:self.width/2;border-color:Studio.tone(root.tone);border-width:1px;opacity:0.72*(1 - life);
+    }
     Rectangle { width: 6px; height: self.width; x: 10px; border-radius: 3px; background: Studio.tone(root.tone); }
     status := Label { text: root.label; color: Studio.tone(root.tone); font-size: 12px;
         x: 21px; width: parent.width - 29px; font-weight: 600; }
@@ -394,6 +444,13 @@ export component Memo inherits Rectangle {
     accessible-action-set-selection-offsets(a,b)=>{field.set-selection-offsets(a,b);}
     background:root.read-only ? Studio.soft : Studio.kit.field;
     border-radius:Studio.field-radius;border-width:Studio.border;border-color:field.has-focus ? Studio.green : Studio.line;
+    animate border-color{duration:Studio.moving ? 160ms : 0ms;}
+    if field.has-focus && Studio.moving && !root.read-only:Rectangle{
+        x:10px;width:parent.width - 20px;y:parent.height - 3px;height:2px;clip:true;
+        Rectangle{width:parent.width*0.25;
+            x:parent.width*(0.38+0.37*sin(Studio.time*140deg));
+            background:@linear-gradient(90deg,transparent,Studio.orange,Studio.green,transparent);}
+    }
     horizontal-stretch:1;vertical-stretch:1;
     min-height:28px;min-width:76px;
     forward-focus:field;

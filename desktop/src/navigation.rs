@@ -17,7 +17,7 @@ pub fn feature(name: &str) -> &'static str {
         "统计看板" => "analytics",
         "创意工坊" | "主题排行" | "作品详情" => "workshop",
         "主题外观" => "wallpaper",
-        "Skills 共享" => "skills",
+        "技能共享" => "skills",
         "任务详情" | "实时输出" | "任务追问" | "验收反馈" | "识别项目" => {
             "tasks"
         }

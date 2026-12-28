@@ -156,11 +156,11 @@ fn detail(item: &V, share: bool) -> Cmd {
     )
 }
 pub fn library() -> Page {
-    Page::new("Skills 共享", PATH, |v, actor| {
+    Page::new("技能共享", PATH, |v, actor| {
         let items = arr(v, "items");
         let count = items.iter().filter(|i| i["state"] == "shared").count();
         let mut p = Panel::new(
-            "Skills 共享",
+            "技能共享",
             format!("团队技能库  ·  {count} 项    选择技能查看说明、复制用法或打开原文"),
         );
         if actor.can("skill-share") {

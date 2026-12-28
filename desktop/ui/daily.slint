@@ -1,3 +1,4 @@
+import {TravelingLight, Ripple, Twinkles} from "effects.slint";
 import { Ornament } from "design.slint";
 import { Memo } from "design.slint";
 import { ChoiceField, DateField } from "pickers.slint";
@@ -36,7 +37,9 @@ component ReportTick inherits Tick {
 }
 component Heading inherits Label {font-weight:700; font-size:16px; height:26px;}
 component Hint inherits Label {font-size:12px; color:Studio.muted;height:20px;}
-component Pad inherits Rectangle {border-radius:Studio.curve(16px);background:Studio.paper;border-color:Studio.line;border-width:1px;}
+component Pad inherits Rectangle {
+    opacity:0.5+0.5*Studio.enter(1);
+    border-radius:Studio.curve(16px);background:Studio.paper;border-color:Studio.line;border-width:1px;}
 component TypeSwitch inherits HorizontalLayout {
     in property <bool> story;
     in property <bool> locked;
@@ -71,23 +74,31 @@ export component DailyView inherits Rectangle {
     private property <[string]> activities:["开发","需求","部署"];
     callback act(string,int);
     function run(key:string){root.act(key,0);}
-    function dirty(){root.edits+=1;root.draft.status="尚未保存";}
+    private property <float> write-time:-2;
+    function dirty(){root.write-time=Studio.time;root.edits+=1;root.draft.status="尚未保存";}
     VerticalLayout {
         padding-top:root.short ? 5px : 14px;spacing:root.short ? 6px : 11px;
         HorizontalLayout {height:40px;spacing:7px;
             Label {text: root.first ? "设置工作身份" : root.compact ? "每日填报" : "TFS 每日填报";font-weight:700;font-size:root.compact ? 21px : 24px;}
             if !root.compact && !root.first: Rectangle {width:root.enabled-plan ? 148px : 82px;height:40px;
                 Rectangle {x:6px;y:7px;width:parent.width - 6px;height:26px;border-radius:Studio.curve(13px);background:Studio.mint;
+                    if root.enabled-plan:TravelingLight{height:2px;y:parent.height - 2px;width:parent.width - 18px;rate:0.22;}
                     Label {text:root.plan;color:Studio.green;font-weight:600;horizontal-alignment:center;font-size:12px;}
                 }
             }
-            Rectangle{horizontal-stretch:1;}
+            Rectangle{horizontal-stretch:1;clip:true;
+                if Studio.moving && Studio.time - root.write-time<0.89:Rectangle{
+                    property <float> pen:clamp((Studio.time - root.write-time)*1.17,0,1);
+                    width:parent.width*self.pen;height:2px;x:0px;background:Studio.orange;opacity:1 - self.pen;
+                }
+            }
             if !root.first:Pill {label:root.mode=="today" ? "今日填写" : "返回填写";quiet:root.mode!="today";disabled:root.busy;clicked=>{root.run("today");}}
             if !root.first:Pill {label:"填报记录";quiet:true;disabled:root.busy;clicked=>{root.run("history");}}
             if !root.first:Pill {label:"我的模板";quiet:root.mode!="format";disabled:root.busy;clicked=>{root.run("format");}}
             if !root.first:Pill {label:"填报设置";quiet:root.mode!="prefs";disabled:root.busy;clicked=>{root.run("prefs");}}
         }
         if root.watching || root.notice!="":Rectangle {height:34px;background:Studio.mint;border-radius:9px;
+            TravelingLight{height:2px;y:parent.height - 2px;width:parent.width - 24px;rate:root.watching ? 0.78 : 0.24;}
             HorizontalLayout {padding-left:12px;spacing:5px;
                 Label {text:root.notice;color:Studio.green;font-size:13px;horizontal-stretch:1;}
                 if root.watching:Pill {label:"刷新进度";quiet:true;disabled:root.sending;clicked=>{root.run("poll");}}
@@ -239,6 +250,7 @@ export component DailyView inherits Rectangle {
                             ReportTick {label:"跳过法定节假日";value:root.prefs.holidays;toggled(v)=>{root.prefs.holidays=v;}}
                             ReportTick {label:"补班日执行";value:root.prefs.makeup;toggled(v)=>{root.prefs.makeup=v;}}
                             Rectangle {background:Studio.mint;border-radius:Studio.curve(10px);height:142px;
+                                Twinkles{x:parent.width - 91px;width:72px;height:47px;y:6px;seed:8;}
                                 Label {x:10px;width:parent.width - 20px;wrap:word-wrap;text:root.prefs.calendar;font-size:13px;}
                             }
                             Hint {text:root.prefs.mail;}

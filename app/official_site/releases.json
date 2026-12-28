@@ -1,24 +1,24 @@
 {
-  "version": "1.0-Beta.115",
+  "version": "1.0-Beta.116",
   "packages": {
-    "AutoDev-1.0-Beta.115-Android-debug.apk": {
+    "AutoDev-1.0-Beta.116-Android-debug.apk": {
       "bytes": 98791,
-      "sha256": "7a3b61ffd3304c9dac35f52f824d7aebb006e27ef3224b4df29a273659226de0",
+      "sha256": "b70e21e34488630a75c812521e603b6803930b6e3173a708060574606347feb5",
       "media_type": "application/vnd.android.package-archive"
     },
-    "AutoDev-1.0-Beta.115-HarmonyOS-unsigned.hap": {
+    "AutoDev-1.0-Beta.116-HarmonyOS-unsigned.hap": {
       "bytes": 116170,
-      "sha256": "ac0055173973c0b9dbe3697b83dd10dabd157e81a75bbfaea21850467555b6d0",
+      "sha256": "96d03cf26ad3a7a35d44cc8aebb96a231a5cc90f9e189c9fbbee26214cdf70be",
       "media_type": "application/octet-stream"
     },
-    "AutoDev-1.0-Beta.115-iOS-Source.zip": {
-      "bytes": 175607,
-      "sha256": "fb45b2d2c0064ab72dac5eb03fd09676db617c7508f28dba85ad5d69b4af1b68",
+    "AutoDev-1.0-Beta.116-iOS-Source.zip": {
+      "bytes": 175611,
+      "sha256": "170c244819725a7f92734b64e59ee94cb27944a0353b4ed3899f04bfa786ef98",
       "media_type": "application/zip"
     },
-    "AutoDev-1.0-Beta.115-Windows-x64-Setup.exe": {
-      "bytes": 27851602,
-      "sha256": "47c6987cc3b3032468355e6fc298fa077584385651e566fae2253678155b6787",
+    "AutoDev-1.0-Beta.116-Windows-x64-Setup.exe": {
+      "bytes": 28359034,
+      "sha256": "4eb105a5f48c7fc3e5c24e98db2d8f5fea3ede723d8fa6783b72c7a92d663ba2",
       "media_type": "application/octet-stream"
     }
   },
@@ -937,16 +937,36 @@
       "bytes": 24933136,
       "sha256": "ce25d12c3deaa7323b9ebff4e03927ade22d598cc5e83234b7b280c1f244b811",
       "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.115-Android-debug.apk": {
+      "bytes": 98791,
+      "sha256": "7a3b61ffd3304c9dac35f52f824d7aebb006e27ef3224b4df29a273659226de0",
+      "media_type": "application/vnd.android.package-archive"
+    },
+    "AutoDev-1.0-Beta.115-HarmonyOS-unsigned.hap": {
+      "bytes": 116170,
+      "sha256": "ac0055173973c0b9dbe3697b83dd10dabd157e81a75bbfaea21850467555b6d0",
+      "media_type": "application/octet-stream"
+    },
+    "AutoDev-1.0-Beta.115-iOS-Source.zip": {
+      "bytes": 175607,
+      "sha256": "fb45b2d2c0064ab72dac5eb03fd09676db617c7508f28dba85ad5d69b4af1b68",
+      "media_type": "application/zip"
+    },
+    "AutoDev-1.0-Beta.115-Windows-x64-Setup.exe": {
+      "bytes": 27851602,
+      "sha256": "47c6987cc3b3032468355e6fc298fa077584385651e566fae2253678155b6787",
+      "media_type": "application/octet-stream"
     }
   },
   "windows_update": {
-    "version": "1.0-Beta.115",
-    "bytes": 27851602,
-    "sha256": "47c6987cc3b3032468355e6fc298fa077584385651e566fae2253678155b6787",
-    "media_offset": 16889390,
+    "version": "1.0-Beta.116",
+    "bytes": 28359034,
+    "sha256": "4eb105a5f48c7fc3e5c24e98db2d8f5fea3ede723d8fa6783b72c7a92d663ba2",
+    "media_offset": 17396822,
     "media_bytes": 10895794,
     "media_sha256": "15d5de36879e80fb123bd3f6684d8bb0616817beafce295dc064d8cd31a28573",
-    "signature": "dbwV8fFetOB8xNLX9QYU3s9TdkUAm9MigVcv8l1nHmsZoNWITwNsX4jrcWF8oeHfL+qPollH+0/BdHS6/YkzrTgIYhvckSKRgE4MVpKrzp+IHZX9OaiMqllBruHrIEl9e1VPZCifPyAbRIH6xnsEsdp2ZZdymK7pwBX5EWeY13pBne7xB/o9KF657wprxNRnokqrkAmQMXT00vo0sKAc0RxOYjtdOl/xyQoTDRkUQg5zFhpJo18V82l9/Muzxjik1MlBU+bVQp8YGGESrjerv1RuS2xWMPg+Rm+kDXCcTcPpYm4TKmy32mMvvosY3dmB1LGYn6+pV6XZz7ervdEcw2S7NZ2hRLCfURUhR9a7IXBOS8Doe3mvr1KIfZ41YjS3kTbyo8X6TiSlwmd0khclTUNCoQ4NPGXLjhp+hiY1gQ9CXWsg6vKcJDER1i1jW93bUKwxopDMNh6+RblklRycMHDbzngEIYz0mptFPN/OWCtEVppVwl/PMbv9mX0IUrKT"
+    "signature": "jTko/1pPdL5Q9WkZX1W820a5vnNwmdruJOn4Zw5/R+LpYscW3kCKRM7FL3iY291JFPH71vRrBRuK2Z3GdTbCe/sgH/Nej2OeZX/mhXKtb0JyMKOMnZkkgDYHaLruE/pM0ja9Sx6u+NbBxaE/i+YirCxO0b4M9qQLPPsSnxAscNEttWtUhX7dUvmYQjGuzwOoLM6nGgrggFBeNeMZCl5Gd06FiCUaFMddISLiTrDk4431zEmUpTrlLPOUE+frryA0dSifSeDjEkXSolpHSUeWrw76JdEHPX/3jIUEXDcHT1RCKcnnfCReDedCkyNPsHGJo3b3SsFtN4FaNjOFdeAtzR8gL74OuDHVBN9toffAjS8e7hMXNeRdMjBZY/XmcpAZuLxVqW/ZkJdOU6y73IB2oC4HjjP/E3ioZQ66+LdUi09P1hQRD0j0RYTuyxcplm3mk/KosUYPokRXrwa6V7iMmKQmuh6MjKquSH3J49055Qz44dL6WCxsTT9Uy+k47t5l"
   },
-  "windows_oss": "https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com/autodev-static/v1/windows/47c6987cc3b3032468355e6fc298fa077584385651e566fae2253678155b6787/AutoDev-1.0-Beta.115-Windows-x64-Setup.exe"
+  "windows_oss": "https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com/autodev-static/v1/windows/4eb105a5f48c7fc3e5c24e98db2d8f5fea3ede723d8fa6783b72c7a92d663ba2/AutoDev-1.0-Beta.116-Windows-x64-Setup.exe"
 }

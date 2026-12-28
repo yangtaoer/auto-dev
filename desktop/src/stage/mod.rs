@@ -1,5 +1,5 @@
-//! One live view per native window. Slint samples the same texture on the
-//! dashboard, navigation rail, task cards, conversations and studio preview.
+//! Slint borrows the current window's native texture. The autonomous rail and
+//! optional full-screen preview use different cameras and resolution targets.
 mod gpu;
 mod rig;
 use crate::{Desk, Studio};
@@ -46,7 +46,7 @@ impl Meter {
     }
 }
 #[cfg(feature = "local-fixture")]
-fn diagnostic(s: &str) {
+pub(crate) fn diagnostic(s: &str) {
     use std::io::Write;
     if let Some(path) = std::env::var_os("AUTODEV_RENDER_LOG")
         && let Ok(mut f) = std::fs::OpenOptions::new()
@@ -62,10 +62,11 @@ fn detach(studio: &Studio<'_>) {
     studio.set_model(Image::default());
     studio.set_landscape(Image::default());
 }
-pub fn bind(ui: &Desk) {
+pub fn bind(ui: &Desk, actor: std::rc::Rc<std::cell::Cell<crate::companion::Body>>) {
     let handle = ui.as_weak();
     let mut renderer: Option<gpu::Renderer> = None;
     let mut meter = Meter::default();
+    let mut preview = false;
     // On software / remote desktop the notifier may be unsupported. The UI
     // immediately falls back to the cached Blender atlas and vector effects.
     let _ = ui.window().set_rendering_notifier(move |event, api| {
@@ -113,7 +114,18 @@ pub fn bind(ui: &Desk) {
                 let moving = ui.get_play_motion();
                 let frame = rig::Frame {
                     t: if moving { ui.get_clock() } else { 0. },
-                    scene: s.get_subject().clamp(0, 9),
+                    actor: (!s.get_expanded()).then(|| {
+                        if moving {
+                            actor.get()
+                        } else {
+                            Default::default()
+                        }
+                    }),
+                    scene: if s.get_expanded() {
+                        s.get_subject().clamp(0, 9)
+                    } else {
+                        0
+                    },
                     active: ui.get_stage_active(),
                     yaw: s.get_yaw(),
                     pitch: s.get_pitch(),
@@ -128,7 +140,8 @@ pub fn bind(ui: &Desk) {
                     detach(&s);
                     return;
                 }
-                if !s.get_ready() {
+                if !s.get_ready() || preview != s.get_expanded() {
+                    preview = s.get_expanded();
                     let (model, sky) = r.images();
                     s.set_model(model);
                     s.set_landscape(sky);

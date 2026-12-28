@@ -1,3 +1,4 @@
+import {TravelingLight, Drift, Twinkles} from "effects.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Label, Symbol, Pill, Studio, Memo, Input, Ornament, Badge, Tick } from "design.slint";
 import { ChoiceField } from "pickers.slint";
@@ -29,7 +30,12 @@ component SectionButton inherits Rectangle {
     border-radius:Studio.curve(10px);
     background:chosen ? Studio.paper : touch.has-hover ? Studio.hover : transparent;
     Label{font-size:13px;text:root.label;font-weight:root.chosen ? 700 : 500;horizontal-alignment:center;color:root.chosen ? Studio.green : Studio.muted;}
-    if root.chosen:Rectangle {height:3px;y:parent.height - 3px;width:parent.width*0.48;border-radius:1px;background:Studio.orange;}
+    animate background{duration:Studio.moving ? 190ms : 0ms;}
+    Rectangle {height:3px;y:parent.height - 3px;width:root.chosen ? parent.width*0.56 : 0px;
+        animate width{duration:Studio.moving ? 267ms : 0ms;easing:ease-out;}
+        border-radius:1px;background:Studio.orange;
+        if root.chosen:TravelingLight{tint:Studio.green;rate:0.5;}
+    }
     touch:=TouchArea {mouse-cursor:pointer;clicked=>{root.fire();}}
 }
 component Surface inherits Rectangle {
@@ -78,7 +84,11 @@ component Gallery inherits Rectangle {
     private property <length> row-size:thumb+(root.choosing ? 56px : 137px);
     height:ceil(items.length/cols)*(row-size+13px);
     for item[i] in root.items:Surface{
-        x:mod(i,root.cols)*(root.cell+13px);y:floor(i/root.cols)*(root.row-size+13px);
+        x:mod(i,root.cols)*(root.cell+13px);
+        opacity:0.51+0.49*Studio.enter(i);
+        property <float> elevation:touch.has-hover && Studio.moving ? 1 : 0;
+        y:floor(i/root.cols)*(root.row-size+13px) - 3px*self.elevation;
+        animate elevation,border-color{duration:Studio.moving ? 218ms : 0ms;easing:ease-out;}
         property <bool> chosen:root.choosing ? root.choice==i : item.selected;
         width:root.cell;height:root.row-size;
         border-color:self.chosen ? Studio.green : touch.has-hover ? Studio.orange : Studio.line;
@@ -115,6 +125,8 @@ component Artboard inherits Surface {
         }
         Rectangle{
             vertical-stretch:1;background:Studio.soft;border-radius:Studio.curve(12px);clip:true;
+            if !root.data.ready:Drift{count:13;speed:root.data.busy ? 2.35 : 1;seed:root.data.base;}
+            if root.data.busy:TravelingLight{height:3px;y:0px;rate:0.81;}
             if root.data.ready:Image{source:root.data.preview;image-fit:contain;width:parent.width;height:parent.height;}
             if !root.data.ready:VerticalLayout{alignment:center;spacing:8px;
                 Miniature {height:clamp(root.height*0.28,92px,212px);clock:root.clock;scene:root.data.base;}
@@ -263,6 +275,8 @@ export component Workroom inherits Rectangle {
                             if root.data.designs.length==0:Label{text:"还没有作品";color:Studio.muted;font-size:13px;height:42px;horizontal-alignment:center;}
                             for row[i] in root.data.designs:Rectangle{
                                 height:72px;border-radius:Studio.curve(11px);
+                                animate background{duration:Studio.moving ? 166ms : 0ms;}
+                                if row.selected:TravelingLight{width:parent.width - 14px;height:2px;y:parent.height - 2px;seed:i;}
                                 background:row.selected ? Studio.mint : over.has-hover ? Studio.hover : transparent;
                                 accessible-role:button;accessible-label:row.title;accessible-action-default=>{root.action("open",i);}
                                 VerticalLayout {padding:9px;spacing:3px;

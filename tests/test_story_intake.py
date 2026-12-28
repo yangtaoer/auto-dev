@@ -526,7 +526,7 @@ class StoryTests(unittest.TestCase):
                 self.assertNotIn("nav-index",nav)
                 self.assertNotRegex(nav,r"<span[^>]*>\d+</span>")
                 self.assertEqual(nav.count('class="nav-item'),count)
-                for title in ("需求助手","每日填报","系统问答","Skills 共享"):
+                for title in ("需求助手","每日填报","系统问答","技能共享"):
                     self.assertIn("<span>"+title+"</span>",nav)
 
     def test_isolation_and_authentication(self):

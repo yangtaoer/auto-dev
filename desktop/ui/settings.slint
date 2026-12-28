@@ -1,3 +1,4 @@
+import {Drift,TravelingLight, Ripple} from "effects.slint";
 import { Ornament } from "design.slint";
 import { Slider } from "std-widgets.slint";
 import { Studio, Label, Symbol, Pill } from "design.slint";
@@ -30,7 +31,8 @@ component OptionSwitch inherits Rectangle {
         }
     }
     border-width: 1px; border-radius: 9px; border-color: keyboard.has-focus ? Studio.green : transparent;
-    background: hit.has-hover && enabled ? #e3f5ea97 : transparent;
+    background: hit.has-hover && enabled ? Studio.hover : transparent;
+    animate background {duration:Studio.moving ? 157ms : 0ms;}
     opacity: enabled ? 1 : 0.58;
     VerticalLayout {
         x: 4px; width: parent.width - 57px; alignment: center; spacing: 3px;
@@ -44,7 +46,8 @@ component OptionSwitch inherits Rectangle {
         Rectangle {
             width: 16px; height: 16px; border-radius: 8px; background: white;
             x: root.active ? 20px : 3px; drop-shadow-color: #12342e2b; drop-shadow-blur: 3px;
-            animate x { duration: root.reduced ? 0ms : 150ms; easing: ease-out; }
+            animate x { duration: !Studio.moving || root.reduced ? 0ms : 205ms; easing: ease-out; }
+            if root.active && hit.has-hover:Ripple{width:29px;height:29px;pigment:Studio.green;}
         }
     }
     hit := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.flip(); } }
@@ -133,6 +136,7 @@ export component DesktopSettings inherits Rectangle {
     Rectangle {
         x:0px;y:root.stacked ? 740px : 370px;height:96px;
         background:Studio.paper;border-color:Studio.line;border-width:1px;border-radius:Studio.curve(15px);
+        TravelingLight{width:parent.width - 28px;height:2px;y:0px;rate:root.options.eco ? 0.17 : 0.38;}
         HorizontalLayout{padding:17px;spacing:16px;
             VerticalLayout{spacing:5px;alignment:center;
                 Label{text:"场景动画";font-size:16px;font-weight:700;}

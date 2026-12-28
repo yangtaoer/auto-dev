@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from uuid import uuid4
 import winreg
 
@@ -42,6 +43,7 @@ def check(installed, installer, out):
     assert hashlib.sha256(installer.read_bytes()).hexdigest() == meta["sha256"]
     assert meta["version"] != old
     assert b"AutoDev QA" in installer.read_bytes().replace(b"\0", b"")
+    out.mkdir(parents=True,exist_ok=True)
     previous = hashlib.sha256(installed.read_bytes()).hexdigest()
     password = uuid4().hex
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as raw:
@@ -112,6 +114,10 @@ def check(installed, installer, out):
                 )
                 ui = UI(wait(window), out)
                 ui.expect("进入工作台")
+                # The top-level window can be exposed before the two native
+                # editors finish startup on a cold machine.
+                wait(lambda:len(ui.edits())==2)
+                time.sleep(0.85)
                 ui.enter(0, "pm")
                 ui.enter(1, password)
                 ui.click("进入工作台")

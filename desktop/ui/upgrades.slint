@@ -1,3 +1,4 @@
+import {TravelingLight, Ripple, Twinkles} from "effects.slint";
 import { Ornament } from "design.slint";
 import { Label, Pill, Symbol, Studio, Orange } from "design.slint";
 
@@ -43,6 +44,7 @@ export component UpdateBadge inherits Rectangle {
     }
     if !root.active: Rectangle {
         width: 12px; height: 12px; border-radius: 6px; x: parent.width - 9px; y: -3px;
+        Ripple{width:28px;height:28px;pace:0.61;pigment:root.ready ? Studio.green : Studio.orange;}
         background: root.ready ? Studio.green : Studio.orange;
         border-width: 2px; border-color: Studio.paper;
     }
@@ -61,9 +63,16 @@ export component UpgradeSheet inherits Rectangle {
     background: #0b302e65;
     TouchArea {}
     Rectangle {
+        property <float> reveal:0;
+        init=>{self.reveal=1;}
+        animate reveal{duration:Studio.moving ? 270ms : 0ms;easing:ease-out;}
+        opacity:0.54+0.46*self.reveal;
+        transform-scale:0.94+0.06*self.reveal;
         width:492px; height: root.error!="" ? 338px : root.percent>=0 ? 304px : 280px; border-radius:Studio.curve(20px); border-width: 1px; border-color: Studio.paper;
         background: @linear-gradient(155deg,Studio.paper 25%,Studio.mint);
         drop-shadow-color: #142f2e4d; drop-shadow-blur: 52px; drop-shadow-offset-y: 16px;
+        Twinkles{width:145px;height:45px;x:parent.width - 225px;y:17px;seed:8;}
+        if root.percent>=0 && root.percent<100:TravelingLight{height:3px;y:0px;width:parent.width - 34px;rate:0.76;}
         VerticalLayout {
             padding: 27px; spacing: 11px;
             HorizontalLayout {

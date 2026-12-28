@@ -7,7 +7,7 @@ fn style(page: &str) -> Option<(&'static str, &'static str)> {
     Some(match page {
         "账号管理" => ("people", "\u{e77b}"),
         "自主项目" => ("projects", "\u{e8b7}"),
-        "Skills 共享" => ("skills", "\u{e735}"),
+        "技能共享" => ("skills", "\u{e735}"),
         "创意工坊" => ("studio", "\u{e790}"),
         "主题外观" => ("themes", "\u{e790}"),
         "项目经验" => ("experience", "\u{e82d}"),
@@ -78,7 +78,7 @@ mod tests {
                 ..Default::default()
             },
         ];
-        let groups = groups("Skills 共享", &rows);
+        let groups = groups("技能共享", &rows);
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[1].cards.row_data(0).unwrap().slot, 3);
         assert_eq!(groups[0].title, "预览");

@@ -4,6 +4,7 @@ mod alerts;
 mod api;
 mod assistants;
 mod cards;
+mod companion;
 mod conversation;
 mod daily;
 mod motion;
@@ -154,7 +155,8 @@ impl Surface {
         placement: &std::path::Path,
     ) -> Result<(Id, Self), String> {
         let ui = Desk::new().map_err(|e| e.to_string())?;
-        stage::bind(&ui);
+        let clock = motion::Clock::default();
+        stage::bind(&ui, clock.actor.body.clone());
         pickers::bind(&ui);
         ui.global::<Studio>().on_writing(|text, prefix, elapsed| {
             let start = prefix.max(1) as usize;
@@ -251,7 +253,7 @@ impl Surface {
             Self {
                 ui,
                 hooked: false,
-                clock: motion::Clock::default(),
+                clock,
                 current: None,
                 previous: None,
                 panel: Panel::new("", ""),
@@ -1491,6 +1493,11 @@ impl App {
         if let Ok(tasks) = serde_json::from_value(data["tasks"].clone())
             && let Some(notice) = self.watch.update(session.id, role, tasks)
         {
+            if let Some(main) = self.windows.get_mut(&self.main) {
+                main.clock
+                    .actor
+                    .request(companion::Reason::task(&notice.status));
+            }
             if self.prefs.popup {
                 self.notice = Some(notice.task);
                 let target = self.windows.keys().copied().find(|id| {

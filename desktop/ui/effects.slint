@@ -1,0 +1,381 @@
+import {Studio,Label,Symbol} from "design.slint";
+
+// Decorations take their colors from the active theme. Each owner clips
+// its own accents. No window-sized animation layer and no pointer capture.
+export component Petal inherits Rectangle {
+    in property <int> kind:Studio.scene;
+    in property <color> pigment:Studio.green;
+    in property <angle> turn;
+    in property <bool> gleam;
+    Rectangle {
+    transform-rotation:root.turn;
+    if root.gleam:Path{
+        width:parent.width;height:parent.height;viewbox-width:24;viewbox-height:24;
+        commands:"M12 0 Q13 10 24 12 Q14 13 12 24 Q10 14 0 12 Q10 11 12 0 Z";
+        fill:root.pigment;
+    }
+    if !root.gleam && root.kind!=5:Path{
+        width:parent.width;height:parent.height;viewbox-width:24;viewbox-height:24;
+        commands:root.kind==0 ? "M2 20 Q1 3 22 2 Q23 18 6 21 L17 7 Z" :
+            root.kind==1 ? "M17 1 A11 11 0 1 0 23 17 Q7 18 17 1 Z" :
+            root.kind==2 ? "M0 17 Q0 11 5 11 Q6 0 16 7 Q18 9 18 11 Q24 11 24 17 Q23 20 19 20 H4 Z" :
+            root.kind==3 ? "M12 0 L15 8 L20 5 L19 12 L24 12 L16 19 L13 18 L13 24 L11 24 L11 18 L8 19 L0 12 L5 12 L4 5 L9 8Z" :
+            root.kind==4 ? "M0 8 L23 0 L13 23 L10 13 L21 3 L8 11 Z" :
+            root.kind==6 ? "M12 0 L15 8 L24 12 L15 15 L12 24 L9 15 L0 12 L9 8Z" :
+            root.kind==7 ? "M12 11 Q2 5 12 0 Q21 4 13 11 Q19 2 24 12 Q18 21 13 13 Q21 19 12 24 Q3 20 11 13 Q4 21 0 12 Q4 3 12 11Z" :
+            root.kind==8 ? "M4 0 H10 V4 H14 V0 H20 V4 H24 V14 H20 V18 H16 V22 H8 V18 H4 V14 H0 V4 H4Z" :
+            "M0 6 L12 12 L24 1 L14 16 L18 23 L9 16 Z";
+        fill:root.pigment;
+    }
+    if root.kind==5 && !root.gleam:Rectangle{
+        border-width:max(1px,self.width*0.09);border-color:root.pigment;border-radius:self.width/2;
+        Rectangle{x:parent.width*0.23;y:parent.height*0.19;width:parent.width*0.3;height:self.width;border-radius:self.width/2;background:root.pigment;}
+    }
+    }
+}
+
+export component Drift inherits Rectangle {
+    in property <int> seed;
+    in property <int> count:5;
+    in property <float> speed:1;
+    in property <bool> bright;
+    in property <color> pigment:Studio.green;
+    clip:true;
+    if Studio.moving:Rectangle {
+        for i in root.count:Petal{
+            private property <float> n:i+root.seed*3.91;
+            private property <float> t:Studio.time*root.speed;
+            private property <float> life:mod(t*(0.078+mod(n*0.077,0.092))+n*0.619,1);
+            private property <float> lane:mod(0.09+n*0.382,1);
+            private property <bool> up:Studio.scene==5 || Studio.scene==6 || Studio.scene==8;
+            x:parent.width*(0.06+0.83*lane+0.07*sin(life*335deg+i*28deg)) - self.width/2;
+            y:(parent.height+self.height*2)*(up ? 1 - life : life) - self.height;
+            width:(5+mod(i*7+root.seed*3,9))*1px;height:self.width;
+            turn:Studio.pixel ? 0deg : Studio.scene==2 ? 7deg*sin(t*64deg+i*33deg) :
+                55deg*sin(life*291deg+n*42deg)+i*41deg;
+            gleam:mod(i,4)==1;
+            pigment:mod(i,3)==0 ? Studio.orange : root.pigment;
+            opacity:(root.bright ? 0.76 : 0.37)*sin(life*180deg);
+        }
+    }
+}
+
+export component TravelingLight inherits Rectangle {
+    in property <int> seed;
+    in property <float> rate:0.31;
+    in property <color> tint:Studio.green;
+    in property <bool> active:true;
+    clip:true;
+    if root.active && Studio.moving:Rectangle{
+        property <float> u:mod(Studio.time*root.rate+root.seed*0.237,1);
+        width:parent.width*0.35;height:parent.height;
+        x:(parent.width+self.width)*u - self.width;
+        background:@linear-gradient(90deg,transparent,root.tint.transparentize(0.63) 66%,root.tint 90%,transparent);
+    }
+}
+export component Ripple inherits Rectangle {
+    in property <color> pigment:Studio.green;
+    in property <float> pace:0.69;
+    in property <int> seed;
+    if Studio.moving:Rectangle{
+        for k in 2:Rectangle {
+            property <float> p:mod(Studio.time*root.pace+k*0.5+root.seed*0.19,1);
+            width:parent.width*(0.17+0.82*self.p);height:self.width;
+            border-radius:Studio.pixel ? 0px : self.width/2;
+            border-width:1px;border-color:root.pigment;opacity:(1 - self.p)*0.78;
+        }
+    }
+}
+export component Twinkles inherits Rectangle {
+    in property <int> count:4;
+    in property <int> seed;
+    in property <color> ink:Studio.green;
+    if Studio.moving:Rectangle{
+        for i in root.count:Petal{
+            property <float> a:0.5+0.5*sin(Studio.time*(103deg+mod(i*137,97)*1deg)+root.seed*55deg+i*103deg);
+            width:(3+9*a*a)*1px;height:self.width;turn:32deg*a;
+            x:parent.width*mod((root.seed+1)*0.13+i*0.38,0.91);
+            y:parent.height*mod((root.seed+1)*0.1+i*0.64,0.83)+4px*sin(Studio.time*78deg+i*72deg);
+            gleam:true;opacity:a*0.8;pigment:mod(i,2)==0 ? root.ink : Studio.orange;
+        }
+    }
+}
+
+// A single, finite burst that does not replay on polling or layout changes.
+export component Scatter inherits Rectangle {
+    in property <float> u;
+    in property <int> count:10;
+    in property <color> pigment:Studio.orange;
+    if Studio.moving && root.u>0 && root.u<1:Rectangle{
+        for i in root.count:Petal{
+            property <angle> a:137deg*i+root.u*41deg;
+            property <float> distance:(1 - (1 - root.u)*(1 - root.u))*(0.27+mod(i*0.41,0.21));
+            x:parent.width*(0.5+cos(a)*distance) - self.width/2;
+            y:parent.height*(0.42+sin(a)*distance+0.12*root.u*root.u) - self.height/2;
+            width:(5+mod(i*13,7))*1px;height:self.width;
+            turn:i*51deg+root.u*248deg;
+            pigment:mod(i,3)==1 ? root.pigment : mod(i,3)==2 ? Studio.green : #ffb53f;
+            gleam:mod(i,2)==0;opacity:1 - root.u*root.u;
+        }
+    }
+}
+
+// A miniature illustration for an actual state, not another mascot replica.
+export component StatusArt inherits Rectangle {
+    in property <bool> waiting;
+    in property <bool> engaged;
+    in property <int> seed;
+    private property <float> t:Studio.moving ? Studio.time+root.seed*0.231 : 0;
+    private property <color> ink:waiting ? Studio.kit.warning : Studio.green;
+    private property <float> lift:engaged && Studio.moving ? 1 : 0;
+    animate lift{duration:Studio.moving ? 230ms : 0ms;easing:ease-out;}
+    clip:true;
+    Twinkles{ink:root.ink;seed:root.seed;count:6;}
+    Rectangle{
+        width:min(root.height,root.width)*0.68;height:self.width;
+        y:(root.height - self.height)/2+2px;
+        border-radius:Studio.pixel ? 5px : self.width/2;
+        background:root.ink.transparentize(0.90);
+        border-color:root.ink.transparentize(0.72);border-width:1px;
+    }
+    if !root.waiting:Rectangle{
+        for i in 4:Rectangle{
+            property <float> u:mod(root.t*0.71+i*0.24,1);
+            x:parent.width*(0.43 - 0.29*u);y:parent.height*(0.56+0.32*u);
+            width:(3+6*u)*1px;height:self.width;border-radius:self.width/2;
+            opacity:1 - u;background:i==1 ? Studio.orange : root.ink;
+        }
+        Rectangle{
+            width:min(root.width,root.height)*0.64;height:self.width;
+            x:(parent.width - self.width)/2+sin(root.t*134deg)*4px+root.lift*4px;
+            y:(parent.height - self.height)/2+cos(root.t*166deg)*4px - root.lift*4px;
+            transform-rotation:sin(root.t*99deg)*7deg+root.lift*9deg;
+            Path{
+                width:parent.width;height:parent.height;viewbox-width:64;viewbox-height:64;
+                commands:"M14 35 Q23 15 39 9 Q47 6 57 7 Q58 21 55 28 Q47 42 29 49 Z";
+                fill:Studio.paper;stroke:root.ink;stroke-width:1.8px;
+            }
+            Path{
+                width:parent.width;height:parent.height;viewbox-width:64;viewbox-height:64;
+                commands:"M15 35 L3 33 Q7 23 23 22 Z M29 49 L30 61 Q41 57 42 41 Z M15 39 L25 49 L19 52 L11 45 Z M43 8 Q47 6 57 7 L56 20 Z";
+                fill:root.ink;
+            }
+            Rectangle{width:parent.width*0.21;height:self.width;x:parent.width*0.48;y:parent.width*0.30;
+                border-radius:self.width/2;background:Studio.orange;border-color:root.ink;border-width:1.5px;
+                Rectangle{width:parent.width*0.33;height:self.width;background:white;border-radius:self.width/2;x:2px;y:2px;}
+            }
+            Path{
+                width:parent.width*(0.81+0.11*sin(root.t*650deg));height:self.width;x:0px;y:parent.height - self.height;
+                viewbox-width:64;viewbox-height:64;
+                commands:"M10 45 Q2 50 3 62 Q14 59 19 53 Z";fill:Studio.orange;
+            }
+        }
+    }
+    if root.waiting:Rectangle{
+        width:min(root.width,root.height)*0.50;height:self.width;
+        y:(root.height - self.height)/2+1px+sin(root.t*72deg)*2px - root.lift*3px;
+        transform-rotation:sin(root.t*68deg)*4deg;
+        border-radius:Studio.pixel ? 4px : self.width/2;
+        border-width:2px;border-color:root.ink;background:Studio.paper;
+        for i in 4:Rectangle{
+            x:parent.width*(0.47+0.37*cos(i*90deg));
+            y:parent.height*(0.47+0.37*sin(i*90deg));
+            width:2px;height:2px;border-radius:1px;background:root.ink;
+        }
+        Rectangle{width:2px;height:parent.height*0.32;
+            y:parent.height/2 - self.height;transform-origin:{x:self.width/2,y:self.height};transform-rotation:root.t*40deg;
+            background:root.ink;border-radius:1px;}
+        Rectangle{width:parent.width*0.24;height:3px;
+            x:parent.width/2;transform-origin:{x:0px,y:self.height/2};transform-rotation:30deg+root.t*3.3deg;
+            background:Studio.orange;border-radius:1px;}
+        Rectangle{width:5px;height:self.width;border-radius:3px;background:root.ink;}
+    }
+}
+
+// Flow, completion and review each have a different silhouette and tempo.
+export component MetricMark inherits Rectangle {
+    in property <int> index;
+    in property <string> name;
+    in property <bool> lit;
+    private property <float> t:Studio.moving ? Studio.time : 0;
+    private property <color> fg:index==2 ? Studio.orange : Studio.green;
+    if root.name=="运行中":Rectangle{
+        for i in 5:Rectangle{
+            width:2px;height:4px+(root.lit ? 12px : 4px)*(0.5+0.5*sin(root.t*307deg+i*61deg));
+            x:parent.width/2+(i - 2)*4px;
+            border-radius:1px;background:i==2 ? Studio.orange : root.fg;
+        }
+    }
+    if root.name!="运行中":Rectangle{
+        property <float> pulse:mod(root.t*0.246+root.index*0.312,1);
+        Symbol{
+            accessible-role:none;text:root.name=="今日任务" ? "\u{e787}" : root.name=="待合并" ? "\u{e8ab}" : "\u{e73e}";
+            font-size:15px;color:root.fg;
+            transform-rotation:root.name=="待合并" ? 8deg*sin(root.t*112deg) : 0deg;
+        }
+        if root.lit && Studio.moving:Petal{
+            x:parent.width*0.61;y:parent.height*0.28 - parent.pulse*13px;
+            width:(5+5*sin(parent.pulse*180deg))*1px;height:self.width;
+            pigment:Studio.orange;opacity:sin(parent.pulse*180deg);gleam:true;
+            turn:parent.pulse*72deg;
+        }
+    }
+}
+
+export component MarginLights inherits Rectangle{
+    in property <int> seed;
+    clip:true;
+    if Studio.moving:Rectangle{
+        for i in 4:Petal{
+            property <float> n:i+root.seed*0.56;
+            property <float> u:mod(Studio.time*(0.07+0.008*i)+n*0.327,1);
+            x:(parent.width - self.width)*(0.5+0.32*sin(u*252deg+n*118deg));
+            y:parent.height*(Studio.scene==5 || Studio.scene==6 ? 1 - u : u);
+            turn:Studio.pixel ? 0deg : 51deg*cos(u*282deg+i*106deg);
+            width:min(parent.width*0.66,(6+mod(i*11,7))*1px);height:self.width;
+            opacity:sin(u*180deg)*0.52;
+            pigment:i==0 || i==3 ? Studio.orange : Studio.green;
+            gleam:i==2;
+        }
+    }
+}
+
+// A stateful illustration for the assistant's empty start and empty lists.
+export component WorkspaceIcon inherits Rectangle {
+    in property <bool> chat;
+    in property <bool> waiting;
+    in property <bool> story;
+    private property <float> t:Studio.moving ? Studio.time : 0;
+    Twinkles{count:6;ink:Studio.green;seed:root.story ? 3 : 5;}
+    Rectangle{
+        width:min(root.width*0.69,root.height*0.79);height:self.width;
+        y:(parent.height - self.height)/2+sin(root.t*147deg)*3px;
+        transform-rotation:root.waiting ? root.t*85deg : sin(root.t*75deg)*6deg;
+        Rectangle{
+            width:parent.width*0.87;height:parent.height*0.8;
+            border-radius:Studio.curve(15px);transform-rotation:-15deg;background:Studio.green;
+            x:2px;
+        }
+        Rectangle{
+            x:parent.width*0.19;width:parent.width*0.86;height:parent.height*0.8;
+            border-width:2px;border-color:Studio.green;border-radius:Studio.curve(15px);
+            background:Studio.mint;
+            if !root.story && root.chat:Rectangle{
+                for i in 3:Rectangle{
+                    x:parent.width*(0.2+0.23*i);width:parent.width*0.14;height:self.width;
+                    y:parent.height*(0.41+0.093*sin(root.t*285deg - i*58deg));
+                    border-radius:self.width/2;background:i==1 ? Studio.orange : Studio.green;
+                }
+            }
+            if root.story || !root.chat:Rectangle{
+                for i in 3:Rectangle{
+                    x:parent.width*0.18;y:parent.height*(0.24+i*0.209);height:parent.height*0.077;
+                    width:parent.width*(i==2 ? 0.382 : 0.641)*(0.81+0.19*cos(root.t*174deg+i*68deg));
+                    background:Studio.green;border-radius:3px;
+                }
+            }
+        }
+        Petal{pigment:Studio.orange;gleam:true;width:parent.width*0.39;height:self.width;
+            x:parent.width*0.736;y:parent.height*0.56;turn:root.t*73deg;}
+    }
+}
+
+// An animated detail in the otherwise unused center of the status bar.
+// Shapes are specific to the skin and fit inside the existing footer.
+export component Footnote inherits Rectangle {
+    in property <bool> busy;
+    private property <float> t:Studio.moving ? Studio.time : 0;
+    private property <int> s:Studio.scene;
+    private property <color> accent:Studio.orange;
+    private property <color> ink:Studio.green;
+    clip:true;
+    if root.busy:Rectangle{
+        for i in 7:Rectangle{
+            width:5px;height:5px;border-radius:Studio.pixel ? 0px : 3px;
+            x:(parent.width - self.width)*(0.5 - 0.43*cos(root.t*137deg - i*10deg));
+            opacity:1 - i*0.127;background:i==0 ? root.accent : root.ink;
+        }
+    }
+    if !root.busy && (root.s==0 || root.s==3 || root.s==7):Rectangle {
+        // Sprouting leaves, falling maple leaves, or porcelain blooms.
+        for i in 7:Rectangle{
+            property <float> u:mod(root.t*(0.079+mod(i,3)*0.013)+i*0.391,1);
+            width:17px;height:20px;
+            x:root.width*(0.11+i*0.119) - self.width/2;
+            if root.s==0:Rectangle{
+                property <float> stem:0.67+0.29*sin(root.t*153deg+i*55deg);
+                x:8px;y:17px - self.height;width:1px;
+                height:(11+mod(i*17,6))*1px*self.stem;
+                background:root.ink.transparentize(0.3);
+                transform-origin:{x:0px,y:self.height};
+                transform-rotation:14deg*cos(root.t*124deg+i*29deg);
+                for j in 2:Petal{
+                    x:j==0 ? -7px : 0px;y:j==0 ? 0px : -2px;
+                    width:j==0 ? 7px : 8px;height:self.width;
+                    turn:j==0 ? -87deg : 5deg;
+                    pigment:mod(i,3)==0 && j==1 ? root.accent : root.ink;
+                }
+            }
+            if root.s!=0:Petal{
+                width:root.s==3 ? 12px : 13px;height:self.width;
+                x:6px*sin(parent.u*361deg);
+                y:root.s==3 ? 27px*parent.u - 7px : 4px+3px*sin(root.t*115deg+i*73deg);
+                turn:root.s==3 ? parent.u*181deg+i*45deg : root.t*37deg;
+                pigment:mod(i,3)==0 ? root.accent : root.ink;
+                opacity:root.s==3 ? sin(parent.u*180deg) : 0.63+0.34*sin(root.t*133deg+i*60deg);
+            }
+        }
+    }
+    if !root.busy && (root.s==1 || root.s==6):Rectangle{
+        Twinkles{count:7;seed:3;}
+        Rectangle{
+            width:15px;height:15px;border-radius:8px;background:root.ink;
+            if root.s==1:Rectangle{x:5px;y:-3px;width:13px;height:13px;background:Studio.bg;border-radius:7px;}
+            if root.s==6:Rectangle{width:27px;height:8px;border-radius:4px;border-width:1px;
+                border-color:root.accent;transform-rotation:-25deg;}
+        }
+        for i in 3:Rectangle{
+            property <angle> a:root.t*138deg - i*7deg;
+            width:(5 - i)*1px;height:self.width;border-radius:3px;background:root.accent;
+            x:root.width*(0.5+cos(a)*0.169);y:root.height*(0.45+sin(a)*0.285);opacity:1 - i*0.23;
+        }
+    }
+    if !root.busy && (root.s==2 || root.s==9):Rectangle{
+        for i in 4:Petal{
+            property <float> u:mod(root.t*0.072+i*0.27,1);
+            width:(11+mod(i+1,3)*4)*1px;height:self.width;
+            x:parent.width*u - self.width/2;
+            y:parent.height*(0.42+sin(u*675deg+i*31deg)*0.162) - self.height/2;
+            opacity:sin(u*180deg);turn:root.s==9 ? sin(root.t*113deg+i*83deg)*18deg : 0deg;
+            pigment:i==2 ? root.accent : root.ink;
+        }
+    }
+    if !root.busy && root.s==4:Rectangle{
+        for i in 8:Petal{
+            property <float> u:mod(root.t*0.139 - i*0.027+1,1);
+            x:parent.width*u - self.width/2;
+            y:parent.height*(0.45+0.145*sin(u*668deg)) - self.height/2;
+            width:i==0 ? 17px : 4px;height:self.width;
+            pigment:i==0 ? root.ink : root.accent;
+            turn:33deg+24deg*cos(u*668deg);gleam:i>0;opacity:sin(u*180deg);
+        }
+    }
+    if !root.busy && root.s==5:Rectangle{
+        for i in 3:Rectangle{
+            property <float> u:mod(root.t*(0.118+0.009*i)+0.224*i,1);
+            x:parent.width*u - self.width/2;y:parent.height*(0.51+0.175*sin(root.t*137deg+i*107deg)) - 6px;
+            width:22px;height:12px;opacity:sin(u*180deg);
+            transform-rotation:sin(root.t*248deg+i*41deg)*12deg;
+            Path{width:22px;height:12px;viewbox-width:22;viewbox-height:12;
+                commands:"M0 1 L6 5 Q13 -4 22 6 Q14 15 6 7 L0 11 Z";fill:i==1 ? root.accent : root.ink;}
+            Rectangle{x:16px;y:4px;width:2px;height:2px;background:Studio.paper;border-radius:1px;}
+        }
+    }
+    if !root.busy && root.s==8:Rectangle{
+        for i in 7:Petal{
+            x:parent.width*(0.128+i*0.12) - 6px;
+            y:parent.height*0.47 - 4px - 6px*max(0,sin(root.t*165deg - i*37deg));
+            width:11px;height:11px;pigment:mod(i,3)==0 ? root.accent : root.ink;
+        }
+    }
+}

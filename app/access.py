@@ -31,9 +31,9 @@ FEATURES = {
     "publish": ("上线个人壁纸", "壁纸与工坊"),
     "share": ("公开壁纸", "壁纸与工坊"),
     "recommend": ("发送推荐邮件", "壁纸与工坊"),
-    "skills": ("浏览共享技能", "Skills"),
-    "skill-share": ("生成和分享技能", "Skills"),
-    "skill-moderate": ("移除他人分享的技能", "Skills"),
+    "skills": ("浏览共享技能", "技能共享"),
+    "skill-share": ("生成和分享技能", "技能共享"),
+    "skill-moderate": ("移除他人分享的技能", "技能共享"),
 }
 ADMIN = {
     "users",

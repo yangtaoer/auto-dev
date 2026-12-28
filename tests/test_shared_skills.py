@@ -147,10 +147,10 @@ class SkillTests(unittest.TestCase):
                 assert client.post("/api/auth/login",json={"username":role,"password":"fixture-"+role+"-2026"}).status_code==200
                 for path in ("/","/project-qa","/requirements"):
                     page=client.get(path)
-                    assert page.status_code==200 and 'Skills 共享' in page.text and "rail-toggle" in page.text, path
+                    assert page.status_code==200 and '技能共享' in page.text and "rail-toggle" in page.text, path
                 for path in ("/mobile/","/mobile/?view=intake","/mobile/?view=qa","/mobile/?view=task"):
                     page=client.get(path)
-                    assert page.status_code==200 and "Skills 共享" not in page.text and "rail-toggle" not in page.text, path
+                    assert page.status_code==200 and "技能共享" not in page.text and "rail-toggle" not in page.text, path
             assert owner.post(base,json={"url":"http://localhost/example"}).status_code==422
             with patch.object(skills,"result",return_value=result):
                 response=owner.post(base,json={"url":github})

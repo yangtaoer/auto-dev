@@ -179,7 +179,7 @@ function switchView(name){
   });
   document.querySelector('#project-breadcrumb').hidden=name!=='project-detail';
   document.body.classList.toggle('ledger-lock',name==='requests'||name==='experiences');
-  const titles={access:'工作台',dashboard:'任务总览',daily:'每日填报',requests:'交付记录','system-releases':'系统发版',projects:'自主项目',analytics:'统计看板',users:'账号管理',experiences:'项目经验',models:'研发设置',skills:'Skills 共享',workshop:'创意工坊','project-detail':'项目详情'};
+  const titles={access:'工作台',dashboard:'任务总览',daily:'每日填报',requests:'交付记录','system-releases':'系统发版',projects:'自主项目',analytics:'统计看板',users:'账号管理',experiences:'项目经验',models:'研发设置',skills:'技能共享',workshop:'创意工坊','project-detail':'项目详情'};
   document.querySelector('#view-title').textContent=titles[name];
   if (phoneView) document.querySelector('#mobile-module-title').textContent=titles[name];
   document.title=`${titles[name]} · AutoDev`;

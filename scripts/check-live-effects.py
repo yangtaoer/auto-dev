@@ -34,8 +34,8 @@ names = [
     ]
 ]
 sidebar = (14, 505, 196, 645)
-scene = (804, 146, 1132, 330)
-card = (250, 385, 730, 470)
+scene = (619, 191, 731, 281)
+card = (250, 386, 730, 451)
 
 
 def grab(ui):
@@ -137,7 +137,11 @@ def clip(ui, out, title, seconds, actions):
             time.sleep(max(0, start + i / 60 - time.perf_counter()))
             snap = grab(ui)
             assert snap.size == (1280, 810)
-            frames.add(hash(snap.crop((424, 142, 1110, 565)).tobytes()))
+            # A conversation can animate only in the bottom composer and
+            # rail while the central reading pane deliberately stays still.
+            frames.add(tuple(hash(snap.crop(rect).tobytes()) for rect in (
+                (424,142,1110,565), (0,420,210,695), (245,588,1098,755)
+            )))
             writer.stdin.write(snap.convert("RGB").tobytes())
         elapsed = time.perf_counter() - start
         writer.stdin.close()
@@ -160,24 +164,36 @@ def resize(ui, w, h):
     time.sleep(0.63)
 
 
+def reveal_settings(ui):
+    # Small windows stack the sections. Send wheel input to this fixture only.
+    if ui.find("打开剧场"):
+        return
+    hwnd = ctypes.c_void_p(ui.handle)
+    origin = ctypes.wintypes.POINT(439, 410)
+    assert win.ClientToScreen(hwnd, ctypes.byref(origin))
+    post(ui, 512, 439, 410)
+    for _ in range(11):
+        win.PostMessageW(
+            hwnd, 522, (-120 << 16), ((origin.y & 65535) << 16) | (origin.x & 65535)
+        )
+        time.sleep(0.14)
+        if ui.find("打开剧场"):
+            return
+    ui.expect("打开剧场")
+
+
 def effects(ui, out, report, video):
-    ui.expect("实时 3D")
+    assert not ui.find("打开剧场")
     ui.shot("dashboard")
     stats = measure(ui, "working", report)
     assert stats["rail"] > 12 and stats["scene"] > 14
     if video:
-        action = point(ui, "换个动作")
-        clip(
-            ui,
-            out,
-            "dashboard",
-            5,
-            {69: lambda: click(ui, action), 198: lambda: click(ui, action)},
-        )
-    ui.click("收起场景")
-    ui.expect("展开场景")
+        clip(ui, out, "dashboard", 8, {})
+    ui.click("收起菜单")
     ui.shot("folded")
-    ui.click("展开场景")
+    ui.click("展开菜单")
+    ui.click("设置")
+    ui.expect("实时 3D")
     ui.click("打开剧场")
     ui.expect("退出剧场")
     ui.expect(names[0])
@@ -227,13 +243,16 @@ def effects(ui, out, report, video):
     ui.click("暂停轮播")
     ui.click("退出剧场")
     ui.expect("打开剧场")
-    ui.expect(names[0])
+    ui.click("任务总览")
     for w, h in ((820, 560), (1600, 960), (1280, 810)):
         resize(ui, w, h)
         ui.shot(f"dashboard-{w}")
+        ui.click("设置")
+        reveal_settings(ui)
         ui.click("打开剧场")
         ui.shot(f"theatre-{w}")
         ui.click("退出剧场")
+        ui.click("任务总览")
     ui.click("设置")
     ui.expect("节能动画")
     ui.shot("settings")
@@ -247,14 +266,14 @@ def effects(ui, out, report, video):
     ui.toggle("减少动态效果")
     ui.click("任务总览")
     time.sleep(1.3)
-    ui.expect("静态展示")
+    ui.expect("最近任务")
     quiet = measure(ui, "reduced", report, 2)
     assert quiet["scene"] == 0 and quiet["rail"] == 0
     ui.shot("reduced")
     ui.click("设置")
     ui.toggle("减少动态效果")
     ui.click("任务总览")
-    ui.expect("实时 3D")
+    ui.expect("最近任务")
     ui.shot("restored")
 
 
@@ -308,10 +327,11 @@ def run(exe, out, video):
                 assert measure(ui, "waiting", report)["rail"] > 9
             os.environ["AUTODEV_QA_RENDERER"] = "winit-software"
             with login(root, exe, out, password) as ui:
-                ui.expect("场景动画")
+                ui.expect("最近任务")
                 ui.shot("software")
                 stats = measure(ui, "software", report, 2.4)
                 assert stats["scene"] > 5 and stats["rail"] > 5
+                ui.click("设置")
                 ui.click("打开剧场")
                 ui.expect("兼容模式")
                 ui.shot("software-theatre")

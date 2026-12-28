@@ -66,7 +66,7 @@
         {% if allowed(user,'models') %}<button class="nav-item" data-view="models"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg><span>研发设置</span></button>{% endif %}{% endif %}
         {% if allowed(user,'workshop') %}<button class="nav-item" data-view="workshop"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg><span>创意工坊</span></button>{% endif %}
         {% if user.role == 'admin' %}</div></details>{% endif %}
-        {% if allowed(user,'skills') %}{% if not phone_view %}<button class="nav-item" data-view="skills"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#skill"/></svg><span>Skills 共享</span></button>{% endif %}{% endif %}
+        {% if allowed(user,'skills') %}{% if not phone_view %}<button class="nav-item" data-view="skills"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#skill"/></svg><span>技能共享</span></button>{% endif %}{% endif %}
       </nav>
       <div class="sidebar-character-stage" data-scene="editorial">
         <div id="sidebar-orb-character" class="autodev-orb orange-host" role="button" tabindex="0" aria-label="AutoDev 动态角色">

@@ -33,7 +33,7 @@ fn count(p: &mut &[u8], max: usize) -> Option<usize> {
 }
 
 impl Model {
-    pub fn load(scene: i32) -> Option<Self> {
+    pub fn load(scene: i32, solo: bool) -> Option<Self> {
         let mut bytes = Vec::new();
         ZlibDecoder::new(*MODELS.get(scene as usize)?)
             .take(8 << 20)
@@ -79,6 +79,9 @@ impl Model {
                 for f in &mut a {
                     *f = f32::from_le_bytes(take(&mut p, 4)?.try_into().ok()?);
                 }
+                if solo && !matches!(b[0], 1..=6 | 10 | 11 | 17) {
+                    continue;
+                }
                 let mat = Mat4::from_cols_array(&a);
                 let norm = mat.inverse().transpose();
                 if !norm.is_finite() {
@@ -104,6 +107,7 @@ impl Model {
 
 #[derive(PartialEq, Clone, Copy, Default)]
 pub struct Frame {
+    pub actor: Option<crate::companion::Body>,
     pub t: f32,
     pub scene: i32,
     pub active: bool,
@@ -131,7 +135,68 @@ fn smooth(v: f32) -> f32 {
     s * s * (3. - 2. * s)
 }
 impl Frame {
+    /// Single character for the rail. Use its own close-up camera and
+    /// independent body channels, without loading the display turntable.
+    fn companion(self, b: crate::companion::Body) -> Pose {
+        let tr = Mat4::from_translation;
+        let rx = Mat4::from_rotation_x;
+        let ry = Mat4::from_rotation_y;
+        let rz = Mat4::from_rotation_z;
+        let base = vec3(0., -0.13, 0.61);
+        let mut joints = [Mat4::IDENTITY; BONES];
+        let stretch = 1. + b.tall;
+        let root = tr(vec3(b.dx, 0., b.rise + 0.19 * b.roll.abs()))
+            * at(
+                base,
+                Mat4::from_scale(vec3(1. / stretch.sqrt(), 1. / stretch.sqrt(), stretch)),
+            )
+            * at(vec3(0., -0.13, 1.38), rz(b.yaw) * ry(b.roll) * rx(b.nod));
+        joints[1] = root;
+        for (i, side) in [-1., 1.].into_iter().enumerate() {
+            let lift = b.arms[i];
+            let wrist = vec3(side * 0.678, -0.194, 1.207);
+            joints[2 + i] = root
+                * tr(vec3(side * 0.078 * lift.sin(), -0.07 * lift, 0.167 * lift))
+                * at(wrist, ry(-side * lift * 0.86) * rx(0.19 * lift));
+            joints[4 + i] = root
+                * tr(vec3(0.034 * b.eyes, side * 0.011 * b.eyes, 0.007 * b.smile))
+                * at(
+                    vec3(side * 0.249, -0.787, 1.496),
+                    Mat4::from_scale(vec3(1., 1., 1. - b.lids[i])),
+                );
+            joints[10 + i] = root
+                * tr(vec3(0., b.feet[i] * 0.137, 0.12 * b.feet[i].abs()))
+                * at(
+                    vec3(side * 0.301, -0.335, 0.716),
+                    rx(b.feet[i]) * rz(side * 0.085),
+                );
+        }
+        joints[6] = root
+            * at(
+                vec3(0., -0.13, 2.191),
+                ry(b.leaf) * rz(0.14 * (self.t * 2.24).sin()),
+            );
+        joints[17] = root
+            * at(
+                vec3(0., -0.83, 1.24),
+                Mat4::from_scale(vec3(1. + b.smile, 1., 1. + 0.44 * b.smile)),
+            );
+        let eye = vec3(0., -8.1, 2.37);
+        let view = Mat4::perspective_rh_gl(0.356, 1., 1., 26.)
+            * Mat4::look_at_rh(eye, vec3(0., -0.13, 1.696), Vec3::Z);
+        Pose {
+            joints: joints.map(|m| m.to_cols_array()),
+            eye,
+            view,
+            energy: b.rise,
+            jump: b.rise,
+        }
+    }
+
     pub fn pose(self) -> Pose {
+        if let Some(actor) = self.actor {
+            return self.companion(actor);
+        }
         let Self {
             t,
             active,
@@ -260,7 +325,7 @@ mod tests {
     #[test]
     fn every_embedded_scene_is_a_complete_articulated_model() {
         for n in 0..10 {
-            let m = Model::load(n).unwrap();
+            let m = Model::load(n, false).unwrap();
             let mut present = [false; BONES];
             for v in &m.vertices {
                 assert!(v.iter().all(|c| c.is_finite()));
@@ -276,9 +341,26 @@ mod tests {
                 assert!(present[i], "scene {n} joint {i}");
             }
         }
-        assert!(Model::load(10).is_none());
+        assert!(Model::load(10, false).is_none());
     }
 
+    #[test]
+    fn rail_uses_only_character_geometry() {
+        let model = Model::load(0, true).unwrap();
+        assert!(
+            model
+                .vertices
+                .iter()
+                .all(|v| matches!(v[12] as u8, 1..=6 | 10 | 11 | 17))
+        );
+        assert!(model.vertices.iter().any(|v| v[13] > 0.));
+        assert!(
+            model
+                .indices
+                .iter()
+                .all(|n| (*n as usize) < model.vertices.len())
+        );
+    }
     #[test]
     fn smooth_continuous_motion_and_settling() {
         let f = Frame {

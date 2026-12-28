@@ -275,7 +275,7 @@ def native(ui, db, pw):
     ui.click("填报记录")
     ui.expect("工单导出与校验")
     ui.shot("history")
-    ui.click("Skills 共享")
+    ui.click("技能共享")
     ui.expect("交付清单整理")
     ui.shot("skills")
     ui.click("交付清单整理")
