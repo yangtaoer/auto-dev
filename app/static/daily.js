@@ -46,7 +46,7 @@
     "运行巡检 · 事件处理 · 变更发布 · 待跟进事项",
   ];
   const activities = { 研发: "开发", 项目经理: "需求", 运维: "部署" };
-  const sources = { input: "当天手填内容", records: "本人平台工作记录", fixed: "固定文案" };
+  const sources = { input: "优先用当天填写", records: "本人平台工作记录", fixed: "固定文案" };
   const selected = (name) => root.querySelector('[name="dy-' + name + '"]:checked')?.value;
   const mark = (name, value) => all('[name="dy-' + name + '"]').forEach((e) => (e.checked = e.value === value));
   const get = (path) => api("/api/daily" + path);
@@ -809,7 +809,7 @@
               c.time +
               "（北京时间）自动创建 1 条" +
               c.kind +
-              "，无需每天确认。" +
+              "，无需每天填写或确认。" +
               days.join("，") +
               "。\n执行后发送结果邮件。请停用重复的本地计划。",
             "dy-tip",
@@ -850,13 +850,13 @@
     const info = text("small", "");
     source.onchange = () => {
       const fixed = source.value === "fixed";
-      value.placeholder = fixed ? "请填写每次使用的固定内容" : "可选。当天无数据时使用的备用文案";
+      value.placeholder = fixed ? "请填写每次使用的固定内容" : "备用文案可选，留空时自动填报由 AI 编写";
       value.setAttribute("aria-label", fixed ? "固定文案" : "备用文案");
       info.textContent = fixed
         ? "按原文写入，可用日期等变量。"
         : source.value === "records"
-          ? "仅用本人当日在所选项目新建或完成的平台任务。"
-          : "取本项目当天保存的工作原文。";
+          ? "使用本人当天在所选项目发起或完成的平台任务。"
+          : "优先使用本项目当天保存的工作原文。自动填报可不填。";
     };
     source.onchange();
     const up = button("↑", () => {
@@ -929,8 +929,8 @@
   $("example").onclick = () => {
     $("instruction").value =
       $("template-kind").value === "任务"
-        ? "按日期和项目命名。第一栏取本人今天在平台的工作记录，没数据时写“跟进日常项目事项”。第二栏固定写“持续跟进待办，及时反馈进展”。采用数字分点。"
-        : "按需求背景、范围和验收条件整理。数据从当天手填内容提取，验收条件单独列出。";
+        ? "按日期和项目命名。由 AI 根据本人当天的平台记录编写工作重点和下一步。没有记录时围绕父级工作项写跟进安排。采用数字分点。"
+        : "由 AI 根据项目和父级主题编写需求背景、范围和验收条件，优先参考当天填写，验收条件单独列出。";
     $("instruction").focus();
   };
   $("parse").onclick = () =>

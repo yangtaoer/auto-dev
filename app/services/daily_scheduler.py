@@ -55,9 +55,11 @@ def schedule(c, owner, now):
         entry = reports.get_entry(c, owner, identifier)
         template = reports.template_for(prefs, opts, True)
         p = one(
-            c, "SELECT name FROM projects WHERE project_key=?", (config.project_key,)
+            c,
+            "SELECT project_key,name FROM projects WHERE project_key=?",
+            (config.project_key,),
         )
-        payload = reports.material(c, owner, entry, p, template)
+        payload = reports.material(c, owner, entry, p, template, automatic=True)
         payload.update(
             revision=entry["revision"],
             profile_revision=prefs["revision"],

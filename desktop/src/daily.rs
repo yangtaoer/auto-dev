@@ -633,13 +633,18 @@ impl State {
                 "source",
                 "内容来源",
                 choices(&[
-                    ("input", "当天手填内容"),
+                    ("input", "优先用当天填写"),
                     ("records", "本人平台工作记录"),
                     ("fixed", "固定文案"),
                 ]),
                 &s(section, "source"),
             ),
-            field("text", "固定文案或无数据时的备用文案", s(section, "text")).kind("body"),
+            field(
+                "text",
+                "固定文案或备用文案（动态栏目可留空）",
+                s(section, "text"),
+            )
+            .kind("body"),
         ];
         if story {
             inputs.push(check("checks", "作为验收条件", yes(section, "acceptance")));
@@ -650,7 +655,7 @@ impl State {
             } else {
                 "编辑栏目"
             },
-            "可添加 1 至 12 栏，固定文案必须填写内容。",
+            "固定文案必填。自动填报时，动态栏目缺少原文和备用文案也会由 AI 编写。",
             "应用",
             inputs,
             move |a| {
@@ -748,7 +753,7 @@ impl State {
                     json!({"revision":self.data["revision"],"plan_id":job["id"],"confirmed":true});
                 form(
                     "启用定时填报",
-                    "按所示计划自动在 TFS 创建工作项并发送邮件，无需逐日确认。",
+                    "AI 按模板编写日报，定时创建 TFS 工作项并发邮件，无需每天填写或确认。",
                     "确认启用",
                     vec![field("info", "自动计划", info).kind("read")],
                     move |_| {
@@ -1115,7 +1120,7 @@ fn sections(parts: &[V]) -> slint::ModelRc<slint::SharedString> {
         let src = match s(x, "source").as_str() {
             "records" => "平台",
             "fixed" => "固定",
-            _ => "手填",
+            _ => "填写优先",
         };
         format!(
             "{}  {} · {}{}",

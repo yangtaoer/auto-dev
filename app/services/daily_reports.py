@@ -218,7 +218,7 @@ def template_for(settings, options, required=False):
     return default_template(options["role"], kind)
 
 
-def material(c, owner, entry, p, template):
+def material(c, owner, entry, p, template, *, automatic=False):
     o = entry["options"]
     context = {
         "day": entry["day"],
@@ -232,7 +232,14 @@ def material(c, owner, entry, p, template):
     sources = {s.source for s in template.sections}
     if "input" in sources:
         context["input"] = public_text(entry["raw"])
-    if "records" in sources:
+    # An approved schedule can fill empty input sections from today's work.
+    # Keep manual requests and templates with explicit fallbacks scoped as before.
+    needs_records = (
+        automatic
+        and not context.get("input")
+        and any(s.source == "input" and not s.text for s in template.sections)
+    )
+    if "records" in sources or needs_records:
         start = (
             datetime.fromisoformat(entry["day"])
             .replace(tzinfo=calendar.CN)

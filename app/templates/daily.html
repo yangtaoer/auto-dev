@@ -74,7 +74,7 @@
         <section class="dy-config">
           <h3>{{di('clock')}}自动填报</h3>
           <div class="dy-caption"><strong id="dy-enabled"></strong><button id="dy-pause" hidden>暂停自动填报</button></div>
-          <p>确认启用一次，之后按模板自动创建，每次完成后发送邮件，无需每天确认。</p>
+          <p>启用后，AI 按模板编写日报，定时创建 TFS 工作项并发送结果邮件。无需每天填写或确认。</p>
           <div id="dy-format-status"></div>
           <button id="dy-setup-template" class="dy-outline">设置格式与数据来源</button>
           <label class="dy-time">触发时间（北京时间）<input type="time" value="17:30" id="dy-time"></label>
@@ -111,9 +111,9 @@
           <h3>✧ 对话设计模板</h3>
           <p>贴入原有日报或告诉 AI 想要的栏目、格式和内容来源。可以多次调整，也可以直接编辑模板。</p>
           <div id="dy-chat" aria-live="polite"></div>
-          <textarea id="dy-instruction" rows="5" maxlength="4000" aria-label="模板描述" placeholder="例如，分为今日进展和明日计划。进展取本人当天平台记录，无数据时写日常跟进。计划使用固定文案：持续跟进项目。"></textarea>
+          <textarea id="dy-instruction" rows="5" maxlength="4000" aria-label="模板描述" placeholder="例如，按日期和项目命名，分为今日重点、风险和下一步。由 AI 根据项目和当天记录编写。"></textarea>
           <div class="dy-row"><button id="dy-example">填入示例</button><button id="dy-parse" class="dy-outline">AI 解析模板</button></div>
-          <small>固定文案按原文使用。动态栏目没有数据时使用备用文案，留空则暂停当次创建并通知本人。</small>
+          <small>固定文案按原文使用。自动填报时，动态栏目缺少指定资料会先用备用文案。留空则由 AI 结合本人当天的平台记录、项目、父级和工作身份编写。</small>
         </section>
         <section class="dy-config">
           <h3>{{di('clipboard')}}格式与数据来源</h3>

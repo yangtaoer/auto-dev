@@ -22,12 +22,19 @@ def execute(job, project, authorize):
         return parse_template(payload)
     if kind in ("organize", "auto"):
         doc = render_report(
-            Template.model_validate(payload["template"]), payload["context"]
+            Template.model_validate(payload["template"]),
+            payload["context"],
+            automatic=kind == "auto",
+            parent_title=payload.get("parent", {}).get("title", ""),
         )
         if kind == "organize":
             return {"document": doc}
-        if "待补充" in doc["body"] or any(s in ("无", "待补充") for s in doc["checks"]):
-            raise IntakeError("资料不足，未创建不完整的工作项，请检查模板或补填")
+        if (
+            "待补充" in doc["title"]
+            or "待补充" in doc["body"]
+            or any(s in ("无", "待补充") for s in doc["checks"])
+        ):
+            raise IntakeError("自动生成的工作项内容不完整，本次未提交到 TFS")
         entry["document"] = doc
     if not job.get("credential"):
         raise IntakeError("缺少本人的 TFS 令牌")

@@ -373,14 +373,130 @@ class DailyTests(unittest.TestCase):
         schedule.tick(self.t)
         self.assertIsNone(self.claim())
 
-    def test_missing_source_is_not_guessed_and_smtp_unknown_never_replays_submission(
+    def test_auto_writes_and_submits_once_without_any_daily_copy_or_records(self):
+        self.enable(forms.default_template("项目经理", "任务").model_dump())
+        schedule.tick(self.t)
+        job = self.claim()
+        self.assertEqual(job["kind"], "auto")
+        self.assertFalse(job["payload"]["context"]["input"])
+        self.assertFalse(job["payload"]["context"]["records"])
+        client = Mock()
+        client._request.return_value = {"id": 53}
+        generated = {
+            "summary": "项目沟通与待办跟进",
+            "content": [
+                "梳理项目沟通要点。",
+                "计划核对待办范围。",
+                "无",
+                "跟进未决事项。",
+            ],
+        }
+        with (
+            patch(
+                "app.services.intake_brain.stream",
+                return_value={"content": json.dumps(generated)},
+            ) as model,
+            patch("app.services.intake_identity.personal_client", return_value=client),
+            patch.object(DailyTfs, "identity", return_value=self.review["identity"]),
+            patch.object(DailyTfs, "parent", return_value=self.review["parent"]),
+            patch.object(DailyTfs, "activities", return_value=["需求"]),
+            patch.object(DailyTfs, "task_iteration", return_value="Team\\日迭代"),
+            patch.object(DailyTfs, "ids", return_value=[]),
+        ):
+            result = daily_runner.execute(
+                job, self.project, lambda x: self.update(job, x, "writing")
+            )
+        model.assert_called_once()
+        messages, tools, _ = model.call_args.args
+        self.assertIsNone(tools)
+        self.assertNotIn("private-envelope", str(messages))
+        self.assertNotIn(self.pm["email"], str(messages))
+        data = json.loads(messages[1]["content"])
+        self.assertEqual(data["父级主题"], "项目沟通")
+        self.assertEqual(data["项目"], self.project["name"])
+        self.assertEqual(data["填报日期"], self.t.date().isoformat())
+        self.assertEqual(data["工作身份"], "项目经理")
+        self.assertEqual(data["栏目"], forms.ROLES["项目经理"])
+        client._request.assert_called_once()
+        self.assertEqual(client._request.call_args.args[0], "POST")
+        fields = {
+            p["path"]: p["value"] for p in client._request.call_args.kwargs["json"]
+        }
+        self.assertEqual(fields["/fields/System.Title"], generated["summary"])
+        self.assertIn(
+            "1、项目推进：梳理项目沟通要点。", fields["/fields/System.Description"]
+        )
+        self.assertTrue(fields["/relations/-"]["url"].endswith("/342"))
+        self.update(job, result)
+        schedule.tick(self.t + timedelta(minutes=10))
+        self.assertIsNone(self.claim())
+        entry = self.get()["entry"]
+        self.assertEqual(entry["item_id"], 53)
+        self.assertEqual(entry["state"], "created")
+        self.assertEqual(entry["document"]["title"], generated["summary"])
+        self.assertEqual(entry["mail"], "queued")
+
+    def test_auto_uses_only_own_daily_records_for_empty_input_and_records_sections(
         self,
     ):
+        self.enable(
+            {
+                **FIXED,
+                "sections": [
+                    {"name": "项目推进", "source": "input"},
+                    {"name": "其他", "source": "input", "text": "按计划跟进"},
+                    {"name": "风险", "source": "records"},
+                    {"name": "说明", "source": "fixed", "text": "固定原文"},
+                ],
+            }
+        )
+        for wid, (user, label, when) in enumerate(
+            [
+                (self.pm, "本人的项目记录", self.t),
+                (self.admin, "其他人员记录", self.t),
+                (self.pm, "前一天记录", self.t - timedelta(days=1)),
+            ],
+            100,
+        ):
+            rid = db.create_delivery_request(
+                self.project, user["id"], wid, self.project["delivery_mode"], []
+            )
+            db.update_request(
+                rid, title=label, created_at=when.astimezone(UTC).isoformat()
+            )
+        schedule.tick(self.t)
+        job = self.claim()
+        data = job["payload"]
+        with patch.object(
+            forms, "ai_json", return_value={"content": ["跟进项目", "无"]}
+        ) as ai:
+            doc = forms.render_report(
+                forms.Template.model_validate(data["template"]),
+                data["context"],
+                automatic=True,
+            )
+        ai.assert_called_once()
+        sent = ai.call_args.args[1]
+        self.assertEqual(sent["栏目"], ["项目推进", "风险"])
+        self.assertIn("本人的项目记录", sent["资料"])
+        self.assertNotIn("其他人员记录", sent["资料"])
+        self.assertNotIn("前一天记录", sent["资料"])
+        self.assertEqual(
+            doc["body"],
+            "1、项目推进：跟进项目\n\n2、其他：按计划跟进\n\n3、风险：无\n\n4、说明：固定原文",
+        )
+
+    def test_bad_ai_response_and_smtp_unknown_never_replay_submission(self):
         self.enable({**FIXED, "sections": [{"name": "进展", "source": "input"}]})
         schedule.tick(self.t)
         job = self.claim()
-        with self.assertRaisesRegex(ValueError, "缺少当天|缺少当日") as error:
-            daily_runner.execute(job, self.project, Mock())
+        authorize = Mock()
+        with (
+            patch.object(forms, "ai_json", return_value={"content": []}),
+            self.assertRaisesRegex(ValueError, "AI 未按所选模板") as error,
+        ):
+            daily_runner.execute(job, self.project, authorize)
+        authorize.assert_not_called()
         self.update(job, {}, "failed", str(error.exception))
         mailer = Mock()
         mailer.send.side_effect = TimeoutError()
@@ -448,6 +564,85 @@ class DailyTests(unittest.TestCase):
 
 
 class TemplateTests(unittest.TestCase):
+    def test_auto_rejects_an_all_placeholder_report_before_writing(self):
+        template = forms.default_template("研发", "任务")
+        context = dict(
+            day="2026-12-25", project="示例", name="小陈", role="研发", kind="任务"
+        )
+        with (
+            patch.object(
+                forms, "ai_json", return_value={"content": ["无", "无。", "暂无", "无"]}
+            ),
+            self.assertRaisesRegex(ValueError, "没有实质内容"),
+        ):
+            forms.render_report(template, context, automatic=True)
+
+    def test_explicit_fallback_is_preserved_even_if_other_records_exist(self):
+        template = forms.Template.model_validate(
+            {
+                **FIXED,
+                "sections": [
+                    {"name": "跟进", "source": "input", "text": "核对{项目}待办"}
+                ],
+            }
+        )
+        context = dict(
+            day="2026-12-25",
+            project="示例",
+            name="小陈",
+            role="运维",
+            kind="任务",
+            records="其他工作",
+        )
+        with patch.object(forms, "ai_json") as ai:
+            doc = forms.render_report(template, context, automatic=True)
+        ai.assert_not_called()
+        self.assertEqual(doc["body"], "1、跟进：核对示例待办")
+
+    def test_auto_story_without_records_separates_acceptance_and_filters_context(self):
+        t = forms.Template.model_validate(
+            {
+                "title": "{项目} {摘要}",
+                "style": "lines",
+                "sections": [
+                    {"name": "需求背景", "source": "records"},
+                    {"name": "验收条件", "source": "records", "acceptance": True},
+                ],
+            }
+        )
+        context = dict(
+            day="2026-12-25",
+            project="示例",
+            name="小陈",
+            role="研发",
+            kind="用户情景",
+            records="",
+        )
+        with patch.object(
+            forms,
+            "ai_json",
+            return_value={
+                "summary": "筛选待办",
+                "content": ["按日期查看待办", "可选择日期\n结果只含所选日期"],
+            },
+        ) as ai:
+            preview = forms.render_report(t, context, preview=True)
+            ai.assert_not_called()
+            self.assertIn("AI 编写", preview["body"])
+            doc = forms.render_report(
+                t, context, automatic=True, parent_title="待办管理 口令=敏感信息"
+            )
+        self.assertNotIn("敏感信息", str(ai.call_args))
+        self.assertEqual(ai.call_args.args[1]["验收栏目"], ["验收条件"])
+        self.assertEqual(
+            doc,
+            {
+                "title": "示例 筛选待办",
+                "body": "按日期查看待办",
+                "checks": ["可选择日期", "结果只含所选日期"],
+            },
+        )
+
     def test_dynamic_sections_and_fixed_fallback(self):
         t = forms.Template.model_validate(
             {
