@@ -39,3 +39,13 @@ mobile/ios/**/xcuserdata/
 mobile/ios/**/*.ipa
 mobile/ios/**/*.p12
 mobile/ios/**/*.mobileprovision
+**/secrets/
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.pyc
+tmp/
+output/
+.ruff_cache/

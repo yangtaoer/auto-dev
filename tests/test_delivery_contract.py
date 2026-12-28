@@ -470,7 +470,9 @@ class ArtifactPreviewTests(unittest.TestCase):
         self.root.mkdir()
         self.enterContext(patch.object(main, "settings", SimpleNamespace(delivery_dir=self.root, max_artifact_mb=1)))
         self.record = self.enterContext(patch.object(main, "row"))
-        self.session = self.enterContext(patch.object(main, "get_session_user", return_value={"id": 2, "role": "pm"}))
+        # A real session includes the left join with role_menus, including
+        # the NULL value for a role that has no saved policy.
+        self.session = self.enterContext(patch.object(main, "get_session_user", return_value={"id": 2, "role": "pm", "role_hidden": None}))
         self.client = TestClient(main.app)
         self.addCleanup(self.client.close)
 
@@ -502,13 +504,20 @@ class ArtifactPreviewTests(unittest.TestCase):
                 self.assertIn("attachment", download.headers["content-disposition"])
                 self.assertEqual(download.content, data)
 
+    def test_hidden_role_cannot_preview_or_download_even_own_artifact(self):
+        self.session.return_value = {"id": 1, "role": "pm", "role_hidden": '["requests","dashboard"]'}
+        self.artifact("config", "settings.yml", b"flag: true")
+        for suffix in ("", "?preview=true"):
+            self.assertEqual(self.client.get("/api/artifacts/5" + suffix).status_code, 403)
+        self.record.assert_not_called()
+
     def test_preview_rejects_unauthorized_requests_binary_and_unsafe_paths(self):
         self.artifact("config", "test.yml", b"flag: true")
         self.session.return_value = None
         self.assertEqual(self.client.get("/api/artifacts/5?preview=true").status_code, 401)
-        self.session.return_value = {"id": 3, "role": "pm"}
+        self.session.return_value = {"id": 3, "role": "pm", "role_hidden": None}
         self.assertEqual(self.client.get("/api/artifacts/5?preview=true").status_code, 403)
-        self.session.return_value = {"id": 3, "role": "admin"}
+        self.session.return_value = {"id": 3, "role": "admin", "role_hidden": None}
         package = self.artifact("package", "server.jar", b"PK")
         self.assertFalse(self.main.public_artifact(package)["previewable"])
         self.assertEqual(self.client.get("/api/artifacts/5?preview=true").status_code, 415)

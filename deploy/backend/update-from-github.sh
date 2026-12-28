@@ -52,7 +52,7 @@ cd "$SCRIPT_DIR"
 ./backup.sh
 
 echo "[5/6] 覆盖程序文件；data、secrets 和 .env.backend 不在 ZIP 中，不会被覆盖"
-unzip -oq "$TEMP_DIR/autodev-hybrid-latest.zip" -d "$PROJECT_ROOT"
+python3 -I "$PROJECT_ROOT/scripts/package_inputs.py" install "$TEMP_DIR/autodev-hybrid-latest.zip" "$PROJECT_ROOT"
 chmod +x "$PROJECT_ROOT"/deploy/backend/*.sh
 
 echo "[6/6] 构建并滚动更新"

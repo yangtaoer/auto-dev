@@ -1,0 +1,441 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "NC-ACCOUNT-001",
+      "project": "network-command",
+      "client": "all",
+      "origin": "reported",
+      "recorded": "2026-09-18",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/network-command-common.md",
+      "first_line": 5,
+      "end_line": 11,
+      "credential_ref": "network-command-test-shared"
+    },
+    {
+      "id": "NC-SHIFT-001",
+      "project": "network-command",
+      "client": "all",
+      "origin": "reported",
+      "recorded": "2026-09-18",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/network-command-common.md",
+      "first_line": 12,
+      "end_line": 25
+    },
+    {
+      "id": "SC-SCOPE-001",
+      "project": "sichuan-integrated",
+      "client": "all",
+      "origin": "reported",
+      "recorded": "2026-09-18",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/sichuan-jurisdiction.md",
+      "first_line": 6,
+      "end_line": 13
+    },
+    {
+      "id": "SC-SCOPE-002",
+      "project": "sichuan-integrated",
+      "client": "all",
+      "origin": "reported",
+      "recorded": "2026-09-18",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/sichuan-jurisdiction.md",
+      "first_line": 14,
+      "end_line": 29
+    },
+    {
+      "id": "ENV-10114-BASE",
+      "project": "101-14",
+      "client": "test",
+      "origin": "observation",
+      "recorded": "2026-09-18",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/environments/101-14.md",
+      "first_line": 1,
+      "end_line": 16
+    },
+    {
+      "id": "ENV-10114-CHENGDU",
+      "project": "101-14",
+      "client": "test",
+      "origin": "observation",
+      "recorded": "2026-09-18",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/environments/101-14.md",
+      "first_line": 17,
+      "end_line": 34
+    },
+    {
+      "id": "ENV-10114-SD-20261029",
+      "project": "101-14",
+      "client": "test",
+      "origin": "observation",
+      "recorded": "2026-10-29",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/environments/101-14.md",
+      "first_line": 35,
+      "end_line": 93
+    },
+    {
+      "id": "CD-ACCOUNT-001",
+      "project": "chengdu-network-command",
+      "client": "desktop-web",
+      "origin": "reported",
+      "recorded": "2026-09-18",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/chengdu-network-command.md",
+      "first_line": 14,
+      "end_line": 28,
+      "credential_ref": "network-command-test-shared"
+    },
+    {
+      "id": "CD-SCOPE-001",
+      "project": "chengdu-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-09-18",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/chengdu-network-command.md",
+      "first_line": 29,
+      "end_line": 44
+    },
+    {
+      "id": "CD-SCOPE-002",
+      "project": "chengdu-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-09-18",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/chengdu-network-command.md",
+      "first_line": 45,
+      "end_line": 50
+    },
+    {
+      "id": "CD-FLOW-001",
+      "project": "chengdu-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-09-18",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/chengdu-network-command.md",
+      "first_line": 51,
+      "end_line": 80
+    },
+    {
+      "id": "CD-OBS-20260918-001",
+      "project": "chengdu-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-09-18",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/chengdu-operation-ticket-flow.md",
+      "first_line": 49,
+      "end_line": 96
+    },
+    {
+      "id": "CD-OBS-20260921-001",
+      "project": "chengdu-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-09-21",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/chengdu-operation-ticket-flow.md",
+      "first_line": 97,
+      "end_line": 125
+    },
+    {
+      "id": "CD-OBS-20261020-001",
+      "project": "chengdu-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-10-20",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/chengdu-operation-ticket-flow.md",
+      "first_line": 126,
+      "end_line": 153
+    },
+    {
+      "id": "SC-TICKET-LOSS-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "reported",
+      "recorded": "2026-10-26",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-operation-ticket.md",
+      "first_line": 7,
+      "end_line": 18
+    },
+    {
+      "id": "SC-TICKET-LOSS-ROOT-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-10-26",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-operation-ticket.md",
+      "first_line": 19,
+      "end_line": 30
+    },
+    {
+      "id": "SC-TICKET-LOSS-REGRESSION-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "pending",
+      "recorded": "2026-10-26",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-operation-ticket.md",
+      "first_line": 31,
+      "end_line": 37
+    },
+    {
+      "id": "SC-TICKET-LOSS-FIX-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-10-26",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-operation-ticket.md",
+      "first_line": 38,
+      "end_line": 58
+    },
+    {
+      "id": "SC-TICKET-LOSS-DELIVERY-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-10-26",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-operation-ticket.md",
+      "first_line": 59,
+      "end_line": 68
+    },
+    {
+      "id": "SC-TICKET-AK-LOSS-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-10-26",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-operation-ticket.md",
+      "first_line": 69,
+      "end_line": 87
+    },
+    {
+      "id": "SC-TICKET-AK-FIX-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-10-26",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-operation-ticket.md",
+      "first_line": 88,
+      "end_line": 107
+    },
+    {
+      "id": "SC-TICKET-AK-BUTTON-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "pending",
+      "recorded": "2026-10-26",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-operation-ticket.md",
+      "first_line": 108,
+      "end_line": 121
+    },
+    {
+      "id": "SC-REPEAT-COMPARE-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-10-27",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-repeat-validation.md",
+      "first_line": 5,
+      "end_line": 10
+    },
+    {
+      "id": "SC-REPEAT-RULES-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-10-27",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-repeat-validation.md",
+      "first_line": 11,
+      "end_line": 25
+    },
+    {
+      "id": "SC-REPEAT-COMPARE-002",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-10-27",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-repeat-validation.md",
+      "first_line": 26,
+      "end_line": 31
+    },
+    {
+      "id": "SC-REPEAT-ISOLATION-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "observation",
+      "recorded": "2026-10-27",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-repeat-validation.md",
+      "first_line": 32,
+      "end_line": 41
+    },
+    {
+      "id": "SC-REPEAT-DIAG-001",
+      "project": "sichuan-provincial-network-command",
+      "client": "desktop-web",
+      "origin": "pending",
+      "recorded": "2026-10-27",
+      "revision": "61bec273f5852824b7cd938ccdf300c6faab5bed",
+      "source": ".agents/skills/project-test-knowledge/references/projects/sichuan-provincial-repeat-validation.md",
+      "first_line": 42,
+      "end_line": 46
+    }
+  ],
+  "cases": [
+    {
+      "source": "SC-SCOPE-001",
+      "input": {
+        "region": "示例主配",
+        "login": "demo2",
+        "observed_login": "demo2",
+        "expected_post": "正值",
+        "observed_post": "正值",
+        "issuer": "调度甲",
+        "receiver": "站乙",
+        "rows": [
+          {
+            "FLORGANNAME": "调度甲",
+            "SLORGANNAME": "站乙"
+          },
+          {
+            "FLORGANNAME": "站乙",
+            "SLORGANNAME": "站丙"
+          }
+        ],
+        "areano": "08",
+        "allowed_areas": [
+          "08"
+        ]
+      },
+      "expected": "direct"
+    },
+    {
+      "source": "SC-SCOPE-001",
+      "input": {
+        "region": "示例主配",
+        "login": "demo2",
+        "observed_login": "demo2",
+        "expected_post": "正值",
+        "observed_post": "正值",
+        "issuer": "调度甲",
+        "receiver": "站丙",
+        "rows": [
+          {
+            "FLORGANNAME": "调度甲",
+            "SLORGANNAME": "站乙"
+          },
+          {
+            "FLORGANNAME": "站乙",
+            "SLORGANNAME": "站丙"
+          }
+        ],
+        "areano": "08",
+        "allowed_areas": [
+          "08"
+        ]
+      },
+      "expected": "outside"
+    },
+    {
+      "source": "SC-SCOPE-002",
+      "input": {
+        "region": "示例主配",
+        "login": "demo2",
+        "observed_login": "demo2",
+        "expected_post": "正值",
+        "observed_post": "正值",
+        "issuer": "调度甲",
+        "receiver": "站乙",
+        "rows": [
+          {
+            "FLORGANNAME": "调度甲",
+            "SLORGANNAME": "站乙"
+          },
+          {
+            "FLORGANNAME": "站乙",
+            "SLORGANNAME": "站丙"
+          }
+        ],
+        "areano": "08",
+        "allowed_areas": [
+          "8"
+        ]
+      },
+      "expected": "outside"
+    },
+    {
+      "source": "NC-ACCOUNT-001",
+      "input": {
+        "region": "示例主配",
+        "login": "demo2",
+        "observed_login": "demo",
+        "expected_post": "正值",
+        "observed_post": "正值",
+        "issuer": "调度甲",
+        "receiver": "站乙",
+        "rows": [
+          {
+            "FLORGANNAME": "调度甲",
+            "SLORGANNAME": "站乙"
+          },
+          {
+            "FLORGANNAME": "站乙",
+            "SLORGANNAME": "站丙"
+          }
+        ],
+        "areano": "08",
+        "allowed_areas": [
+          "08"
+        ]
+      },
+      "expected": "review"
+    },
+    {
+      "source": "NC-SHIFT-001",
+      "input": {
+        "region": "示例主配",
+        "login": "demo2",
+        "observed_login": "demo2",
+        "expected_post": "正值",
+        "observed_post": "值长",
+        "issuer": "调度甲",
+        "receiver": "站乙",
+        "rows": [
+          {
+            "FLORGANNAME": "调度甲",
+            "SLORGANNAME": "站乙"
+          },
+          {
+            "FLORGANNAME": "站乙",
+            "SLORGANNAME": "站丙"
+          }
+        ],
+        "areano": "08",
+        "allowed_areas": [
+          "08"
+        ]
+      },
+      "expected": "review"
+    }
+  ]
+}

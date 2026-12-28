@@ -20,11 +20,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install and test
-        shell: pwsh
-        run: |
-          python -m pip install -r requirements-cloud.txt
-          python -m unittest discover -s tests -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-cloud.txt
 
       - name: Publish latest release
         shell: pwsh

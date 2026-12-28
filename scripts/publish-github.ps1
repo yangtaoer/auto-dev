@@ -1,21 +1,17 @@
 ﻿param(
-    [string]$Repository = "yangtaoer/auto-dev"
+    [ValidateSet("yangtaoer/auto-dev")][string]$Repository = "yangtaoer/auto-dev",
+    [string]$Message
 )
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location -LiteralPath $ProjectRoot
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "缺少 GitHub CLI (gh)" }
 
-if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
-    throw "缺少 GitHub CLI (gh)"
-}
-$Branch = (& git branch --show-current).Trim()
-if ($Branch -ne "main") {
-    throw "只允许从 main 发布 latest，当前分支：$Branch"
-}
-if (& git status --porcelain) {
-    throw "工作区存在未提交变更，请先提交并推送 main"
-}
+$Gate = @('scripts/repo.py', 'release-gate')
+if ($Message) { $Gate += @('--message', $Message) }
+& python @Gate
+if ($LASTEXITCODE -ne 0) { throw "发布前检查未通过" }
 
 $Version = (Get-Content -Raw -LiteralPath (Join-Path $ProjectRoot "VERSION")).Trim()
 $Installer = "AutoDev-$Version-Windows-x64-Setup.exe"
@@ -57,8 +53,11 @@ else {
 }
 if ($LASTEXITCODE -ne 0) { throw "创建或更新 GitHub Release 失败" }
 
-& gh release upload latest --repo $Repository $LatestZip $ChecksumFile $WindowsPackage --clobber
+# The update timer reads the digest first. Expose it only after both payloads exist.
+& gh release upload latest --repo $Repository $LatestZip $WindowsPackage --clobber
 if ($LASTEXITCODE -ne 0) { throw "上传 GitHub Release 产物失败" }
+& gh release upload latest --repo $Repository $ChecksumFile --clobber
+if ($LASTEXITCODE -ne 0) { throw "发布版本摘要失败" }
 
 Write-Host "GitHub latest 发布完成：v$Version"
 Write-Host "https://github.com/$Repository/releases/download/latest/autodev-hybrid-latest.zip"
