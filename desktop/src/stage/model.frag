@@ -17,7 +17,39 @@ float visibility(float ndl){
             occlusion+=smoothstep(.0001,.003,lightPos.z-texture(shade,lightPos.xy+vec2(x,y)/1024.).r-.00085-.0018*(1.-ndl));
     return 1.-occlusion/9.;
 }
+// Tags 2 through 11 belong to the Citrus model. Keep the original lighting on scenery.
+vec3 citrus(){
+    vec3 n=normalize(N), v=normalize(eye-P), l=normalize(vec3(-3.7,-4.6,7.));
+    int m=int(peel+.5);
+    float ndl=max(0.,dot(n,l)), up=clamp(n.z*.5+.5,0.,1.);
+    float rim=pow(1.-clamp(dot(n,v),0.,1.),3.2);
+    float soft=visibility(ndl);
+    float ground=smoothstep(.57,.92,P.z);
+    vec3 pigment=base;
+    if (m==2) {
+        float y=smoothstep(.74,2.16,rest.z);
+        pigment=mix(vec3(.985,.455,.042),
+                    vec3(1.,.595,.06),y);
+    }
+    if (m==3) pigment=mix(vec3(1.,.48,.052),vec3(1.,.626,.087),up);
+    if (m==4) pigment*=.88+.14*clamp(n.z+1.,0.,1.8);
+    vec3 diffuse=mix(vec3(.67,.476,.361),vec3(.71,.747,.721),up)
+               +vec3(.51,.446,.395)*ndl+max(0.,n.x)*vec3(.31,.27,.256);
+    diffuse*=mix(.76,1.,soft)*mix(.78,1.,ground);
+    vec3 lit=pigment*sqrt(diffuse);
+    if (m==6 || m==11 || m==10) lit=mix(lit,pigment,.75);
+    if (m==7) lit+=vec3(.17,.155,.14)*pow(max(0.,dot(n,normalize(l+v))),21.);
+    if (m==9) lit=vec3(1.,.996,.967);
+    if (m>=2 && m<=5) {
+        float grain=noise(floor(rest*487.))-.5;
+        float back=smoothstep(-.47,1.,dot(n,normalize(vec3(-.77,.15,.62))));
+        lit+=vec3(.024,.021,.018)*grain;
+        lit+=vec3(1.,.95,.74)*rim*(.065+.49*back);
+    }
+    return lit;
+}
 void main(){
+    if (peel>1.5) {color=vec4(citrus(),1.);return;}
     float t=pulse.x, energy=pulse.z;
     vec3 n=normalize(N);
     vec3 v=normalize(eye-P);

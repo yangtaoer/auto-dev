@@ -26,8 +26,13 @@ VIAddVersionKey "FileDescription" "${NAME} 安装程序"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "AutoDev"
-!define MUI_ICON "..\app\static\brand\favicon.ico"
-!define MUI_UNICON "..\app\static\brand\favicon.ico"
+!ifdef PUBLISHER
+  VIAddVersionKey "CompanyName" "${PUBLISHER}"
+!else
+  !define PUBLISHER "AutoDev"
+!endif
+!define MUI_ICON "..\app\static\citrus\desktop.ico"
+!define MUI_UNICON "..\app\static\citrus\desktop.ico"
 !define MUI_WELCOMEPAGE_TITLE "安装 ${NAME}"
 !define MUI_WELCOMEPAGE_TEXT "适用于 Windows 10 / 11 x64。下一步请选择当前用户有写入权限的安装目录。$\r$\n$\r$\n更新时保留已有登录状态与工作台偏好。"
 !insertmacro MUI_PAGE_WELCOME
@@ -36,9 +41,12 @@ VIAddVersionKey "LegalCopyright" "AutoDev"
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\AutoDev.exe"
 !insertmacro MUI_PAGE_FINISH
-!insertmacro MUI_UNPAGE_CONFIRM
-!insertmacro MUI_UNPAGE_INSTFILES
+!ifndef SIGNED_UNINSTALLER
+  !insertmacro MUI_UNPAGE_CONFIRM
+  !insertmacro MUI_UNPAGE_INSTFILES
+!endif
 !insertmacro MUI_LANGUAGE "SimpChinese"
+!ifndef GENERATE_UNINSTALLER
 Var update
 Var stage
 Var previous
@@ -49,7 +57,19 @@ Var unSaved
 Var newApp
 Var newClip
 Var newUn
+!endif
 
+; NSIS 3.04 predates !uninstfinalize. The first pass only writes the
+; uninstaller next to this temporary generator, never to the installation.
+!ifdef GENERATE_UNINSTALLER
+SilentInstall silent
+Section
+  ClearErrors
+  WriteUninstaller "$EXEDIR\Uninstall.exe"
+  IfErrors 0 +2
+    SetErrorLevel 1
+SectionEnd
+!else
 Function .onInit
   SetShellVarContext current
   ${IfNot} ${RunningX64}
@@ -105,6 +125,9 @@ Function .onVerifyInstDir
   ${EndIf}
 FunctionEnd
 
+!endif
+
+!ifndef SIGNED_UNINSTALLER
 Function un.onInit
   SetShellVarContext current
   FindWindow $0 "" "${TITLE}"
@@ -114,6 +137,9 @@ Function un.onInit
   ${EndIf}
 FunctionEnd
 
+!endif
+
+!ifndef GENERATE_UNINSTALLER
 ; Stage on the selected volume. Only replace the three files owned by this product.
 !macro Replace file saved written
   ${If} ${FileExists} "$INSTDIR\${file}"
@@ -154,7 +180,11 @@ Section
   File /oname=login.mjpg "${CLIP}"
   SetCompress auto
   IfErrors failed
-  WriteUninstaller "$stage\Uninstall.exe"
+  !ifdef SIGNED_UNINSTALLER
+    File /oname=Uninstall.exe "${SIGNED_UNINSTALLER}"
+  !else
+    WriteUninstaller "$stage\Uninstall.exe"
+  !endif
   IfErrors failed
   SetOutPath "$INSTDIR"
   IfErrors failed
@@ -195,7 +225,7 @@ Section
   WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\AutoDev.exe"
-  WriteRegStr HKCU "${REGKEY}" "Publisher" "AutoDev"
+  WriteRegStr HKCU "${REGKEY}" "Publisher" "${PUBLISHER}"
   WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${REGKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${REGKEY}" "NoRepair" 1
@@ -234,7 +264,9 @@ Section
     Abort
   done:
 SectionEnd
+!endif
 
+!ifndef SIGNED_UNINSTALLER
 Section "Uninstall"
   ReadRegStr $1 HKCU "${RUNKEY}" "AutoDevWorkspace"
   ${If} $1 == '"$INSTDIR\AutoDev.exe" --startup'
@@ -260,3 +292,4 @@ Section "Uninstall"
     !endif
   ${EndIf}
 SectionEnd
+!endif

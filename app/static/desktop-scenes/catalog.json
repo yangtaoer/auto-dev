@@ -1,9 +1,9 @@
 {
   "mint-garden": {
     "animation": {
-      "key": "autodev-static/v1/windows-scenes/d3c6629d7ba65e0e4e880ee9e397ead448ba351a216a7c7605760256534b5e4b/mint-garden.webp",
-      "sha256": "d3c6629d7ba65e0e4e880ee9e397ead448ba351a216a7c7605760256534b5e4b",
-      "bytes": 432868,
+      "key": "autodev-static/v1/windows-scenes/860307a11170471284ea2e46aa25bcdf139a965faa07c932e6da1998c928c9f9/mint-garden.webp",
+      "sha256": "860307a11170471284ea2e46aa25bcdf139a965faa07c932e6da1998c928c9f9",
+      "bytes": 573796,
       "origin": "/static/desktop-scenes/mint-garden.webp"
     },
     "background": {
@@ -17,9 +17,9 @@
   },
   "moon-courtyard": {
     "animation": {
-      "key": "autodev-static/v1/windows-scenes/25c5b8c3e46f25938bcf2685428740bd1432b4ab41b9ec95c66abc1a2c327816/moon-courtyard.webp",
-      "sha256": "25c5b8c3e46f25938bcf2685428740bd1432b4ab41b9ec95c66abc1a2c327816",
-      "bytes": 465508,
+      "key": "autodev-static/v1/windows-scenes/815da72f2bf598186e2ac68baedd47458e047bab90c77739558232a96eb77278/moon-courtyard.webp",
+      "sha256": "815da72f2bf598186e2ac68baedd47458e047bab90c77739558232a96eb77278",
+      "bytes": 580572,
       "origin": "/static/desktop-scenes/moon-courtyard.webp"
     },
     "background": {
@@ -33,9 +33,9 @@
   },
   "sky-atelier": {
     "animation": {
-      "key": "autodev-static/v1/windows-scenes/4c614328f748aef3ccbb3c64e766dacab5bb3a0d04019ad504942b4fbd49a696/sky-atelier.webp",
-      "sha256": "4c614328f748aef3ccbb3c64e766dacab5bb3a0d04019ad504942b4fbd49a696",
-      "bytes": 368530,
+      "key": "autodev-static/v1/windows-scenes/fe5bffc11249b3c407146cf21c7d8c38fbc47338f97cfd8be44f1241c4fbed1b/sky-atelier.webp",
+      "sha256": "fe5bffc11249b3c407146cf21c7d8c38fbc47338f97cfd8be44f1241c4fbed1b",
+      "bytes": 539160,
       "origin": "/static/desktop-scenes/sky-atelier.webp"
     },
     "background": {
@@ -49,9 +49,9 @@
   },
   "autumn-court": {
     "animation": {
-      "key": "autodev-static/v1/windows-scenes/9bcf196f025edefb596ea19a9979038c4ca21a8668afb191d5ccbda3387482a9/autumn-court.webp",
-      "sha256": "9bcf196f025edefb596ea19a9979038c4ca21a8668afb191d5ccbda3387482a9",
-      "bytes": 435102,
+      "key": "autodev-static/v1/windows-scenes/3728d5692c00d714de6c39e18b0302f4393a94ffe0024763b81911557b290ffa/autumn-court.webp",
+      "sha256": "3728d5692c00d714de6c39e18b0302f4393a94ffe0024763b81911557b290ffa",
+      "bytes": 568688,
       "origin": "/static/desktop-scenes/autumn-court.webp"
     },
     "background": {
@@ -65,9 +65,9 @@
   },
   "paper-workshop": {
     "animation": {
-      "key": "autodev-static/v1/windows-scenes/97b2c96d1679dd5f888c3e153a9d030ca422bd262f20ef21d9855cc3802e508f/paper-workshop.webp",
-      "sha256": "97b2c96d1679dd5f888c3e153a9d030ca422bd262f20ef21d9855cc3802e508f",
-      "bytes": 412984,
+      "key": "autodev-static/v1/windows-scenes/2abc770f98a456595d91596a5e933d5f0ad5d75e534c49e83a10122ce3181e22/paper-workshop.webp",
+      "sha256": "2abc770f98a456595d91596a5e933d5f0ad5d75e534c49e83a10122ce3181e22",
+      "bytes": 583670,
       "origin": "/static/desktop-scenes/paper-workshop.webp"
     },
     "background": {
@@ -81,9 +81,9 @@
   },
   "deep-ocean": {
     "animation": {
-      "key": "autodev-static/v1/windows-scenes/111b968b448b4e7adaf81afecd5daeca3c315390ff43d6e01bfbb2e19468d6b3/deep-ocean.webp",
-      "sha256": "111b968b448b4e7adaf81afecd5daeca3c315390ff43d6e01bfbb2e19468d6b3",
-      "bytes": 573428,
+      "key": "autodev-static/v1/windows-scenes/d4771f8228fffa1305beb833e680ea130833c12dbb7a4895b02b812f7ef22367/deep-ocean.webp",
+      "sha256": "d4771f8228fffa1305beb833e680ea130833c12dbb7a4895b02b812f7ef22367",
+      "bytes": 680224,
       "origin": "/static/desktop-scenes/deep-ocean.webp"
     },
     "background": {
@@ -97,9 +97,9 @@
   },
   "orbital-station": {
     "animation": {
-      "key": "autodev-static/v1/windows-scenes/0a42bbc950abc6c559e732eadf295b0717b1d216cbd2e71a237c5d4f1a1fa33a/orbital-station.webp",
-      "sha256": "0a42bbc950abc6c559e732eadf295b0717b1d216cbd2e71a237c5d4f1a1fa33a",
-      "bytes": 672168,
+      "key": "autodev-static/v1/windows-scenes/152ed379550832a8ee416fa0c5e51d92de86f3904e6b36c6573c52291c197ff2/orbital-station.webp",
+      "sha256": "152ed379550832a8ee416fa0c5e51d92de86f3904e6b36c6573c52291c197ff2",
+      "bytes": 721094,
       "origin": "/static/desktop-scenes/orbital-station.webp"
     },
     "background": {
@@ -113,9 +113,9 @@
   },
   "porcelain-studio": {
     "animation": {
-      "key": "autodev-static/v1/windows-scenes/96b11c259d86f39c6301a1b0195884c5a4d3b2c9f65caac13bc9ec77e812177d/porcelain-studio.webp",
-      "sha256": "96b11c259d86f39c6301a1b0195884c5a4d3b2c9f65caac13bc9ec77e812177d",
-      "bytes": 419848,
+      "key": "autodev-static/v1/windows-scenes/8cd9699ac36936543542e10c9436b9f9c0f0a65ef69d65fe0ebfa4f4d49902ff/porcelain-studio.webp",
+      "sha256": "8cd9699ac36936543542e10c9436b9f9c0f0a65ef69d65fe0ebfa4f4d49902ff",
+      "bytes": 557486,
       "origin": "/static/desktop-scenes/porcelain-studio.webp"
     },
     "background": {
@@ -129,9 +129,9 @@
   },
   "pixel-arcade": {
     "animation": {
-      "key": "autodev-static/v1/windows-scenes/2257fb2234d1f727e8cbab05d21c9847b4051812c913fee949f0b030d4244e7a/pixel-arcade.webp",
-      "sha256": "2257fb2234d1f727e8cbab05d21c9847b4051812c913fee949f0b030d4244e7a",
-      "bytes": 462442,
+      "key": "autodev-static/v1/windows-scenes/aba2fc7403948c8bf286caa830228132790b04eaa2493a182d6ac4a948d7ba48/pixel-arcade.webp",
+      "sha256": "aba2fc7403948c8bf286caa830228132790b04eaa2493a182d6ac4a948d7ba48",
+      "bytes": 544276,
       "origin": "/static/desktop-scenes/pixel-arcade.webp"
     },
     "background": {
@@ -145,9 +145,9 @@
   },
   "ink-gallery": {
     "animation": {
-      "key": "autodev-static/v1/windows-scenes/170232e8adc362c7088f6a2df21b2b387a9f51ffc1fb845d4ff0dd5c750a0d00/ink-gallery.webp",
-      "sha256": "170232e8adc362c7088f6a2df21b2b387a9f51ffc1fb845d4ff0dd5c750a0d00",
-      "bytes": 435074,
+      "key": "autodev-static/v1/windows-scenes/5da08bbe0cae9be038519a0b2840ff8d489edb06457d3b74bfa37b0591f8d334/ink-gallery.webp",
+      "sha256": "5da08bbe0cae9be038519a0b2840ff8d489edb06457d3b74bfa37b0591f8d334",
+      "bytes": 537372,
       "origin": "/static/desktop-scenes/ink-gallery.webp"
     },
     "background": {

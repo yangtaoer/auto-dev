@@ -132,12 +132,9 @@
     if (mode !== 'full') return;
     const button = event.target.closest('button, .nav-item, summary, [role="button"], .tabbar a');
     if (!button || button.disabled) return;
-    if (button.id === 'sidebar-orb-character') {
-      burst(button, true);
-    } else {
-      play(button, [{scale: '.96'}, {scale: '1.018', offset: .64}, {scale: '1'}],
-        {duration: 290, easing: 'cubic-bezier(.2,.6,.3,1)'});
-    }
+    if (button.id === 'orb-activity-console') return;
+    play(button, [{scale: '.96'}, {scale: '1.018', offset: .64}, {scale: '1'}],
+      {duration: 290, easing: 'cubic-bezier(.2,.6,.3,1)'});
   }, true);
   document.addEventListener('autodev:task-stage', event => {
     const panel = document.getElementById('task-panel-' + event.detail.stage);

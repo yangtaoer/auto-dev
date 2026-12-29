@@ -1,5 +1,5 @@
-import { Orange, Studio, Label, Symbol } from "design.slint";
-import { Drift, Petal, Scatter, Twinkles } from "effects.slint";
+import { Studio } from "design.slint";
+import { Petal } from "effects.slint";
 
 // Blender frames retain occlusion, changing highlights and contact shadows.
 // Atlas UVs are integral; the software renderer never decodes a frame per tick.
@@ -43,148 +43,44 @@ export component Sweep inherits Rectangle {
     }
 }
 
-// The prop follows the same normalized timeline as the gesture on the GPU.
-// It stays outside the face and works when the software renderer is selected.
-component Prop inherits Rectangle {
-    in property <string> tag;
-    in property <float> p;
-    in property <float> side;
-    in property <float> seed;
-    private property <bool> fault:tag=="warn" || tag=="offline";
-    private property <color> tint:fault ? Studio.kit.danger : tag=="wait" ? Studio.kit.warning : Studio.green;
-    private property <bool> token:tag=="search" || tag=="read" || tag=="chat" || tag=="think" || tag=="wait" || tag=="warn" || tag=="offline" || tag=="online" || tag=="paint" || tag=="tune" || tag=="date" || tag=="download" || tag=="inspect" || tag=="write" || tag=="run" || tag=="hello";
-    if root.token:Rectangle{
-        property <float> k:clamp(min(root.p*6,(1 - root.p)*6),0,1);
-        width:min(35px,root.width*0.22)*(0.69+0.31*k);
-        height:self.width;
-        x:clamp(root.width*(0.5 - root.side*0.362)+5px*sin(root.p*153deg) - self.width/2,1px,root.width - self.width - 1px);
-        y:root.height*(0.12+0.18*(1 - self.k)+0.036*cos(root.p*480deg));
-        opacity:self.k;
-        border-radius:Studio.pixel ? 2px : self.width/2;border-color:root.tint.transparentize(0.55);border-width:1px;
-        drop-shadow-color:Studio.shadow;drop-shadow-blur:6px;drop-shadow-offset-y:2px;
-        background:Studio.paper;
-        if root.tag=="think" || root.tag=="chat" || root.tag=="wait":Rectangle{
-            for i in 3:Rectangle{
-                width:parent.width*0.138;height:self.width;border-radius:self.width/2;
-                x:parent.width*(0.22+i*0.22);y:parent.height*(0.43+sin(root.p*1050deg - i*80deg)*0.11);
-                background:root.tint;
-            }
-        }
-        if root.tag!="think" && root.tag!="chat" && root.tag!="wait":Symbol{
-            accessible-role:none;
-            text:root.tag=="search" ? "\u{e721}" : root.tag=="write" ? "\u{e70f}" :
-                root.tag=="paint" ? "\u{e790}" : root.tag=="tune" ? "\u{e713}" :
-                root.tag=="read" ? "\u{e8a5}" : root.tag=="date" ? "\u{e787}" :
-                root.tag=="offline" ? "\u{e8cd}" : root.tag=="download" ? "\u{e896}" :
-                root.tag=="run" ? "\u{e768}" : root.tag=="warn" ? "\u{e7ba}" :
-                root.tag=="hello" ? "\u{e735}" : root.tag=="inspect" ? "\u{e9d9}" : "\u{e73e}";
-            font-size:parent.width*0.46;color:root.tint;
-            transform-rotation:root.tag=="tune" ? root.p*180deg : 12deg*sin(root.p*380deg);
-        }
-    }
-    if root.tag=="rest":Rectangle{
-        for i in 3:Label{
-            property <float> life:mod(root.p*1.69+i*0.333,1);
-            accessible-role:none;text:"z";font-weight:700;font-size:(10+10*life)*1px;color:Studio.green;
-            x:root.width*(0.73+0.118*life);y:root.height*(0.36 - life*0.30);
-            width:22px;height:21px;opacity:sin(life*180deg);
-        }
-    }
-    if root.tag=="heart":Rectangle{
-        for i in 4:Path{
-            property <float> life:clamp((root.p - i*0.083)*1.33,0,1);
-            x:root.width*(0.42+root.side*(0.18+life*0.16)+0.061*sin(i*95deg+life*300deg));
-            y:root.height*(0.49 - self.life*0.48);
-            width:root.width*(0.054+0.071*self.life);height:self.width;
-            opacity:sin(self.life*180deg);
-            viewbox-width:24;viewbox-height:24;fill:mod(i,2)==0 ? Studio.orange : #ff766d;
-            commands:"M12 21 C-5 11 1 -2 12 6 C23 -2 29 11 12 21Z";
-        }
-    }
-    if root.tag=="route" || root.tag=="send" || root.tag=="leaf" || root.tag=="catch":Rectangle{
-        for i in 5:Petal{
-            property <float> u:clamp(root.p - i*0.022,0,1);
-            width:root.width*(i==0 ? 0.136 : 0.042);height:self.width;
-            x:root.width*(0.43+0.398*root.side*cos(self.u*180deg));
-            y:root.height*(0.44 - 0.412*sin(self.u*180deg)+0.045*sin(root.p*594deg));
-            turn:root.side*47deg+root.p*121deg;
-            opacity:sin(self.u*180deg)*(1 - 0.17*i);
-            pigment:i==0 ? Studio.orange : Studio.green;
-            kind:root.tag=="send" || root.tag=="route" ? 4 : Studio.scene;
-            gleam:i>0;
-        }
-    }
-    if root.tag=="juggle":Rectangle{
-        for i in 3:Petal{
-            property <float> u:mod(root.p*2.41+i*0.333,1);
-            width:root.width*0.098;height:self.width;
-            x:root.width*(0.45+0.322*cos(self.u*360deg));
-            y:root.height*(0.48 - 0.416*abs(sin(self.u*360deg)));
-            turn:self.u*540deg;
-            pigment:i==0 ? Studio.orange : i==1 ? Studio.green : #e7a311;
-        }
-    }
-    if root.tag=="bounce" || root.tag=="celebrate" || root.tag=="twinkle" || root.tag=="steps":Scatter{
-        u:clamp((root.p - 0.11)*1.32,0,1);count:root.tag=="celebrate" ? 21 : 10;
-    }
-    if root.tag=="drift" || root.tag=="listen":Twinkles{count:6;seed:floor(root.seed*51);}
-}
-
+// The rail is a single, transparent actor. Keep the same silhouette during
+// GL initialization, in the theme studio and on software-only displays.
 export component Companion inherits Rectangle {
-    in property <float> clock;
-    private property <float> t:Studio.moving ? clock : 0;
-    private property <length> span:min(root.width,root.height);
-    private property <float> p:Studio.moving ? Studio.actor.phase : 1;
-    private property <bool> tiny:self.width<78px;
-    private property <float> lift:Studio.moving ? Studio.actor.lift : 0;
-    private property <float> dx:Studio.moving ? Studio.actor.dx : 0;
-    private property <float> zoom:hit.has-hover && Studio.moving ? 1.036 : 1;
-    animate zoom{duration:Studio.moving ? 235ms : 0ms;easing:ease-out;}
-    clip:true;
-    if !root.tiny:Rectangle{
-        width:root.span;height:self.width;
-        background:@radial-gradient(circle,Studio.paper.transparentize(0.14),Studio.paper.transparentize(1) 67%,transparent);
-    }
-    if !root.tiny:Drift{count:6;bright:true;seed:Studio.scene+1;}
-    Rectangle{
-        x:root.width/2 - self.width/2+root.dx*root.span*0.36;
-        width:root.span*(0.55 - 0.37*root.lift);
-        height:root.span*0.106;y:root.height*0.813;
-        background:@radial-gradient(circle,#0f332c4c,#0f332c00 49%,transparent);
-        border-radius:self.height/2;
-    }
-    if !root.tiny && Studio.moving:Rectangle{
-        width:root.width;height:root.height;
-        property <angle> a:root.p*430deg+Studio.actor.seed*350deg;
-        for i in 3:Petal{
-            width:(6+i*2)*1px;height:self.width;
-            x:root.width*(0.48+cos(parent.a+i*120deg)*0.386);
-            y:root.height*(0.65+sin(parent.a+i*120deg)*0.235);
-            pigment:i==1 ? Studio.orange : Studio.green;gleam:true;
-            turn:parent.a;opacity:0.42+0.32*cos(parent.a+i*90deg);
+    in property <string> label;
+    callback activate();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.activate(); }
+    forward-focus:keys;
+    keys:=FocusScope {
+        key-pressed(e)=>{
+            if e.text==Key.Return || e.text==" " {root.activate();return accept;}
+            return reject;
         }
     }
-    if Studio.ready && !Studio.expanded:Image{
-        source:Studio.model;image-fit:contain;
-        width:root.span*root.zoom*1.08;height:self.width;
-        y:root.height*0.47 - self.height/2;
+    private property <bool> live: Studio.ready && !Studio.expanded;
+    private property <length> span: min(root.width,root.height);
+    clip:true;
+    if !root.live && Studio.moving: Image {
+        property <int> index:mod(floor(Studio.time*24),144);
+        source:@image-url("companion.webp");
+        source-clip-x:mod(index,12)*220; source-clip-y:floor(index/12)*200;
+        source-clip-width:220;source-clip-height:200;
+        width:root.span*1.03; height:self.width; image-fit:contain;
     }
-    if !Studio.ready || Studio.expanded:Orange{
-        expression:Studio.moving ? Studio.actor.face : 0;
-        width:root.span*0.76*root.zoom;height:self.width*(1+Studio.actor.height);
-        x:root.width/2 - self.width/2+root.dx*root.span*0.38+Studio.actor.eye*1px;
-        y:root.height*0.88 - self.height - root.lift*root.span*0.38+sin(root.t*136deg)*1px;
-        transform-rotation:Studio.moving ? Studio.actor.lean*60deg : 0deg;
-    }
-    if !root.tiny && Studio.moving && root.p>0 && root.p<1:Prop{
-        tag:Studio.actor.tag;p:root.p;side:Studio.actor.flip;seed:Studio.actor.seed;
-        opacity:clamp(min(root.p*7,(1 - root.p)*7),0,1);
+    if root.live || !Studio.moving: Image {
+        source: root.live ? Studio.model : @image-url("../../app/static/citrus/rest.webp");
+        image-fit:contain;
+        width:root.span*(root.live ? 1.03 : 0.82);
+        height:self.width;
+        x:(root.width - self.width)/2;
+        y:(root.height - self.height)/2;
     }
     hit:=TouchArea{
         mouse-cursor:pointer;
         changed has-hover=>{Studio.following=self.has-hover;}
         moved=>{Studio.look-x=clamp(2*self.mouse-x/root.width - 1,-1,1);
                 Studio.look-y=clamp(2*self.mouse-y/root.height - 1,-1,1);}
-        clicked=>{if Studio.moving{Studio.taps+=1;}}
+        clicked=>{root.activate();}
     }
 }

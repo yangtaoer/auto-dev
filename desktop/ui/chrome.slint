@@ -10,7 +10,6 @@ export component Garden inherits Rectangle {
     in property <[RowData]> activity;
     in property <float> clock;
     callback task(int);
-    private property <int> cursor: mod(floor(clock / 7),max(1,activity.length));
     in property <int> selected;
     in property <string> account;
     in property <string> initial;
@@ -24,7 +23,6 @@ export component Garden inherits Rectangle {
     in property <bool> compact;
     private property <bool> dense: items.length > 8 || available < 720px;
     private property <length> artwork: compact ? 53px : clamp(available - (items.length > 8 ? 648px : (dense ? 498px : 565px)),available<610px ? 94px : 135px,255px);
-    private property <bool> has-task: activity.length > 0 && artwork > 208px;
     background:Studio.kit.rail;
     if Studio.pixel || Studio.linear:Rectangle{x:parent.width - 2px;width:2px;background:Studio.line;}
     if Studio.has-paper:Image {source:Studio.backdrop;width:parent.width;height:parent.height;image-fit:cover;}
@@ -101,24 +99,51 @@ export component Garden inherits Rectangle {
         }
         Rectangle {
             height: root.artwork;
+            property <bool> has-tasks: root.activity.length > 0;
+            property <int> page: root.selected;
+            changed has-tasks => { if !self.has-tasks { task-menu.close(); } }
+            changed page => { task-menu.close(); }
             Companion {
                 x:root.compact ? 0px : -7px; width:parent.width+(root.compact ? 0px : 14px);
-                height: min(215px,root.artwork - (root.has-task ? 73px : 0px));
-                y: root.artwork - self.height - (root.has-task ? 73px : 0px);
-                clock:root.clock;
-            }
-            if root.has-task: Rectangle {
-                height: 69px; y: parent.height - 76px;
-                background: Studio.paper; border-width: 1px; border-color: Studio.paper; border-radius:Studio.curve(11px);
-                VerticalLayout { padding: 10px; spacing: 3px;
-                    HorizontalLayout { height: 18px;
-                        Label { text: root.activity[root.cursor].ticket; font-weight: 700; font-size: 13px; }
-                        Label { text: (root.cursor + 1) + " / " + root.activity.length; horizontal-alignment: right; color: Studio.muted; font-size: 11px; }
-                    }
-                    Label { text: root.activity[root.cursor].subject; font-size: 12px; }
-                    Label { text: root.activity[root.cursor].badge; font-weight: 600; font-size: 11px; color: Studio.tone(root.activity[root.cursor].tone); }
+                height:min(215px,root.artwork);
+                y:root.artwork - self.height;
+                label:root.activity.length>0 ? "橘皮小精灵，查看进行中的任务" : "橘皮小精灵，打个招呼";
+                activate => {
+                    if root.activity.length>0 {task-menu.show();}
+                    else if Studio.moving {Studio.taps+=1;}
                 }
-                TouchArea { mouse-cursor: pointer; clicked => { root.task(root.activity[root.cursor].slot); } }
+            }
+            task-menu:=PopupWindow {
+                x:parent.width+6px; y:parent.height - self.height;
+                width:310px; height:min(root.activity.length,5)*48px+54px;
+                Rectangle {
+                    background:Studio.paper; border-radius:Studio.curve(12px);
+                    border-width:1px; border-color:Studio.line;
+                    VerticalLayout {padding:10px; spacing:4px;
+                        Label {height:30px; text:"进行中的任务  ·  "+root.activity.length; font-weight:700;}
+                        ScrollView {
+                            horizontal-scrollbar-policy:always-off;
+                            VerticalLayout {alignment:start;
+                                for item in root.activity: Rectangle {
+                                    height:48px; border-radius:Studio.curve(8px);
+                                    background:task-hit.has-hover || keys.has-focus ? Studio.hover : transparent;
+                                    accessible-role:button; accessible-label:item.ticket+" "+item.subject;
+                                    accessible-action-default=>{task-menu.close();root.task(item.slot);}
+                                    VerticalLayout {padding-left:6px; padding-right:6px; alignment:center;
+                                        Label {text:item.subject; font-size:13px; font-weight:600;}
+                                        Label {text:item.ticket+"  ·  "+item.badge; color:Studio.tone(item.tone); font-size:11px;}
+                                    }
+                                    keys:=FocusScope {key-pressed(e)=>{
+                                        if e.text==Key.Escape {task-menu.close();return accept;}
+                                        if e.text==Key.Return || e.text==" " {task-menu.close();root.task(item.slot);return accept;}
+                                        return reject;
+                                    }}
+                                    task-hit:=TouchArea {mouse-cursor:pointer; clicked=>{task-menu.close();root.task(item.slot);}}
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         if root.compact: Pill {

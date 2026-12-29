@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class OfficialSiteTests(unittest.TestCase):
-    def test_public_product_examples_and_platform_downloads(self):
+    def test_public_architecture_tour_and_three_clients(self):
         script = """
 import tempfile
 from pathlib import Path
@@ -27,39 +27,28 @@ from app import main
 class Links(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.files = set()
+        self.downloads = []
         self.assets = set()
-        self.direct_files = set()
-        self.visible_copy = []
-        self.in_details = False
+        self.text = []
         self.chapters = []
         self.chapter_links = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        if tag == "details":
-            self.in_details = "open" not in attrs
+        assert tag not in {"details", "summary", "code"}
         href = attrs.get("href", "")
         if tag == "article" and attrs.get("class") == "story-chapter":
             self.chapters.append(attrs["id"])
         if tag == "a" and href.startswith("#story-"):
             self.chapter_links.append(href[1:])
         src = attrs.get("src", "")
-        if tag == "a" and href.startswith("./downloads/"):
-            name = href.rsplit("/", 1)[1]
-            self.files.add(name)
-            if not self.in_details:
-                self.direct_files.add(name)
+        if tag == "a" and ("download" in attrs or href.endswith((".zip",".exe",".txt",".cer",".apk",".hap",".mobileconfig"))):
+            self.downloads.append((attrs.get("id"),href))
         if tag == "img" and src.startswith("./assets/"):
             self.assets.add(src[1:])
 
-    def handle_endtag(self, tag):
-        if tag == "details":
-            self.in_details = False
-
     def handle_data(self, text):
-        if not self.in_details:
-            self.visible_copy.append(text)
+        self.text.append(text)
 
 target = main.settings.data_dir / "public-downloads"
 target.mkdir(parents=True)
@@ -82,59 +71,70 @@ with TestClient(main.app) as client:
     assets=json.loads((site/"oss.json").read_text("utf8"))["files"]
     origin=f"{main.official_assets.ORIGIN}/{main.official_assets.PREFIX}/{main.official_assets.revision(assets)}/"
     html=active.body.decode()
-    assert len(assets)==25 and 'official.css' in assets and 'official.js' in assets
+    assert len(assets)==30 and 'official.css' in assets and 'official.js' in assets
     with patch.object(main.official_assets,"sources",return_value="changed"):
         assert main.official_assets.document(site,True).body.decode()==local
     assert all(f'src="./assets/{name}"' not in html for name in main.official_assets.MEDIA)
-    assert f'href="./downloads/AutoDev-{main.app.version}-Android-debug.apk"' in html
-    assert all(f'id="win-tab-{i}"' in html for i in range(5))
+    assert 'id="relay-film"' in html and 'id="preview-gallery"' in html
     assert f'data-official-root="{origin}"' in html
     assert f'src="{origin}official.js"' in html and f'href="{origin}official.css"' in html
     assert origin + "official.js" in active.csp and "'unsafe-inline'" not in active.csp
     for name in main.official_assets.MEDIA:
-        assert origin+"assets/"+name in html or name in {"tour-admin.webp"}
+        assert origin+"assets/"+name in html or name in {
+            "tour-admin.webp","tour-submit.webp","tour-board.webp","tour-delivery.webp",
+            "relay-core.webp","relay-open.webp","windows-stories.webp","windows-qa.webp",
+            "web-requests.webp","web-analytics.webp",
+        }
         assert sha256((site/"assets"/name).read_bytes()).hexdigest()==assets["assets/"+name]
-    for name in main.official_assets.downloads(main._official_catalog)+[main.official_assets.PROFILE]:
-        assert f'href="{origin}downloads/{name}"' in html
-    assert 'href="./downloads/' in html and local.count('id="win-tab-')==5
-    links = Links()
-    links.feed(local)
-    assert links.chapter_links == links.chapters == ["story-intake", "story-validation", "story-receipt"]
+    assert html.count('href="./downloads/') == 1 and local.count('id="brand-film"') == 1
     profile_name = "AutoDev-iOS-Web-App.mobileconfig"
     catalog = client.get("/official/releases.json").json()["packages"]
-    assert links.files == {*catalog, profile_name}
-    assert links.direct_files == {name for name in catalog if name.endswith((".apk", ".exe"))}
     assert {"apk", "hap", "zip", "exe"} == {name.rsplit(".", 1)[1] for name in catalog}
     windows = f"AutoDev-{main.app.version}-Windows-x64-Setup.exe"
-    assert windows in links.direct_files and 'href="#windows"' in page.text
     assert catalog[windows]["media_type"] == "application/octet-stream"
-    assert catalog[windows]["sha256"] in page.text
-    assert page.text.index('id="windows"') < page.text.index('id="workflow"')
-    origin = f"./downloads/{windows}"
-    primary = main._official_catalog.get("windows_oss",origin)
-    if primary != origin:
-        assert primary == main.windows_distribution.public_url(main.app.version, catalog[windows]["sha256"])
-    assert f'id="hero-windows" href="{primary}" download' in page.text
-    assert f'id="download-windows" href="{primary}" download' in page.text
-    assert f'id="windows-backup" href="{origin}" download' in page.text
+    assert main._official_catalog["windows_update"]["sha256"] == catalog[windows]["sha256"]
+    install = main._official_catalog["windows_install"]
+    assert install["version"] == main.app.version and install["publisher"] == "Theo Yang"
+    files = install["files"]
+    for key, suffix in (("zip","FirstInstall.zip"),("setup","Setup.exe"),("cert","Theo-Yang.cer"),("verify","Verify.txt")):
+        url = main.windows_distribution.public_url(main.app.version, files[key]["sha256"]).removesuffix("Setup.exe") + suffix
+        assert files[key]["url"] == url and files[key]["bytes"] > 0
+    for doc in (html, page.text, local):
+        links = Links()
+        links.feed(doc)
+        apk = f"AutoDev-{main.app.version}-Android-debug.apk"
+        assert apk in catalog
+        assert links.downloads == [("download-windows", files["zip"]["url"]), ("client-windows", files["zip"]["url"]), ("download-apk", "./downloads/" + apk)]
+        assert links.chapter_links == links.chapters == ["story-intake", "story-validation", "story-receipt"]
+        assert doc.count('id="open-web" href="/"') == 1 and 'href="#clients"' in doc
+        assert 'href="/mobile/"' not in doc
+        assert all(term not in doc for term in ("iOS", "HarmonyOS", ".hap", ".mobileconfig"))
+        assert 'id="brand-film"' in doc and 'id="relay-film"' in doc
+        assert 'class="back-top"' in doc and 'aria-label="回到顶部"' in doc
+        assert 'core-exploded.webp' not in doc and 'id="engine-optics"' not in doc
+        assert '进入工作台' not in doc and '产品演示' not in doc
+        assert doc.count('class="handset"') == 2 and 'tour-home-admin.webp' in doc
+        parts = ["hero-title", "workflow", "platform", "clients", "client-windows", "download-apk", "open-web"]
+        positions = [doc.index(f'id="{i}"') for i in parts]
+        assert positions == sorted(positions)
+        text = " ".join(links.text)
+        assert all(term not in text for term in ("证书", "校验", "提醒", "说明", "尚未发布", "安装", "自签名", "SHA-256", "描述文件"))
+        assert all(term in text for term in ("云端调度","本地执行","DevCore","桌面端","移动端","网页版","Android APK"))
     assert "media-src 'self'" in page.headers["Content-Security-Policy"]
     assert "/assets/folded-circuit.webp" in links.assets and 'preload="none"' in local
     assert 'data-src="./assets/folded-circuit.mp4"' in local
     film = client.get("/official/assets/folded-circuit.mp4", headers={"Range":"bytes=0-31"})
     assert film.status_code == 206 and film.content[4:8] == b"ftyp"
     assert film.headers["content-type"] == "video/mp4"
-    for shot in ("workspace","stories","qa","settings","update"):
+    for shot in ("workspace","stories","qa"):
         path = f"/assets/windows-{shot}.webp"
-        assert f'href=".{path}"' in local
+        assert "assets/windows-"+shot+".webp" in assets
         links.assets.add(path)
-    assert "开机自启动" in page.text and "夜间静音" in page.text
-    assert "Slint" in page.text and "WebView2" not in page.text
+    model = client.get("/official/assets/relay-explode.mp4", headers={"Range":"bytes=0-31"})
+    assert model.status_code == 206 and model.content[4:8] == b"ftyp"
     assert client.get("/official/downloads/AutoDev.exe").status_code == 404
-    assert "原生 IPA 尚未发布" in page.text
-    preview = " ".join(links.visible_copy)
-    assert all(term not in preview for term in ("尚未发布", "未签名", "描述文件"))
     assert "font-src 'self'" in page.headers["Content-Security-Policy"]
-    for path in links.assets | {"/assets/tour-board.webp", "/assets/tour-admin.webp", "/assets/tour-delivery.webp"}:
+    for path in links.assets | {"/assets/tour-board.webp", "/assets/tour-admin.webp", "/assets/tour-home-admin.webp", "/assets/tour-submit.webp", "/assets/tour-delivery.webp"}:
         asset = client.get("/official" + path)
         assert asset.status_code == 200, path
         if path.endswith(".webp"):

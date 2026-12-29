@@ -17,7 +17,7 @@
         "intensity": 2.7
       },
       "number": "01",
-      "preview": "/static/themes/previews/01.png",
+      "preview": "/static/themes/citrus/01.webp",
       "background": "/static/themes/backgrounds/mint-garden.png",
       "tokens": {
         "skin-bg": "#f5f7f0",
@@ -62,7 +62,7 @@
         "intensity": 1.9
       },
       "number": "02",
-      "preview": "/static/themes/previews/02.png",
+      "preview": "/static/themes/citrus/02.webp",
       "background": "/static/themes/backgrounds/moon-courtyard.png",
       "tokens": {
         "skin-bg": "#0b252e",
@@ -107,7 +107,7 @@
         "intensity": 2.8
       },
       "number": "03",
-      "preview": "/static/themes/previews/03.png",
+      "preview": "/static/themes/citrus/03.webp",
       "background": "/static/themes/backgrounds/sky-atelier.png",
       "tokens": {
         "skin-bg": "#eef7ff",
@@ -152,7 +152,7 @@
         "intensity": 2.5
       },
       "number": "04",
-      "preview": "/static/themes/previews/04.png",
+      "preview": "/static/themes/citrus/04.webp",
       "background": "/static/themes/backgrounds/autumn-court.png",
       "tokens": {
         "skin-bg": "#faf3e7",
@@ -197,7 +197,7 @@
         "intensity": 2.4
       },
       "number": "05",
-      "preview": "/static/themes/previews/05.png",
+      "preview": "/static/themes/citrus/05.webp",
       "background": "/static/themes/backgrounds/paper-workshop.png",
       "tokens": {
         "skin-bg": "#f0eee8",
@@ -242,7 +242,7 @@
         "intensity": 2.2
       },
       "number": "06",
-      "preview": "/static/themes/previews/06.png",
+      "preview": "/static/themes/citrus/06.webp",
       "background": "/static/themes/backgrounds/deep-ocean.png",
       "tokens": {
         "skin-bg": "#061d2b",
@@ -287,7 +287,7 @@
         "intensity": 2.4
       },
       "number": "07",
-      "preview": "/static/themes/previews/07.png",
+      "preview": "/static/themes/citrus/07.webp",
       "background": "/static/themes/backgrounds/orbital-station.png",
       "tokens": {
         "skin-bg": "#151719",
@@ -332,7 +332,7 @@
         "intensity": 2.5
       },
       "number": "08",
-      "preview": "/static/themes/previews/08.png",
+      "preview": "/static/themes/citrus/08.webp",
       "background": "/static/themes/backgrounds/porcelain-studio.png",
       "tokens": {
         "skin-bg": "#f3f8f7",
@@ -377,7 +377,7 @@
         "intensity": 2.4
       },
       "number": "09",
-      "preview": "/static/themes/previews/09.png",
+      "preview": "/static/themes/citrus/09.webp",
       "background": "/static/themes/backgrounds/pixel-arcade.png",
       "tokens": {
         "skin-bg": "#14231f",
@@ -422,7 +422,7 @@
         "intensity": 2.5
       },
       "number": "10",
-      "preview": "/static/themes/previews/10.png",
+      "preview": "/static/themes/citrus/10.webp",
       "background": "/static/themes/backgrounds/ink-gallery.png",
       "tokens": {
         "skin-bg": "#fafafa",

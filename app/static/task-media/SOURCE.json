@@ -3,12 +3,12 @@
   "format": "WebP",
   "assets": {
     "current-stage.webp": {
-      "description": "旧版阶段图标，保留给缓存中的旧页面",
-      "source": "exec-df8e7d66-49ed-462a-a768-f7bbf1442e92.png",
+      "description": "橘皮小精灵 · 阶段图标",
+      "source": "design/brand/citrus/originals/02-compact.png",
       "width": 144,
       "height": 144,
-      "sha256": "622ce31805f4ae68c4002e0c5f48b938208622b1f10298c9982be66b50ec9e44",
-      "bytes": 5284
+      "sha256": "75d00876e50b0dd48b8d9b3a4363a755d48d02b5d1ffa9c47633533126e67f46",
+      "bytes": 7414
     },
     "delivery-parcel.webp": {
       "description": "已完成交付的发布包图形",
@@ -19,24 +19,12 @@
       "bytes": 5984
     },
     "orange-faces-v1.webp": {
-      "description": "小橙子首屏、任务和会话头像，九帧横排，逐帧渲染",
-      "generator": "Three.js · OrangeCompanion",
-      "source": "../orange-companion.js",
+      "description": "橘皮小精灵 · 问候与眨眼，九帧横排",
+      "source": "design/brand/citrus/originals/03-wave-frames.png",
       "width": 1728,
       "height": 192,
-      "frameSeconds": [
-        1.83,
-        1.902,
-        1.965,
-        2.28,
-        2.46,
-        2.65,
-        2.82,
-        2.94,
-        3.14
-      ],
-      "sha256": "422d21d2b1330ae9acc2842a6cc59c60ae8c6200d47b5f247accd4e3262fb9a5",
-      "bytes": 47890
+      "sha256": "4bb8d4096303ed85cdb614a9b1a3617d78de359880584872d062ef75e803f64a",
+      "bytes": 92016
     }
   }
 }

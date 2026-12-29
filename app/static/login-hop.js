@@ -60,11 +60,15 @@ export function hopPose(seconds, strength = 1) {
   };
 }
 
-// Support of a transformed unit sphere in the down direction. Re-evaluate
-// after the paws and feet animate: pitch, tilt and squash all change contact.
-export function underside(mesh) {
-  const m = mesh.matrixWorld.elements;
-  return m[13] - Math.hypot(m[1], m[5], m[9]);
+// Contact uses the actual Citrus meshes, including the inset forward feet.
+export function underside(part) {
+  const mesh = part.isMesh ? part : part.children[0];
+  const m = mesh.matrixWorld.elements, p = mesh.geometry.attributes.position;
+  let bottom = Infinity;
+  for (let i = 0; i < p.count; ++i) {
+    bottom = Math.min(bottom, m[1]*p.getX(i) + m[5]*p.getY(i) + m[9]*p.getZ(i));
+  }
+  return bottom + m[13];
 }
 
 export function poseOrange(stage, time, delta, strength) {
@@ -96,7 +100,6 @@ export function mountLoginHop(root, stage) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     stage.buildFruit();
-    stage.companion.rim.set(0xfff5dc);
   } catch (error) {
     renderer?.dispose();
     stage.disposeStage();

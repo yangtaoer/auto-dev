@@ -425,9 +425,11 @@ export component Badge inherits Rectangle {
 }
 export component Orange inherits Image {
     in property <int> expression;
-    source: @image-url("../../app/static/task-media/orange-faces-v1.webp");
-    source-clip-x: clamp(expression,0,8)*192; source-clip-y: 0;
-    source-clip-width: 192; source-clip-height: 192;
+    private property <bool> portrait: self.width < 30px;
+    source: portrait ? @image-url("../../app/static/citrus/face.webp") :
+        @image-url("../../app/static/task-media/orange-faces-v1.webp");
+    source-clip-x: portrait ? 0 : clamp(expression,0,8)*192; source-clip-y: 0;
+    source-clip-width: portrait ? 96 : 192; source-clip-height: portrait ? 96 : 192;
     image-fit: contain;
 }
 

@@ -38,7 +38,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  background: url("/static/task-media/orange-faces-v1.webp") 0 50% / 900% 100% no-repeat;
+  background: url("/static/task-media/orange-faces-v1.webp?v=citrus") 0 50% / 900% 100% no-repeat;
 }
 
 /* Reserve the final camera frame in the HTML, including when WebGL is unavailable. */
@@ -362,16 +362,6 @@ html[data-effects="full"] {
   .qa-status.is-running::before, .followup-answer[data-state="running"] .followup-state::before {
     animation: motion-think 1.35s ease-in-out infinite;
   }
-  .loading-panel:not(.loading-failed) .loading-orb-scene::before {
-    content: "";
-    position: absolute;
-    inset: 3px 0;
-    border-radius: 50%;
-    background: conic-gradient(transparent 5%, var(--motion-sea), transparent 40%, transparent 54%, var(--motion-sun), transparent 92%);
-    mask-image: radial-gradient(closest-side, transparent 89%, black 93% 96%, transparent);
-    animation: motion-spin 2.3s linear infinite;
-  }
-  .loading-failed .loading-orb-scene::before { display: none; }
   .trend-line-chart polyline { stroke-dasharray: 1; animation: motion-draw 1.05s var(--motion-ease) backwards; }
   .trend-line-chart circle { animation: motion-fade .62s .22s backwards; }
   .status-column > i { transform-origin: bottom; animation: motion-grow .74s var(--motion-ease) backwards; }
@@ -398,4 +388,49 @@ html[data-effects="static"] .loading-bone::after { display: none; }
 }
 @media (max-width: 440px) {
   .qa-constellation { height: 78px; }
+}
+
+/* The rail has one hit target and a single visible silhouette. */
+.mint-workspace .sidebar-character-stage .citrus-trigger {
+  position:relative; display:grid; place-items:center; align-self:center;
+  width:min(100%,194px); height:min(100%,194px); flex:0 1 194px;
+  min-height:0; min-width:0; padding:0; margin:0; border:0; background:none;
+  box-shadow:none; cursor:pointer; pointer-events:auto; color:inherit; overflow:hidden;
+}
+.mint-workspace .sidebar-character-stage .citrus-trigger:focus-visible {
+  outline:2px solid var(--skin-success); outline-offset:-3px; border-radius:12px;
+}
+.mint-workspace .sidebar-character-stage #sidebar-orb-character {
+  position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none;
+  background:none; filter:none; box-shadow:none; transform:none; animation:none;
+}
+#sidebar-orb-character .orange-standin {background:none}
+#sidebar-orb-character .orange-standin::before {display:none}
+#sidebar-orb-character .orange-standin .orange-avatar {
+  top:0; width:min(83cqw,83cqh); animation:none;
+}
+#sidebar-orb-character .orange-avatar::before {
+  background: url("citrus/rest.webp") center/contain no-repeat; animation:none;
+}
+#sidebar-orb-character.is-scene .orange-standin {display:none}
+#sidebar-orb-character.is-scene .autodev-orb-scene {animation:none}
+.story .little-orange .orange-avatar::before {background:url("citrus/rest.webp") center/contain no-repeat}
+.workflow-orb .orange-avatar::before {
+  background:url("citrus/compact.webp") center/contain no-repeat; animation:none !important;
+}
+.story .response .orange-avatar::before, .followup-mark.orange-avatar::before, .qa-turn .qa-orb.orange-avatar::before {
+  background:url("citrus/face.webp") center/contain no-repeat; animation:none !important;
+}
+.loading-panel .loading-orb-scene .orange-avatar, #starting .orange-avatar {animation:none !important}
+.loading-panel .loading-orb-scene .orange-avatar::before, #starting .orange-avatar::before {
+  background:url("citrus/loading-still.webp") center/contain no-repeat; animation:none !important;
+}
+@media (prefers-reduced-motion:no-preference){
+  html:not([data-motion="static"],[data-motion="reduced"]) :is(.loading-panel:not(.loading-failed) .loading-orb-scene, #starting) .orange-avatar::before {
+    background-image:url("citrus/loading.webp");
+  }
+  html[data-motion="full"] .story .little-orange .orange-avatar::before {background-image:url("citrus/wave.webp")}
+  html[data-motion="full"] .execution-card[data-live="true"] .execution-card-orb .orange-avatar::before {
+    background:url("citrus/typing.webp") center/contain no-repeat; animation:none !important;
+  }
 }

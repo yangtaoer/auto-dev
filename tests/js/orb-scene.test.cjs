@@ -6,7 +6,8 @@ const {pathToFileURL} = require('node:url');
 const vm = require('node:vm');
 const themes = JSON.parse(fs.readFileSync(path.join(__dirname, '../../app/static/themes/catalog.json'),'utf8')).themes;
 
-async function gardenScene({seed = 17, cryptoSeed = 4321, theme, width = 204} = {}) {
+let model;
+async function gardenScene({solo = false, seed = 17, cryptoSeed = 4321, theme, width = 204} = {}) {
   // All three modules use the real Three geometry, materials and transforms.
   // Only browser ownership and the GPU renderer are stubbed for Node.
   const moduleURL = file => pathToFileURL(path.join(__dirname, '../../app/static', file));
@@ -18,6 +19,14 @@ async function gardenScene({seed = 17, cryptoSeed = 4321, theme, width = 204} = 
     import(moduleURL('theme-choreography.js')),
     import(moduleURL('orange-companion.js')),
   ]);
+  if (!model) {
+    // Parse the production GLB. Node does not decode WebGL bitmap textures.
+    globalThis.self = globalThis;
+    globalThis.createImageBitmap = async () => ({width:256, height:256});
+    const data = fs.readFileSync(moduleURL('citrus/companion.glb'));
+    model = companion.loadCitrus(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
+  }
+  await model;
   const {GardenDirector, sampleGarden, gardenEpisodes, gardenDuration, GARDEN_DURATIONS} = gardenMotion;
   let rendererOptions, canceled = 0, now = 100;
   class Renderer {
@@ -41,11 +50,11 @@ async function gardenScene({seed = 17, cryptoSeed = 4321, theme, width = 204} = 
     contains: name => classes.has(name),
   }, closest: selector => selector === '.sidebar-character-stage', append() {},
   getBoundingClientRect: () => ({width, height: 180})};
-  const orb = {root, options: {gardenSeed: seed}, pointer: {targetX: 0, targetY: 0, near: false}, state: 'idle', gardenSuccessToken: 0, setVisible() {}};
+  const orb = {root, options: {gardenSeed: seed, solo}, pointer: {targetX: 0, targetY: 0, near: false}, state: 'idle', gardenSuccessToken: 0, setVisible() {}};
   const Observer = class {observe() {} disconnect() {this.disconnected = true;}};
   const source = fs.readFileSync(path.join(__dirname, '../../app/static/orb-scene.js'), 'utf8')
     .replace(/^import .*$/gm, '').replace('export class AutoDevOrbScene', 'class AutoDevOrbScene');
-  vm.runInNewContext(source, {THREE: {...THREE, WebGLRenderer: Renderer}, AutoDevGarden, GardenDirector, ThemeDiorama, ThemePerformanceDirector, ...companion,
+  vm.runInNewContext(source+'\nwindow.AutoDevOrbScene=AutoDevOrbScene;', {THREE: {...THREE, WebGLRenderer: Renderer}, AutoDevGarden, GardenDirector, ThemeDiorama, ThemePerformanceDirector, ...companion,
     document, window, ResizeObserver: Observer, IntersectionObserver: Observer, performance: {now: () => now},
     requestAnimationFrame: () => 1, cancelAnimationFrame() {canceled++;}});
   const scene = new window.AutoDevOrbScene(orb);
@@ -113,8 +122,9 @@ test('orange body keeps one soft highlight and a smooth, enlarged sidebar silhou
   assert.equal(scene.body.material.clearcoat, 0);
   assert.ok(scene.body.material.roughness >= .4);
   assert.ok(scene.body.material.specularIntensity < .5);
-  assert.ok(scene.body.geometry.parameters.widthSegments >= 96);
-  assert.ok(scene.body.geometry.parameters.heightSegments >= 64);
+  assert.ok(scene.body.geometry.attributes.position.count > 9000);
+  assert.ok(scene.ball.getObjectByName('Heart_Inset').isMesh);
+  assert.equal(scene.companion.leaves.length, 2);
   assert.ok(scene.camera.isPerspectiveCamera);
   const diameterPixels = scene.radius * scene.renderer.height /
     (Math.tan(scene.camera.fov * Math.PI / 360) * (scene.camera.position.z - scene.ball.position.z));
@@ -459,45 +469,40 @@ test('ocean and porcelain ornaments follow the real head surface during squash a
   }
 });
 
-test('the orange keeps a continuous face through small cues, blinks, waves and motion settings', async () => {
-  const {scene} = await gardenScene();
-  const {face, sides} = scene.companion;
-  const frame = {body:{joy:0, squeeze:0, wink:1}, work:0};
-  const eye = face.eyes[0].geometry;
-  const sample = (time, strength = 1) => {
-    face.update(scene, sides, frame, time, strength, 2000);
-    const points = eye.attributes.position;
-    const rows = Array.from({length:points.count}, (_, i) => points.getY(i));
-    return Math.max(...rows) - Math.min(...rows);
-  };
-  const neutral = sample(0);
-  frame.body.joy = .009;
-  sample(0);
-  const before = eye.attributes.position.array.slice();
-  frame.body.joy = .011;
-  sample(0);
-  assert.ok(before.every((v, i) => Math.abs(v - eye.attributes.position.array[i]) < .002));
-  frame.body.joy = 0;
-  assert.ok(sample(1.966) < neutral * .28);
-  assert.ok(sides.every(({highlights}) => highlights.every(light => !light.visible)));
-  assert.ok(sample(2.2) > neutral * .94);
-  assert.ok(sample(3.14) < neutral * .4);
-  assert.equal(face.tongue.visible, true);
-  assert.ok(sample(5.68) > neutral);
-  assert.ok(sample(9.98) < neutral * .85);
-  assert.ok(sample(13.3) < neutral * .4);
-  assert.equal(sides[1].highlights[0].visible, true);
-  assert.equal(sample(13.3, 0), neutral);
-  assert.equal(sample(24), neutral);
-  const buffers = [...face.eyes, face.mouth].map(m => m.geometry.attributes.position);
-  const last = buffers.map(p => p.array.slice());
-  for (let i=0; i<=24*60; i++) {
-    sample(i/60);
-    buffers.forEach(({array}, k) => {
-      assert.ok(array.every((v, j) => Math.abs(v-last[k][j]) < .047), 'no jumps, including at loop boundary');
-      last[k].set(array);
-    });
+test('Citrus rail keeps a single model and no theme props or particles', async () => {
+  const {scene, orb, root, advance} = await gardenScene({solo:true});
+  const c = scene.companion;
+  assert.equal(scene.scene.children.filter(item => !item.isLight).length,1);
+  assert.equal(scene.ball.children.length,1);
+  assert.equal(scene.drift,undefined);
+  assert.equal(scene.contactShadow,undefined);
+  assert.equal(scene.director,null);
+  assert.equal(root.dataset.gardenMode,undefined);
+  assert.deepEqual(Object.keys(c.actions),['Idle','Hello','Curious','Celebrate']);
+  const eyes=c.lids;
+  const geometry=c.eyes[0].geometry;
+  const hand=c.sides[1].paw.position.clone();
+  const frames=[];
+  for(let i=0;i<180;i++){
+    advance(1000/30);
+    frames.push(eyes[0].scale.y);
   }
+  assert.ok(Math.min(...frames)<.3 && Math.max(...frames)>.95);
+  assert.equal(c.eyes[0].geometry,geometry);
+  assert.equal(scene.react('tap'),true);
+  advance(850);
+  assert.equal(c.current.getClip().name,'Hello');
+  assert.ok(hand.distanceTo(c.sides[1].paw.position)>.05);
+  advance(2000);
+  assert.equal(c.current.getClip().name,'Idle');
+  for(const theme of themes) scene.setTheme(theme);
+  assert.equal(scene.scene.children.filter(item => !item.isLight).length,1);
+  orb.reducedMotion=true;
+  scene.invalidate();
+  assert.equal(scene.react('tap'),false);
+  const atRest=c.sprout.quaternion.clone();
+  advance(1000);
+  assert.ok(c.sprout.quaternion.equals(atRest));
   scene.destroy();
 });
 

@@ -7,8 +7,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#d6e9de">
   <title>AutoDev · 自主研发交付</title>
-  <link rel="icon" href="/static/brand/favicon.ico?v={{ app_version }}" sizes="any">
-  <link rel="apple-touch-icon" href="{{ ui_media_url('/static/brand/apple-touch-icon.png') }}">
+  <link rel="icon" href="/static/citrus/favicon.ico?v={{ app_version }}" sizes="any">
+  <link rel="apple-touch-icon" href="/static/citrus/touch.png">
   <link rel="manifest" href="/static/brand/site.webmanifest">
   <link rel="stylesheet" href="/static/styles.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/brand-ui.css?v={{ app_version }}">
@@ -69,16 +69,16 @@
         {% if allowed(user,'skills') %}{% if not phone_view %}<button class="nav-item" data-view="skills"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#skill"/></svg><span>技能共享</span></button>{% endif %}{% endif %}
       </nav>
       <div class="sidebar-character-stage" data-scene="editorial">
-        <div id="sidebar-orb-character" class="autodev-orb orange-host" role="button" tabindex="0" aria-label="AutoDev 动态角色">
-          <span class="orange-standin" aria-hidden="true"><span class="orange-avatar"></span></span>
-          <canvas class="autodev-orb-canvas" aria-hidden="true" hidden></canvas>
-          <svg class="autodev-orb-fallback" aria-hidden="true" hidden></svg>
-        </div>
-        <span class="theme-scene-note" id="theme-scene-note" aria-hidden="true">{{ appearance_theme.motto|default('让想法，\n更快落地。') }}</span>
-        <button type="button" class="orb-activity-console" id="orb-activity-console" aria-expanded="false" aria-controls="sidebar-task-popover" aria-haspopup="dialog" aria-label="展开任务列表" hidden>
-          <span class="orb-presence"><i aria-hidden="true"></i><b>观察流水线</b><span id="orb-task-index">暂无任务</span></span>
-          <span class="orb-task-summary"><small id="orb-current-task">当前输出</small><span id="orb-current-output">等待新的研发或问题分析任务</span></span>
-          <span class="orb-task-disclosure">查看任务 <svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#chevron-right"></use></svg></span>
+        <button type="button" class="citrus-trigger" id="orb-activity-console" aria-expanded="false"
+                aria-controls="sidebar-task-popover" aria-haspopup="dialog" aria-label="橘皮小精灵">
+          <span id="sidebar-orb-character" class="autodev-orb orange-host">
+            <span class="orange-standin" aria-hidden="true"><span class="orange-avatar"></span></span>
+            <canvas class="autodev-orb-canvas" aria-hidden="true" hidden></canvas>
+            <svg class="autodev-orb-fallback" aria-hidden="true" hidden></svg>
+          </span>
+          <span class="sr-only" id="orb-task-index"></span>
+          <span class="sr-only" id="orb-current-task"></span>
+          <span class="sr-only" id="orb-current-output"></span>
         </button>
       </div>
       <div class="sidebar-foot">
@@ -368,11 +368,12 @@
     const sidebarCharacter = new AutoDevOrb(document.querySelector('#sidebar-orb-character'), {
       environment: 'light',
       mode: 'manual',
-      ambient: true,
+      ambient: false,
+      solo: true,
       followPointer: true,
       sizePx: 180,
       state: 'curious',
-      interactive: true,
+      interactive: false,
     });
     window.sidebarCharacter = sidebarCharacter;
     const sidebarCompact = window.matchMedia('(max-width: 900px)');

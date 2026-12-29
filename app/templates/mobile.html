@@ -8,10 +8,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="AutoDev">
-  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon.png">
+  <link rel="apple-touch-icon" href="/static/citrus/touch.png">
   <link rel="manifest" href="/static/brand/mobile.webmanifest">
   <title>AutoDev · 任务工作台</title>
-  <link rel="icon" href="/static/brand/autodev-mark-64.png">
+  <link rel="icon" href="/static/citrus/favicon.ico">
   {% include 'motion-head.html' %}
   {% if user %}
   {% include 'media-head.html' %}
@@ -58,7 +58,7 @@
 <body data-mobile-target="{{ mobile_view | default('') }}" class="phone{% if admin %} admin{% endif %}">
   <div id="starting" class="empty" role="status"><span class="orange-avatar"></span>正在连接 AutoDev…</div>
   <section id="sign-in" hidden>
-    <div class="loginpic"><img class="fruit" src="/static/mobile-v2/cheer.webp" alt="小橙子"></div>
+    <div class="loginpic"><img class="fruit" src="/static/mobile-v2/cheer.webp" alt="橘皮小精灵"></div>
     <div class="loginmark">{{ brand() }}</div>
     <form id="login-form" method="post" action="/api/mobile/login">
       <label class="formlabel" for="username">AutoDev 账号</label>
@@ -84,7 +84,7 @@
               <a class="primary hot" href="#submit"{% if user and not allowed(user,'submit') %} hidden data-no-access{% endif %}>{{ icon('plus') }}发起任务</a>
               <a id="entry-intake"{% if user and not allowed(user,'requirements') %} hidden data-no-access{% endif %} href="/mobile/?view=intake">{{ icon('edit') }}提交需求</a>
             </div>
-            {% if user %}<img src="/static/mobile-v2/{{ 'admin' if admin else 'pm' }}.webp" alt="小橙子">{% endif %}
+            {% if user %}<img src="/static/mobile-v2/{{ 'admin' if admin else 'pm' }}.webp" alt="橘皮小精灵">{% endif %}
           </div>
           <div class="shorts">
             {% if admin %}
@@ -255,7 +255,7 @@
         <div class="body">
           <div class="profile h"><span id="account-avatar" class="avatar"></span>
             <div class="grow"><h2 id="account-name"></h2><small id="account-username"></small><small id="account-role"></small></div>
-            <img class="fruit" src="/static/mobile-v2/{{ 'watch' if admin else 'wink' }}.webp" alt="小橙子">
+            <img class="fruit" src="/static/mobile-v2/{{ 'watch' if admin else 'wink' }}.webp" alt="橘皮小精灵">
           </div>
           <div class="section"><h2>账号与偏好</h2></div>
           <button class="row" type="button" data-pat-open><i class="tile">{{ icon('lock') }}</i><b class="grow">个人 TFS 令牌</b>{{ icon('next') }}</button>

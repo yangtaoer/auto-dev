@@ -135,9 +135,22 @@ def version_edits(root: Path, new: Version | None = None) -> dict[Path, bytes]:
         feed = json.loads(disk(root, CATALOG).read_bytes())
         manifest(str(old), feed)
         page = (root / "app/official_site/index.html").read_text("utf8")
+        # The other installation files and the update feed live in the catalog.
+        install = feed.get("windows_install", {})
+        bundle = install.get("files", {}).get("zip", {})
+        apk = f"AutoDev-{old}-Android-debug.apk"
+        digest = bundle.get("sha256", "")
+        url = bundle.get("url", "")
         if (
-            not all(n in page for n in feed["packages"])
-            or feed["windows_update"]["sha256"] not in page
+            install.get("version") != str(old)
+            or not re.fullmatch("[0-9a-f]{64}", digest)
+            or not url.endswith(f"/{digest}/AutoDev-{old}-Windows-x64-FirstInstall.zip")
+            or page.count(f'id="download-windows" href="{url}" download') != 1
+            or page.count(f'id="client-windows" href="{url}" download') != 1
+            or apk not in feed["packages"]
+            or page.count(f'id="download-apk" href="./downloads/{apk}" download') != 1
+            or page.count('id="open-web" href="/"') != 1
+            or len(re.findall(r'<a\b[^>]*\sdownload(?=[\s=>])', page)) != 3
         ):
             raise ValueError(
                 "run sync-client-releases.py with the matching signed assets"

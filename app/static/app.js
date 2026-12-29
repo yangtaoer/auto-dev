@@ -323,15 +323,15 @@ const ORB_RUNNING_STATUSES=new Set(['routing','validating','developing','submitt
 function renderSidebarOrbActivity(activeRuns){
   const panel=document.querySelector('#orb-activity-console'),task=document.querySelector('#orb-current-task'),output=document.querySelector('#orb-current-output'),counter=document.querySelector('#orb-task-index');if(!panel||!task||!output||!counter)return;
   const runs=(activeRuns||[]).filter(Boolean),experience=state.orbExperience,signature=runs.map(activeRunKey).join('|');
-  panel.hidden=runs.length===0;
+  panel.setAttribute('aria-label',runs.length ? '橘皮小精灵，查看进行中的任务（'+runs.length+'）' : '橘皮小精灵，打个招呼');
+  panel.setAttribute('aria-haspopup',runs.length ? 'dialog' : 'false');
   const expanded=panel.getAttribute('aria-expanded')==='true';
   if(signature!==experience.activitySignature){experience.activitySignature=signature;experience.activityIndex=0}else if(runs.length>1&&!expanded&&!panel.matches(':hover,:focus-within'))experience.activityIndex=(experience.activityIndex+1)%runs.length;
   if(expanded&&runs.length)renderSidebarTaskList();
   panel.dataset.active=String(runs.length>0);
-  if(!runs.length){closeSidebarTasks(false);panel.setAttribute('aria-expanded','false');if(experience.activityTimer)clearTimeout(experience.activityTimer);experience.activityTimer=null;panel.classList.remove('is-switching');counter.textContent='暂无任务';task.textContent='当前输出';output.textContent='等待新的研发或问题分析任务';return}
+  if(!runs.length){closeSidebarTasks(false);panel.setAttribute('aria-expanded','false');counter.textContent='暂无任务';task.textContent='';output.textContent='';return}
   const index=Math.min(experience.activityIndex,runs.length-1),run=runs[index],workItem=run.work_item_id?`TFS #${run.work_item_id}`:'运行任务',project=String(run.project_name||'项目识别中').trim();
   counter.textContent=`任务 ${index+1}/${runs.length}`;task.textContent=`${workItem} · ${project}`;output.textContent=engineText(String(run.current_activity||taskStatus(run,runVisualStatus(run))||'等待执行器反馈').trim());
-  panel.classList.remove('is-switching');void panel.offsetWidth;panel.classList.add('is-switching');if(experience.activityTimer)clearTimeout(experience.activityTimer);experience.activityTimer=setTimeout(()=>panel.classList.remove('is-switching'),380);
 }
 function sidebarTaskRuns(){return state.dashboard.active.length?state.dashboard.active:state.dashboard.recent.slice(0,12)}
 function renderSidebarTaskList(){
@@ -387,10 +387,6 @@ function syncSidebarOrbState(activeRuns,runners){
 }
 function orbMotionReduced(){return ['static','reduced'].includes(document.documentElement.dataset.motion)||window.matchMedia('(prefers-reduced-motion: reduce)').matches}
 function orbSignalLayer(){let layer=document.querySelector('#orb-signal-layer');if(!layer){layer=document.createElement('div');layer.id='orb-signal-layer';layer.className='orb-signal-layer';layer.setAttribute('aria-hidden','true');document.body.appendChild(layer)}return layer}
-function launchOrbSignal(target, tone) {
-  const source = document.querySelector('#sidebar-orb-character');
-  window.AutoDevMotion?.signal(source, target, tone);
-}
 function deliveryTokenLabels(record){const labels=[];const aliases={sql:'SQL',config:'CONFIG',release_artifact:'RELEASE',menu_link:'菜单',analysis_report:'REPORT'};visibleArtifacts(record?.artifacts,record?.delivery_mode,record?.delivery_options).forEach(item=>{let label=aliases[item.kind];if(item.kind==='package')label=String(item.name||'').split('.').pop().toUpperCase()||'BUILD';if(label&&!labels.includes(label))labels.push(label)});return (labels.length?labels:['DONE']).slice(0,3)}
 function releaseDeliveryTokens(target,record){if(orbMotionReduced()||!target?.isConnected)return;const rect=target.getBoundingClientRect(),layer=orbSignalLayer();deliveryTokenLabels(record).forEach((label,index)=>{const token=document.createElement('b');token.className='orb-delivery-token';token.textContent=label;token.style.left=`${rect.left+Math.min(rect.width*.24,106)+index*9}px`;token.style.top=`${rect.top+Math.min(rect.height*.48,42)}px`;layer.appendChild(token);const drift=(index-1)*34;const animation=token.animate([{transform:'translate3d(0,10px,0) scale(.6)',opacity:0},{transform:`translate3d(${drift*.35}px,-28px,0) scale(1)`,opacity:1,offset:.32},{transform:`translate3d(${drift}px,-7px,0) scale(.92)`,opacity:1,offset:.76},{transform:`translate3d(${drift}px,4px,0) scale(.82)`,opacity:0}],{duration:1250+index*90,delay:index*90,easing:'cubic-bezier(.2,.75,.24,1)',fill:'forwards'});animation.onfinish=()=>token.remove()})}
 function collectOrbTransitions(runs) {
@@ -439,7 +435,6 @@ function flushOrbTransitions() {
     } else if (event.type === 'blocked') character?.alertOnce(target);
     else if (event.type === 'dispatch') character?.dispatchOnce(target);
     else character?.progressOnce(target);
-    launchOrbSignal(target, event.type);
   });
 }
 let dashboardHasCards = null;
@@ -1388,7 +1383,10 @@ function closeModals(){document.querySelectorAll('.modal-backdrop').forEach(x=>x
 
 document.querySelectorAll('.nav-item[data-view]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.view));
 document.querySelectorAll('[data-view-link]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.viewLink));
-document.querySelector('#orb-activity-console').addEventListener('click',toggleSidebarTasks);
+document.querySelector('#orb-activity-console').addEventListener('click',()=>{
+  if(state.dashboard.active.length) toggleSidebarTasks();
+  else window.sidebarCharacter?.scene?.react('tap');
+});
 document.querySelector('#close-sidebar-tasks').addEventListener('click',()=>closeSidebarTasks());
 document.querySelector('#sidebar-task-popover').addEventListener('keydown',event=>{
   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeSidebarTasks();return}

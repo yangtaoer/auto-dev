@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111214">
-  <meta name="description" content="AutoDev 自主研发交付平台。提交 TFS 需求，跟踪代码审查与构建，下载 Windows 原生桌面工作台，设置开机自启动、声音提醒与在线升级。">
+  <meta name="description" content="AutoDev 自主研发交付平台，连接 TFS 需求、代码审查、构建与交付。">
   <meta property="og:type" content="website">
   <meta property="og:title" content="AutoDev · 自主研发交付平台">
-  <meta property="og:description" content="从需求提交到代码审查、构建与交付。">
+  <meta property="og:description" content="云端调度，本地执行。从 TFS 需求到交付，全程可追溯。">
   <meta property="og:image" content="https://auto.yangtaoer.com.cn/official/assets/folded-circuit.webp">
   <link rel="canonical" href="https://auto.yangtaoer.com.cn/official/">
   <link rel="icon" type="image/png" sizes="512x512" href="/static/brand/autodev-app-icon.png">
   <link rel="preload" as="image" href="./assets/folded-circuit.webp" fetchpriority="high">
   <link rel="preload" as="font" type="font/woff2" href="./assets/instrument-sans-latin.woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=121">
-  <link rel="stylesheet" href="./exhibits.css?v=121">
-  <link rel="stylesheet" href="./story.css?v=121">
-  <script type="module" src="./site.js?v=121"></script>
+  <link rel="stylesheet" href="./style.css?v=122">
+  <link rel="stylesheet" href="./exhibits.css?v=122">
+  <link rel="stylesheet" href="./story.css?v=122">
+  <script type="module" src="./site.js?v=122"></script>
   <title>AutoDev · 自主研发交付平台</title>
 </head>
 <body id="top">
@@ -24,10 +24,13 @@
   <header class="masthead">
     <div class="frame masthead-inner">
       <a href="#top" class="brand" aria-label="AutoDev 首页"><img src="./assets/mark.png" width="160" height="64" alt=""><span>AutoDev</span></a>
-      <nav aria-label="主导航"><a href="#windows">Windows 版</a><a href="#workflow">研发工作台</a><a href="#platform">执行架构</a><a href="#download">移动端</a></nav>
+      <nav aria-label="主导航"><a href="#workflow">功能展示</a><a href="#platform">执行架构</a><a href="#clients">下载中心</a></nav>
       <div class="masthead-tools">
         <button id="motion-toggle" class="round-control motion-toggle" type="button" aria-label="暂停页面动效" title="暂停页面动效" hidden><i class="icon transport" aria-hidden="true"></i></button>
-        <a class="header-download" href="#windows">下载客户端 <i class="icon down" aria-hidden="true"></i></a>
+        <a class="header-download" id="download-windows" href="https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com/autodev-static/v1/windows/84c559da8b17f1dfd530fe5d0656bdee2bdafdc85215657592fd450db87173fb/AutoDev-1.0-Beta.122-Windows-x64-FirstInstall.zip" download>
+          <svg width="16" height="16" viewBox="0 0 17 17" fill="currentColor" aria-hidden="true"><path d="M0 0h8v8H0zm9 0h8v8H9zM0 9h8v8H0zm9 0h8v8H9z"/></svg>
+          下载 Windows 版
+        </a>
       </div>
     </div>
     <div class="page-progress" aria-hidden="true"><i></i></div>
@@ -41,75 +44,12 @@
       </div>
       <div class="frame hero-inner">
         <h1 id="hero-title"><span class="hero-name" lang="en">AutoDev</span><span class="hero-name-cn">自主研发交付平台</span></h1>
-        <p>提交 TFS 需求，跟进代码审查与构建。<br>交付完成，直接在 Windows 桌面查收。</p>
-        <div class="hero-actions">
-          <a class="button button-light" id="hero-windows" href="https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com/autodev-static/v1/windows/dd4ca0c701627c9e540a741a91a32ce291e0e9e31749e40a0e602d3b1b3ce039/AutoDev-1.0-Beta.121-Windows-x64-Setup.exe" download>
-            <svg width="16" height="16" viewBox="0 0 17 17" fill="currentColor" aria-hidden="true"><path d="M0 0h8v8H0zm9 0h8v8H9zM0 9h8v8H0zm9 0h8v8H9z"/></svg>
-            下载 Windows 版 <i class="icon down" aria-hidden="true"></i>
-          </a>
-          <a class="text-link hero-link" href="/">进入网页版 <i class="icon outward" aria-hidden="true"></i></a>
-        </div>
-      </div>
-    </section>
-
-    <section class="windows section" id="windows" aria-labelledby="windows-title">
-      <div class="frame win-spread">
-        <div class="win-copy">
-          <p class="case-line"><span>Windows 10 / 11</span><i aria-hidden="true"></i>x64 &nbsp;·&nbsp; 1.0-Beta.121</p>
-          <h2 id="windows-title">桌面工作台</h2>
-          <p class="scene-note">管理员和项目经理用原账号登录。边聊边完善需求，切换会话、核对交付，留在同一个工作台。</p>
-          <div class="win-actions">
-            <a class="button button-dark" id="download-windows" href="https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com/autodev-static/v1/windows/dd4ca0c701627c9e540a741a91a32ce291e0e9e31749e40a0e602d3b1b3ce039/AutoDev-1.0-Beta.121-Windows-x64-Setup.exe" download>
-              <svg width="16" height="16" viewBox="0 0 17 17" fill="currentColor" aria-hidden="true"><path d="M0 0h8v8H0zm9 0h8v8H9zM0 9h8v8H0zm9 0h8v8H9z"/></svg>
-              下载 Windows 版 <i class="icon down" aria-hidden="true"></i>
-            </a>
-            <a class="text-link" id="windows-backup" href="./downloads/AutoDev-1.0-Beta.121-Windows-x64-Setup.exe" download>备用下载</a>
-            <a class="text-link" href="#download">获取移动版 <i class="icon down" aria-hidden="true"></i></a>
-          </div>
-          <details class="win-info">
-            <summary>安装说明与文件校验</summary>
-            <p>采用 Rust 和 Slint 原生界面。安装时可选择当前账号有写入权限的目录。首次登录需要联网，共用电脑请取消勾选「在此电脑保持登录」。</p>
-            <p>Beta.106 及更早版本需先退出托盘，再安装一次新版。此后点击顶栏升级图标或在「设置 → 在线升级」下载更新，确认重启后会沿用当前目录和登录偏好。</p>
-            <p>按 Ctrl + , 打开桌面设置。开机自启动默认关闭。登录凭据由 Windows 保存，任务快照加密保留最多 7 天。</p>
-            <p>小橙在左侧自动活动，主题动效随导航、查找、填写和任务状态变化。实时 3D 需要 OpenGL 3.3 或 OpenGL ES 3.0 及以上，其他环境可使用兼容动画。桌面设置中可选择节能或减少动效。</p>
-            <p>应用内更新会验证发布签名和文件摘要。独立安装包暂未做 Windows 代码签名，可用 Get-FileHash 核对 SHA-256。</p>
-            <code id="windows-sha256">dd4ca0c701627c9e540a741a91a32ce291e0e9e31749e40a0e602d3b1b3ce039</code>
-          </details>
-        </div>
-        <div class="win-demo">
-          <div id="win-view" role="tabpanel" aria-labelledby="win-tab-0">
-            <a class="win-preview" data-enlarge="desk" href="./assets/windows-workspace.webp" aria-label="放大查看 Windows 原生任务看板">
-              <span class="win-titlebar" aria-hidden="true"><img src="./assets/mark.png" width="40" height="16" alt="">AutoDev · 研发工作台<span>—　□　×</span></span>
-              <img class="win-screen" src="./assets/windows-workspace.webp" width="1280" height="810" alt="原生工作台的侧栏小橙、运行中任务和待补充信息" loading="lazy">
-              <i class="icon expand" aria-hidden="true"></i>
-            </a>
-          </div>
-        </div>
-        <div class="win-tour" role="tablist" aria-label="桌面功能预览" aria-orientation="horizontal">
-          <a href="./assets/windows-workspace.webp" id="win-tab-0" role="tab" aria-selected="true" aria-controls="win-view">
-            <strong>任务看板</strong><span>任务进度实时更新，小橙会对等待、异常和交付作出回应。</span>
-          </a>
-          <a href="./assets/windows-stories.webp" id="win-tab-1" role="tab" aria-selected="false" aria-controls="win-view">
-            <strong>需求助手</strong><span>左侧回看历史，中间继续对话，右侧随时核对需求草稿和验收条件。</span>
-          </a>
-          <a href="./assets/windows-qa.webp" id="win-tab-2" role="tab" aria-selected="false" aria-controls="win-view">
-            <strong>系统问答</strong><span>直接提问，附上项目资料，再沿着上一轮回答追问。</span>
-          </a>
-          <a href="./assets/windows-settings.webp" id="win-tab-3" role="tab" aria-selected="false" aria-controls="win-view">
-            <strong>启动与声音</strong><span>开机自启动、中文播报、夜间静音和节能动画，按需开启。</span>
-          </a>
-          <a href="./assets/windows-update.webp" id="win-tab-4" role="tab" aria-selected="false" aria-controls="win-view">
-            <strong>在线升级</strong><span>顶栏出现升级图标后，点击下载并确认重启，保留原目录和登录偏好。</span>
-          </a>
-        </div>
-        <p class="win-description" aria-live="polite">正在执行的任务优先显示，可另开窗口对照详情。</p>
       </div>
     </section>
 
     <section class="product section story" id="workflow" aria-labelledby="product-title">
       <div class="frame story-heading">
-        <div><p class="case-line">研发工作台 <i aria-hidden="true"></i> 示例需求 <span>#2048</span></p><h2 id="product-title">交付清单导出</h2></div>
-        <a class="story-skip" href="#platform">跳至执行架构 <i class="icon down" aria-hidden="true"></i></a>
+        <div><p class="case-line"><span>功能展示</span><i aria-hidden="true"></i>TFS #2048 · 交付清单导出</p><h2 id="product-title">从需求到交付</h2></div>
       </div>
       <div class="frame story-track">
         <aside class="story-aside" aria-label="需求交付画面与章节">
@@ -140,27 +80,24 @@
         <div class="story-chapters">
           <article class="story-chapter" id="story-intake" aria-labelledby="intake-title">
             <div class="story-copy">
-              <h3 id="intake-title">需求进入看板</h3>
-              <p>项目经理提交「交付清单导出」后，#2048 出现在团队看板上，进入研发验证。</p>
-              <div class="story-fact"><span>任务类型</span><b>自主研发</b></div>
-              <a class="story-detail" data-enlarge="desk" href="./assets/tour-desktop.webp">查看任务总览 <i class="icon outward" aria-hidden="true"></i></a>
+              <span class="step-index" aria-hidden="true">01 / 03</span>
+              <h3 id="intake-title">提交需求</h3>
+              <a class="story-detail" data-enlarge="desk" href="./assets/tour-desktop.webp">查看任务看板 <i class="icon outward" aria-hidden="true"></i></a>
             </div>
             <a class="story-inline" data-enlarge="desk" href="./assets/tour-desktop.webp" aria-label="放大任务总览"><img src="./assets/tour-desktop.webp" width="2040" height="1260" loading="lazy" alt="团队看板中，交付清单导出已进入研发阶段"></a>
           </article>
           <article class="story-chapter" id="story-validation" aria-labelledby="validation-title">
             <div class="story-copy">
-              <h3 id="validation-title">逐项核对清单</h3>
-              <p>DevCore 按归档目录和文件名排序，记录每份产物的版本与校验值，核对导出结果。</p>
-              <div class="story-fact"><span>校验算法</span><b lang="en">SHA-256</b></div>
-              <a class="story-detail" data-enlarge="desk" href="./assets/desk-execution.webp">查看验证记录 <i class="icon outward" aria-hidden="true"></i></a>
+              <span class="step-index" aria-hidden="true">02 / 03</span>
+              <h3 id="validation-title">代码审查与构建</h3>
+              <a class="story-detail" data-enlarge="desk" href="./assets/desk-execution.webp">查看研发验证 <i class="icon outward" aria-hidden="true"></i></a>
             </div>
             <a class="story-inline" data-enlarge="desk" href="./assets/desk-execution.webp" aria-label="放大研发验证记录"><img src="./assets/desk-execution.webp" width="2040" height="1260" loading="lazy" alt="研发验证记录展示清单排序、版本和 SHA-256 校验"></a>
           </article>
           <article class="story-chapter" id="story-receipt" aria-labelledby="receipt-title">
             <div class="story-copy">
-              <h3 id="receipt-title">三份产物归档</h3>
-              <p>导出组件、索引脚本和配置文件回到同一张交付单，提交人收到回执。</p>
-              <ul class="receipt-files" aria-label="已归档的交付产物"><li><span>ZIP</span>交付清单导出组件</li><li><span>SQL</span>清单归档索引</li><li><span>YML</span>清单导出配置</li></ul>
+              <span class="step-index" aria-hidden="true">03 / 03</span>
+              <h3 id="receipt-title">归档交付物</h3>
               <a class="story-detail" data-enlarge="desk" href="./assets/desk-delivery.webp">查看交付回执 <i class="icon outward" aria-hidden="true"></i></a>
             </div>
             <a class="story-inline" data-enlarge="desk" href="./assets/desk-delivery.webp" aria-label="放大交付回执"><img src="./assets/desk-delivery.webp" width="2040" height="1260" loading="lazy" alt="交付结果列出组件 ZIP、索引 SQL、配置 YML 和回执"></a>
@@ -169,73 +106,96 @@
       </div>
     </section>
 
-    <section class="architecture section" id="platform" aria-labelledby="architecture-title" data-reel>
-      <div class="frame architecture-layout">
-        <div id="relay" class="engine-window" data-phase="0">
-          <div class="engine-plane">
-            <img class="studio-photo" src="./assets/core-exploded.webp" width="1350" height="844" loading="lazy" alt="三层模块的分解图，上层对应云端派发，中层对应本地执行，下层对应交付结果回传">
-            <canvas id="engine-optics" width="640" height="400" aria-hidden="true"></canvas>
-            <span class="engine-pin" aria-hidden="true"></span>
+    <section class="architecture scroll-story" id="platform" aria-labelledby="architecture-title">
+      <div class="pin-stage">
+        <div class="frame architecture-layout">
+          <div class="architecture-copy">
+            <p class="case-line"><span>执行架构</span><i aria-hidden="true"></i>AutoDev</p>
+            <h2 id="architecture-title">云端调度<br><em>本地执行</em></h2>
+            <div class="engine-steps" role="group" aria-label="执行架构分层">
+              <button type="button" data-layer="0" aria-pressed="true" aria-controls="relay">
+                <span>01</span><strong>云端派发</strong><small>按项目将 TFS 需求派发给执行器</small>
+              </button>
+              <button type="button" data-layer="1" aria-pressed="false" aria-controls="relay">
+                <span>02</span><strong>本地研发</strong><small>DevCore 在项目环境中开发、审查与构建</small>
+              </button>
+              <button type="button" data-layer="2" aria-pressed="false" aria-controls="relay">
+                <span>03</span><strong>交付回传</strong><small>交付物和执行记录随需求归档</small>
+              </button>
+            </div>
           </div>
-        </div>
-        <div class="architecture-copy">
-          <div class="architecture-heading"><h2 id="architecture-title">执行架构</h2><button class="round-control exhibit-play" type="button" data-play aria-label="暂停架构轮播" hidden><i class="icon transport" aria-hidden="true"></i></button></div>
-          <fieldset class="engine-steps">
-            <legend class="sr-only">任务执行环节</legend>
-            <label class="engine-option"><input type="radio" name="engine-phase" value="0" aria-controls="relay" checked><span class="engine-row"><strong>云端派发</strong><small>工作台接收 TFS 需求，分派研发或分析任务。</small></span></label>
-            <label class="engine-option"><input type="radio" name="engine-phase" value="1" aria-controls="relay"><span class="engine-row"><strong>本地执行</strong><small>DevCore 在项目工作区完成研发、审查与构建。</small></span></label>
-            <label class="engine-option"><input type="radio" name="engine-phase" value="2" aria-controls="relay"><span class="engine-row"><strong>产物回传</strong><small>构建产物、合并凭证和执行记录随需求归档。</small></span></label>
-          </fieldset>
+          <div id="relay" role="img" aria-label="AutoDev 三维拆解，云端控制层、DevCore 执行主板和交付层">
+            <img class="relay-still" src="./assets/relay-closed.webp" width="1248" height="1248" alt="" loading="lazy">
+            <video id="relay-film" width="1248" height="1248" muted playsinline preload="none" disablepictureinpicture
+                   data-src="./assets/relay-explode.mp4" aria-hidden="true"></video>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="downloads section" id="download" aria-labelledby="download-title" data-reel>
-      <div class="mobile-scene download-spread">
-        <div class="mobile-crop">
-          <div class="phone-rig" id="tour-view" role="tabpanel" aria-labelledby="tour-tab-0">
-            <img class="studio-photo" src="./assets/mobile-atelier.webp" width="1860" height="809" loading="lazy" alt="">
-            <a class="handset" data-enlarge="phone" href="./assets/tour-submit.webp" aria-label="放大提交任务">
-              <img id="tour-image" class="actual-screen" src="./assets/tour-submit.webp" width="780" height="1760" loading="lazy" alt="手机提交任务，TFS 需求编号为 2048">
-            </a>
+    <section class="clients scroll-story" id="clients" aria-labelledby="clients-title" data-client="windows">
+      <span class="tour-anchor" id="windows" aria-hidden="true"></span>
+      <span class="tour-anchor" id="download" aria-hidden="true"></span>
+      <span class="tour-anchor" id="web" aria-hidden="true"></span>
+      <div class="pin-stage">
+        <div class="frame client-layout">
+          <div class="client-copy">
+            <p class="case-line"><span>下载中心</span><i aria-hidden="true"></i>AutoDev</p>
+            <h2 id="clients-title">获取工作台</h2>
+            <nav class="client-links" aria-label="选择使用方式">
+              <a data-client="windows" id="client-windows" href="https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com/autodev-static/v1/windows/84c559da8b17f1dfd530fe5d0656bdee2bdafdc85215657592fd450db87173fb/AutoDev-1.0-Beta.122-Windows-x64-FirstInstall.zip" download>
+                <svg width="16" height="16" viewBox="0 0 17 17" fill="currentColor" aria-hidden="true"><path d="M0 0h8v8H0zm9 0h8v8H9zM0 9h8v8H0zm9 0h8v8H9z"/></svg>
+                <span>桌面端<small>Windows x64</small></span><i class="icon down" aria-hidden="true"></i>
+              </a>
+              <a data-client="android" id="download-apk" href="./downloads/AutoDev-1.0-Beta.122-Android-debug.apk" download>
+                <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+                  <path fill-rule="evenodd" d="M1 23a15 15 0 0 1 7.4-12.9L5.7 5.5a.95.95 0 1 1 1.65-.95l2.75 4.73a15.1 15.1 0 0 1 11.8 0l2.75-4.73a.95.95 0 1 1 1.65.95l-2.7 4.6A15 15 0 0 1 31 23H1Zm9.3-5.8a1.45 1.45 0 1 0-2.9 0 1.45 1.45 0 0 0 2.9 0Zm14.3 0a1.45 1.45 0 1 0-2.9 0 1.45 1.45 0 0 0 2.9 0Z"/>
+                </svg>
+                <span>移动端<small>Android APK</small></span><i class="icon down" aria-hidden="true"></i>
+              </a>
+              <a data-client="web" id="open-web" href="/">
+                <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+                  <circle cx="16" cy="16" r="13.5"/><ellipse cx="16" cy="16" rx="6" ry="13.5"/><path d="M3 16h26M5.4 8.2q10.6 5 21.2 0M5.4 23.8q10.6-5 21.2 0"/>
+                </svg>
+                <span>网页版<small>直接打开</small></span><i class="icon outward" aria-hidden="true"></i>
+              </a>
+            </nav>
+          </div>
+          <div class="client-demo">
+            <div class="preview-gallery" id="preview-gallery">
+              <a class="device desktop" href="./assets/windows-workspace.webp" data-enlarge="windows" aria-label="放大桌面端任务看板">
+                <img src="./assets/windows-workspace.webp" alt="Windows 任务看板" width="1280" height="810" loading="lazy">
+              </a>
+              <div class="device phones" aria-hidden="true" inert>
+                <a class="handset" href="./assets/tour-home.webp" data-enlarge="android" aria-label="放大移动工作台">
+                  <img src="./assets/tour-home.webp" alt="项目经理的工作台首页" width="780" height="1760" loading="lazy">
+                </a>
+                <a class="handset" href="./assets/tour-home-admin.webp" data-enlarge="android" aria-label="放大管理工作台">
+                  <img src="./assets/tour-home-admin.webp" alt="管理员的工作台首页" width="780" height="1760" loading="lazy">
+                </a>
+              </div>
+              <a class="device browser" href="./assets/web-workspace.webp" data-enlarge="web" aria-label="放大网页版任务总览" aria-hidden="true" inert>
+                <span class="browser-bar" aria-hidden="true"><i></i><b>auto.yangtaoer.com.cn</b></span>
+                <img src="./assets/web-workspace.webp" alt="网页版任务总览" width="1800" height="1125" loading="lazy">
+              </a>
+            </div>
+            <div class="preview-nav">
+              <button class="round-control" type="button" id="prev-preview" aria-label="上一页"><i class="icon left" aria-hidden="true"></i></button>
+              <div id="preview-tabs" role="group" aria-label="切换预览页面"></div>
+              <button class="round-control" type="button" id="next-preview" aria-label="下一页"><i class="icon right" aria-hidden="true"></i></button>
+            </div>
           </div>
         </div>
-        <div class="frame mobile-layout"><div class="mobile-copy">
-          <h2 id="download-title">移动工作台</h2>
-          <p class="scene-note">提交需求，跟进研发进度，查收交付结果。</p>
-          <div class="platform-list" aria-label="按系统获取 AutoDev">
-            <details class="platform-option">
-              <summary aria-label="获取 HarmonyOS 版">HarmonyOS <i class="icon outward" aria-hidden="true"></i></summary>
-              <div class="platform-content">
-                <h3>HarmonyOS 版</h3>
-                <div class="release-choice"><h4>HarmonyOS 4.2</h4><p>使用兼容 APK 安装 AutoDev。</p><a class="button button-dark" href="./downloads/AutoDev-1.0-Beta.121-Android-debug.apk" download>下载兼容 APK <i class="icon down" aria-hidden="true"></i></a></div>
-                <div class="release-choice"><h4>HarmonyOS 5.0 及以上</h4><p>原生版暂未开放直接安装。可使用手机工作台，或获取未签名的开发包。</p><div class="sheet-links"><a href="/mobile/">打开手机工作台</a><a href="./downloads/AutoDev-1.0-Beta.121-HarmonyOS-unsigned.hap" download>下载 HAP 开发包</a></div></div>
-              </div>
-            </details>
-            <a class="platform-option platform-direct" id="download-apk" href="./downloads/AutoDev-1.0-Beta.121-Android-debug.apk" download aria-label="下载 Android 版 APK">Android <i class="icon down" aria-hidden="true"></i></a>
-            <details class="platform-option">
-              <summary aria-label="获取 iOS 版">iOS <i class="icon outward" aria-hidden="true"></i></summary>
-              <div class="platform-content">
-                <h3>iOS 版</h3>
-                <div class="release-choice"><h4>主屏幕网页版</h4><p>原生 IPA 尚未发布。用 Safari 打开工作台，选择「分享 → 添加到主屏幕」。</p><a class="button button-dark" href="/mobile/">打开手机工作台 <i class="icon outward" aria-hidden="true"></i></a></div>
-                <div class="sheet-links"><a href="./downloads/AutoDev-iOS-Web-App.mobileconfig">下载主屏幕描述文件</a><a href="./downloads/AutoDev-1.0-Beta.121-iOS-Source.zip" download>下载 Xcode 工程</a></div>
-              </div>
-            </details>
-          </div>
-        </div></div>
-      </div>
-      <div class="frame mobile-tray">
-        <div class="mobile-tabs" role="tablist" aria-label="手机任务界面">
-          <a id="tour-tab-0" data-tab="0" role="tab" aria-selected="true" aria-controls="tour-view" href="./assets/tour-submit.webp">提交任务</a>
-          <a id="tour-tab-1" data-tab="1" role="tab" aria-selected="false" aria-controls="tour-view" href="./assets/tour-board.webp">任务进度</a>
-          <a id="tour-tab-2" data-tab="2" role="tab" aria-selected="false" aria-controls="tour-view" href="./assets/tour-delivery.webp">交付结果</a>
-        </div>
-        <div class="role-slot"><div id="roles" class="role-switch" role="group" aria-label="看板角色" hidden><button type="button" data-role="user" aria-pressed="true">项目经理</button><button type="button" data-role="admin" aria-pressed="false">管理员</button></div></div>
-        <button id="tour-play" class="round-control exhibit-play" type="button" data-play aria-label="暂停手机轮播" hidden><i class="icon transport" aria-hidden="true"></i></button>
       </div>
     </section>
   </main>
-  <footer><div class="frame footer-inner"><a class="brand" href="#top" aria-label="AutoDev 首页"><img src="./assets/mark.png" width="160" height="64" alt=""><span>AutoDev</span></a><nav aria-label="更多入口"><a href="#windows">Windows 桌面版</a><a href="/">网页版</a><a href="/mobile/">手机工作台</a><a href="https://github.com/yangtaoer/auto-dev">GitHub <i class="icon outward" aria-hidden="true"></i></a></nav><a href="#top" class="top-link" aria-label="返回顶部"><i class="icon up" aria-hidden="true"></i></a></div></footer>
+  <a class="back-top" href="#top" aria-label="回到顶部" tabindex="-1">
+    <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <circle class="back-track" cx="24" cy="24" r="22" pathLength="1"/>
+      <circle class="back-progress" cx="24" cy="24" r="22" pathLength="1" transform="rotate(-90 24 24)"/>
+      <path d="M15 14h18M24 34V19m-7 7 7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </a>
 
   <dialog id="lightbox" class="lightbox" aria-labelledby="lightbox-title">
     <div class="lightbox-inner">
@@ -244,6 +204,5 @@
       <div class="lightbox-strip"><button class="round-control" id="previous-shot" aria-label="上一张" type="button"><i class="icon left" aria-hidden="true"></i></button><div id="lightbox-thumbs" role="group" aria-label="选择界面"></div><button class="round-control" id="next-shot" aria-label="下一张" type="button"><i class="icon right" aria-hidden="true"></i></button></div>
     </div>
   </dialog>
-  <dialog id="download-sheet" class="download-sheet" aria-label="平台下载"><div class="sheet-inner"><button class="round-control close-control" type="button" aria-label="关闭下载选项"><i class="icon close" aria-hidden="true"></i></button><div id="sheet-body"></div></div></dialog>
 </body>
 </html>

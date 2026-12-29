@@ -20,13 +20,20 @@ class NativeStage(unittest.TestCase):
     def test_scene_ids_are_in_catalogue_order(self):
         ids = [t["id"] for t in THEMES]
         meshes = re.findall(
-            r'include_bytes!\("\.\./\.\./stage/(.+?)\.meshz"\)', RIG.read_text("utf8")
+            r'include_bytes!\("\.\./\.\./stage/([^/"]+)\.meshz"\)', RIG.read_text("utf8")
         )
         self.assertEqual(meshes, ids)
         self.assertEqual({f.stem for f in SCENES.glob("*.meshz")}, set(ids))
         theatre = (ROOT / "desktop/ui/scenes.slint").read_text("utf8")
         names = json.loads(re.search(r"names:(\[.*?\]);", theatre)[1])
         self.assertEqual(names, [t["name"] for t in THEMES])
+
+    def test_shared_citrus_actor_is_separate_from_the_theme_order(self):
+        actor = SCENES / "companions"
+        self.assertEqual(zlib.decompress((actor / "citrus.meshz").read_bytes())[:5], b"AD3D\x01")
+        poses = (actor / "citrus.poses").read_bytes()
+        self.assertEqual(len(poses), 420 * (9 * 16 + 1) * 4)
+        self.assertTrue(all(math.isfinite(v) for v, in struct.iter_unpack("<f", poses)))
 
     def test_embedded_geometry_and_transforms(self):
         # Validate the actual bytes a new offline installation will ship.

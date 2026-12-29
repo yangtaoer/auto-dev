@@ -436,20 +436,6 @@
   color: white;
 }
 
-.qa-mobile.story #welcome .little-orange .orange-avatar,
-.qa-mobile.story .response .orange-avatar {
-  background: transparent url(task-media/orange-faces-v1.webp) 0% center/900% 100% no-repeat !important;
-  border: none;
-  box-shadow: none;
-  border-radius: 0;
-}
-.qa-mobile.story #welcome .little-orange .orange-avatar::before,
-.qa-mobile.story #welcome .little-orange .orange-avatar::after,
-.qa-mobile.story .response .orange-avatar:before,
-.qa-mobile.story .response .orange-avatar:after,
-.qa-mobile.story #welcome .little-orange .orange-avatar > * {
-  display: none !important;
-}
 .qa-mobile.story #welcome .little-orange {
   width: 86px;
   margin-bottom: 10px;

@@ -17,13 +17,13 @@
     if (node.tagName === "SCRIPT") {
       const script = document.createElement("script");
       script.type = "module";
-      script.src = "./site.js?v=121";
+      script.src = "./site.js?v=122";
       document.head.append(script);
     } else if (node.tagName === "LINK" && node.rel === "stylesheet") {
       for (const name of ["style", "exhibits", "story"]) {
         const style = document.createElement("link");
         style.rel = "stylesheet";
-        style.href = "./" + name + ".css?v=121";
+        style.href = "./" + name + ".css?v=122";
         document.head.append(style);
       }
     } else if (node.tagName === "IMG" || node.tagName === "VIDEO") {
@@ -32,7 +32,7 @@
       if (node.tagName === "VIDEO") {
         event.stopImmediatePropagation();
         node.src = fallback;
-        if (document.documentElement.classList.contains("motion-live")) node.play().catch(() => {});
+        if (node.id === "brand-film" && document.documentElement.classList.contains("motion-live")) node.play().catch(() => {});
       } else node.src = fallback;
     } else if (node.tagName === "LINK" && node.rel === "icon") {
       node.href = fallback;

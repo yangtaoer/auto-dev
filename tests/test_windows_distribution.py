@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 import runpy
 import sys
@@ -19,6 +20,29 @@ with patch.object(sys, "path", sys.path.copy()):
 
 
 class WindowsDistributionTests(unittest.TestCase):
+    def test_manual_installs_do_not_retarget_online_updates(self):
+        site = ROOT / "app/official_site"
+        catalog = json.loads((site / "releases.json").read_text("utf8"))
+        version, install = catalog["version"], catalog["windows_install"]
+        page = (site / "index.html").read_text("utf8")
+        self.assertEqual(tools["install_links"](page, install, version), page)
+        self.assertEqual(page.count(" download>"), 3)
+        self.assertIn(install["files"]["zip"]["url"], page)
+        self.assertNotIn(catalog["windows_update"]["sha256"], page)
+        with self.assertRaisesRegex(ValueError, "matching Windows"):
+            tools["install_links"](page, install, version + "1")
+        for key, prop, bad in (
+            ("cert", "sha256", "0" * 64),
+            ("setup", "url", "https://example.invalid/installer.exe"),
+            ("zip", "url", install["files"]["setup"]["url"]),
+            ("verify", "url", "file:///tmp/verify.txt"),
+        ):
+            with (
+                patch.dict(install["files"][key], {prop: bad}),
+                self.assertRaises(ValueError),
+            ):
+                tools["install_links"](page, install, version)
+
     def test_mirror_identity_and_fallback(self):
         v, digest = "1.0-Beta.7", "a" * 64
         url = windows.public_url(v, digest)
@@ -35,16 +59,30 @@ class WindowsDistributionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 windows.public_url(version, sha)
         local = "./downloads/AutoDev-1.0-Beta.7-Windows-x64-Setup.exe"
-        template = "".join(
-            f'<a id="{x}" href="old">'
-            for x in ("hero-windows", "download-windows", "windows-backup")
+        template = (
+            '<a id="download-windows" href="old" download>桌面端</a>'
+            '<a id="client-windows" href="old" download>下载 Windows 版</a>'
+            '<a id="download-apk" href="old" download>移动端</a>'
+            '<a id="open-web" href="/">网页版</a>'
         )
-        promoted = tools["update_links"](template, url, local)
+        version = "1.0-Beta.7"
+        promoted = tools["update_download"](template, url, version)
         self.assertEqual(promoted.count(url), 2)
-        self.assertEqual(promoted.count(local), 1)
-        self.assertEqual(tools["update_links"](promoted, local, local).count(local), 3)
-        with self.assertRaises(ValueError):
-            tools["update_links"](template + template, url, local)
+        self.assertIn(
+            'href="./downloads/AutoDev-1.0-Beta.7-Android-debug.apk"', promoted
+        )
+        self.assertEqual(
+            tools["update_download"](promoted, local, version).count(local), 2
+        )
+        for bad in (
+            "",
+            promoted + template,
+            promoted + '<a href="more.zip" download>extra</a>',
+            promoted.replace('id="open-web"', ""),
+            promoted.replace('id="download-apk"', ""),
+        ):
+            with self.assertRaises(ValueError):
+                tools["update_download"](bad, url, version)
 
     def test_publisher_checks_anonymous_full_and_partial_requests(self):
         data = b"MZ" + bytes(range(256)) * 10

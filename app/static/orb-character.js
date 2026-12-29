@@ -455,7 +455,7 @@
     _markReaction(name, duration = 900) {
       if (this.reactionClassTimer) clearTimeout(this.reactionClassTimer);
       this.root.dataset.reaction = name;
-      if (!this.reducedMotion && global.AutoDevOrbMotion) {
+      if (!this.options.solo && !this.reducedMotion && global.AutoDevOrbMotion) {
         const gesture = {tap: ['leafchase', 'slalom', 'tumble'][this.tapCycle % 3], dispatch: 'slalom', progress: 'nod', success: 'tumble', blocked: 'inspect'}[name] || 'tilt';
         this.motionClip = global.AutoDevOrbMotion.clip(gesture, performance.now(), Math.random() < .5 ? -1 : 1);
         this.root.dataset.gesture = gesture;
@@ -502,6 +502,7 @@
     }
 
     _showWhisper(message) {
+      if (this.options.solo) return;
       let whisper = this.whisper;
       if (!whisper) {
         whisper = document.createElement('span');

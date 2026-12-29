@@ -7,6 +7,8 @@ use std::{cell::Cell, collections::VecDeque, f32::consts::TAU, rc::Rc};
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Body {
+    pub cue: u8,
+    pub progress: f32,
     pub dx: f32,
     pub rise: f32,
     pub roll: f32,
@@ -25,6 +27,8 @@ impl Body {
         let m = |a: f32, b: f32| a + (b - a) * w;
         let pair = |a: [f32; 2], b: [f32; 2]| [m(a[0], b[0]), m(a[1], b[1])];
         Self {
+            cue: 0,
+            progress: 0.,
             dx: m(self.dx, b.dx),
             rise: m(self.rise, b.rise),
             roll: m(self.roll, b.roll),
@@ -734,7 +738,17 @@ impl Player {
         self.detect(ui, &s);
         let pointer = s.get_following().then(|| (s.get_look_x(), s.get_look_y()));
         let (b, c) = self.advance(dt.min(0.064), pointer);
-        self.body.set(b);
+        let mut actor = b;
+        if let Some(clip) = c {
+            actor.cue = match clip.reason {
+                Reason::Hello | Reason::Nudge => 1,
+                Reason::Think | Reason::Find | Reason::Attention | Reason::Inspect => 2,
+                Reason::Delivered => 3,
+                _ => 0,
+            };
+            actor.progress = clip.phase();
+        }
+        self.body.set(actor);
         if let Some(c) = c {
             let expression = if b.lids[0].max(b.lids[1]) > 0.78 {
                 2

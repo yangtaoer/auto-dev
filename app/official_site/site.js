@@ -1,224 +1,173 @@
-import { createMotionScenes } from "./motion.js?v=121";
-import { createDeliveryStory } from "./story.js?v=121";
+import { brandMotion, scrollTrack } from "./motion.js?v=122";
+import { createDeliveryStory } from "./story.js?v=122";
+import { createAssembly } from "./architecture-scene.js?v=122";
 
 const byId = (id) => document.getElementById(id);
-const asset = (frame) => window.officialAsset?.(frame.file + ".webp") || "./assets/" + frame.file + ".webp";
+const asset = (file) => window.officialAsset?.(file + ".webp") || "./assets/" + file + ".webp";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const effects = createMotionScenes();
 const story = createDeliveryStory(byId("workflow"));
 const toggle = byId("motion-toggle");
 const lightbox = byId("lightbox");
-const sheet = byId("download-sheet");
+const brand = brandMotion(document.querySelector(".hero-art"));
+const home = document.querySelector(".back-top");
 const preferenceKey = "autodev-official-motion";
-
-const desktopFrames = [
-  { file: "windows-workspace", title: "Windows 原生工作台", alt: "Windows 版任务总览，小橙和区分执行、等待状态的任务卡片" },
-  { file: "windows-stories", title: "需求助手", alt: "Windows 上的需求对话、待确认问题和同步草稿" },
-  { file: "windows-qa", title: "系统问答", alt: "Windows 上的历史会话、多轮项目问答和常驻输入框" },
-  { file: "windows-settings", title: "启动与声音", alt: "桌面设置，开机自启动、声音、夜间静音与节能动画开关" },
-  { file: "windows-update", title: "在线升级", alt: "客户端检查新版本，校验文件，确认后重启安装" },
-  { file: "tour-desktop", title: "任务总览", alt: "团队任务总览，需求卡片显示任务编号、当前进展和执行阶段" },
-  { file: "desk-execution", title: "研发验证", alt: "需求 2048 正在研发验证，详情页列出执行阶段、耗时和回复" },
-  { file: "desk-delivery", title: "交付回执", alt: "需求 2048 的交付详情，含组件 ZIP、索引 SQL、配置 YML 和回执" },
-];
-const mobileFrames = [
-  { file: "tour-submit", title: "提交任务", alt: "手机提交任务，TFS 需求编号为 2048" },
-  { file: "tour-board", title: "我的任务", alt: "项目经理的看板，交付清单导出需求正在研发中" },
-  { file: "tour-delivery", title: "交付结果", alt: "手机任务详情，展示需求 2048 的交付结果和执行阶段" },
-];
-const adminFrame = { file: "tour-admin", title: "管理员任务看板", alt: "管理员看板同步展示多位提交人的任务和进度" };
-const mobileGallery = [mobileFrames[0], mobileFrames[1], adminFrame, mobileFrames[2]];
-
 let paused = false;
-try { paused = localStorage.getItem(preferenceKey) === "paused"; } catch { /* Use this visit's preference. */ }
-let pageActive = false;
-let frameRequest = 0;
-let lastTick = null;
-let isAdmin = false;
-let currentDownload = null;
-const reels = [];
+try { paused = localStorage.getItem(preferenceKey) === "paused"; } catch { /* Session only. */ }
+const moving = () => !paused && !reduced.matches;
 
-function wantsFrames() {
-  return pageActive && reels.some((reel) => reel.visible && reel.playing);
-}
-function syncClock() {
-  if (wantsFrames()) {
-    if (!frameRequest) frameRequest = requestAnimationFrame(tick);
-  } else {
-    cancelAnimationFrame(frameRequest);
-    frameRequest = 0;
-    lastTick = null;
+const assembly = createAssembly(byId("relay"), asset);
+const layers = [...document.querySelectorAll("[data-layer]")];
+let layer = -1;
+const hardware = scrollTrack(byId("platform"), (progress, active) => {
+  const next = Math.min(2, Math.floor(progress * 3));
+  if (next !== layer) {
+    layer = next;
+    layers.forEach((button, i) => button.setAttribute("aria-pressed", String(i === layer)));
+    byId("platform").dataset.layer = String(layer);
   }
-}
-function tick(now) {
-  frameRequest = 0;
-  if (!wantsFrames()) { lastTick = null; return; }
-  const dt = lastTick === null ? 0 : Math.min(120, now - lastTick);
-  lastTick = now;
-  for (const reel of reels) {
-    if (!reel.playing || !reel.visible) continue;
-    reel.elapsed += dt;
-    if (reel.elapsed >= reel.duration) choose(reel, reel.index + 1);
-    else reel.root.style.setProperty("--reel-progress", String(reel.elapsed / reel.duration));
-  }
-  syncClock();
+  assembly(progress, active);
+});
+layers.forEach((button, i) => button.addEventListener("click", () => {
+  hardware.seek([.02, .5, .98][i], moving());
+}));
+
+const shot = (file, title) => ({ file, title, alt: title });
+const galleries = {
+  desk: [
+    shot("tour-desktop", "任务总览"), shot("desk-execution", "研发验证"), shot("desk-delivery", "交付回执"),
+  ],
+  windows: [
+    shot("windows-workspace", "任务看板"), shot("windows-stories", "需求助手"), shot("windows-qa", "系统问答"),
+  ],
+  android: [
+    shot("tour-home", "我的工作台"), shot("tour-home-admin", "管理工作台"),
+    shot("tour-submit", "发起任务"), shot("tour-board", "我的任务"),
+    shot("tour-admin", "团队看板"), shot("tour-delivery", "交付详情"),
+  ],
+  web: [
+    shot("web-workspace", "任务总览"), shot("web-requests", "交付记录"), shot("web-analytics", "统计看板"),
+  ],
+};
+const clients = byId("clients");
+const tabs = byId("preview-tabs");
+const shortcuts = [...clients.querySelectorAll(".client-links a")];
+const devices = {
+  windows: clients.querySelector(".desktop"),
+  android: clients.querySelector(".phones"),
+  web: clients.querySelector(".browser"),
+};
+const pages = [
+  ...galleries.windows.map((frame, i) => ["windows", frame.title, [i]]),
+  ["android", "工作台", [0, 1]],
+  ["android", "发起任务", [2, 0]],
+  ["android", "任务看板", [3, 4]],
+  ["android", "交付详情", [5, 3]],
+  ...galleries.web.map((frame, i) => ["web", frame.title, [i]]),
+];
+let pageIndex = -1;
+function jumpTo(index) {
+  const next = (index + pages.length) % pages.length;
+  clientTour.seek((next + .5) / pages.length, moving());
 }
 
-function paintControl(reel) {
-  const enabled = !paused && !reduced.matches;
-  reel.button.hidden = !enabled;
-  const playing = enabled && reel.playing;
-  reel.button.dataset.playing = String(playing);
-  const label = (playing ? "暂停" : "播放") + reel.name + "轮播";
-  reel.button.setAttribute("aria-label", label);
-  reel.button.title = label;
-  if (!playing) reel.root.style.setProperty("--reel-progress", "1");
-}
+const buttons = pages.map(([key, label], i) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.dataset.for = key;
+  button.addEventListener("click", () => jumpTo(i));
+  tabs.append(button);
+  return button;
+});
 
-function choose(reel, index, manual = false) {
-  if (manual) reel.playing = false;
-  reel.index = (index + reel.count) % reel.count;
-  reel.elapsed = 0;
-  reel.root.style.setProperty("--reel-progress", "0");
-  reel.render(reel.index);
-  if (reel.button) paintControl(reel);
-  syncClock();
-}
-
-function register(root, name, count, duration, render) {
-  const reel = { root, name, count, duration, render, button: root.querySelector("[data-play]"), index: 0, elapsed: 0, visible: false, playing: true };
-  reels.push(reel);
-  reel.button.addEventListener("click", () => {
-    reel.playing = !reel.playing;
-    paintControl(reel);
-    syncClock();
-  });
-  root.addEventListener("focusin", (event) => {
-    if (event.target !== reel.button && event.target.matches(":focus-visible")) {
-      reel.playing = false;
-      paintControl(reel);
-      syncClock();
-    }
-  });
-  choose(reel, 0);
-  return reel;
-}
-
-function bindTabs(tabs, reel) {
-  tabs.forEach((tab, index) => {
-    tab.addEventListener("click", (event) => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      choose(reel, index, true);
-    });
-    tab.addEventListener("keydown", (event) => {
-      const keys = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1, " ": index };
-      if (tab.parentElement.getAttribute("aria-orientation") === "vertical") {
-        keys.ArrowUp = index - 1;
-        keys.ArrowDown = index + 1;
-      }
-      if (!(event.key in keys)) return;
-      event.preventDefault();
-      choose(reel, keys[event.key], true);
-      tabs[reel.index].focus();
-    });
-  });
-}
-function showScreen(root, image, panel, tabs, index, frame) {
-  const url = asset(frame);
-  if (image.getAttribute("src") !== url) {
-    image.src = url;
-    if (!paused && !reduced.matches) {
+function setScreen(link, frame, active) {
+  const image = link.querySelector("img");
+  const path = asset(frame.file);
+  if (image.getAttribute("src") !== path) {
+    image.src = path;
+    if (active) {
       image.classList.remove("screen-change");
       void image.offsetWidth;
       image.classList.add("screen-change");
     }
   }
   image.alt = frame.alt;
-  root.querySelectorAll("[data-enlarge]").forEach((link) => {
-    link.href = url;
-    link.setAttribute("aria-label", "放大" + frame.title);
-  });
-  tabs.forEach((tab, i) => {
-    tab.setAttribute("aria-selected", String(i === index));
-    tab.tabIndex = i === index ? 0 : -1;
-  });
-  panel.setAttribute("aria-labelledby", tabs[index].id);
+  link.href = path;
+  link.setAttribute("aria-label", "放大" + frame.title);
 }
 
-// Windows feature previews change on demand and never rotate away while reading.
-const windowsRoot = byId("windows");
-const winTabs = [...windowsRoot.querySelectorAll('[role="tab"]')];
-const windowsTour = {
-  root: windowsRoot, index: 0, count: winTabs.length,
-  render(index) {
-    const selected = winTabs[index];
-    windowsRoot.querySelector(".win-description").textContent = selected.querySelector("span").textContent;
-    selected.parentElement.scrollLeft = selected.offsetLeft - (selected.parentElement.clientWidth - selected.offsetWidth) / 2;
-    showScreen(windowsRoot, windowsRoot.querySelector(".win-screen"), byId("win-view"),
-      winTabs, index, desktopFrames[index]);
-  },
-};
-bindTabs(winTabs, windowsTour);
-windowsTour.render(0);
-
-const engineRoot = byId("platform");
-const phaseInputs = [...engineRoot.querySelectorAll('input[name="engine-phase"]')];
-const engine = register(engineRoot, "环节", phaseInputs.length, 6200, (index) => {
-  phaseInputs[index].checked = true;
-  byId("relay").dataset.phase = String(index);
-  effects.setEngineStage(index);
+const clientTour = scrollTrack(clients, (progress, active) => {
+  const index = Math.min(pages.length - 1, Math.floor(progress * pages.length));
+  if (index === pageIndex) return;
+  pageIndex = index;
+  const [key, , frames] = pages[index];
+  clients.dataset.client = key;
+  clients.dataset.page = String(index);
+  for (const a of shortcuts) a.toggleAttribute("data-current", a.dataset.client === key);
+  for (const [name, device] of Object.entries(devices)) {
+    device.inert = name !== key;
+    device.setAttribute("aria-hidden", String(name !== key));
+  }
+  const refs = key === "android" ? devices.android.querySelectorAll("a") : [devices[key]];
+  refs.forEach((ref, i) => setScreen(ref, galleries[key][frames[i]], active));
+  buttons.forEach((btn, i) => {
+    btn.hidden = btn.dataset.for !== key;
+    btn.setAttribute("aria-pressed", String(i === index));
+  });
 });
-phaseInputs.forEach((input, index) => {
-  input.addEventListener("change", () => { if (input.checked) choose(engine, index, true); });
-  input.addEventListener("click", () => { if (engine.index === index && engine.playing) choose(engine, index, true); });
-});
-
-const mobileRoot = byId("download");
-const mobileTabs = [...mobileRoot.querySelectorAll("[data-tab]")];
-const roles = byId("roles");
-const currentPhone = (index) => index === 1 && isAdmin ? adminFrame : mobileFrames[index];
-const phone = register(mobileRoot, "手机", mobileFrames.length, 6800, (index) => {
-  showScreen(mobileRoot, byId("tour-image"), byId("tour-view"), mobileTabs, index, currentPhone(index));
-  roles.hidden = index !== 1;
-  for (const button of roles.querySelectorAll("button")) {
-    button.setAttribute("aria-pressed", String((button.dataset.role === "admin") === isAdmin));
+byId("prev-preview").addEventListener("click", () => jumpTo(pageIndex - 1));
+byId("next-preview").addEventListener("click", () => jumpTo(pageIndex + 1));
+clients.addEventListener("keydown", (e) => {
+  if (["ArrowRight","ArrowLeft"].includes(e.key)) {
+    e.preventDefault();
+    jumpTo(pageIndex + (e.key === "ArrowRight" ? 1 : -1));
   }
 });
-bindTabs(mobileTabs, phone);
-roles.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-role]");
-  if (!button) return;
-  isAdmin = button.dataset.role === "admin";
-  choose(phone, 1, true);
-});
 
-let phonePrefetched = false;
-function setVisible(reel, value) {
-  reel.visible = value;
-  if (value && reel === phone && !phonePrefetched) {
-    phonePrefetched = true;
-    for (const frame of mobileGallery) new Image().src = asset(frame);
-  }
+let frameId = 0;
+function paint() {
+  frameId = 0;
+  const root = document.documentElement;
+  const top = window.scrollY;
+  const active = moving() && !document.hidden && !lightbox.open;
+  root.style.setProperty("--page-read", Math.max(0, Math.min(1, top / Math.max(1, root.scrollHeight-root.clientHeight))));
+  root.style.setProperty("--hero-lift", active ? (Math.min(1, top / root.clientHeight) * 38) + "px" : "0px");
+  const visible = top > Math.min(300, root.clientHeight * .36);
+  home.classList.toggle("shown", visible);
+  home.tabIndex = visible ? 0 : -1;
+  hardware.paint(active);
+  clientTour.paint(active);
 }
-if ("IntersectionObserver" in window) {
-  const visibility = new IntersectionObserver((entries) => {
-    for (const entry of entries) setVisible(reels.find((reel) => reel.root === entry.target), entry.isIntersecting);
-    syncClock();
-  }, { threshold: .16 });
-  reels.forEach((reel) => visibility.observe(reel.root));
-} else {
-  const measure = () => {
-    for (const reel of reels) {
-      const rect = reel.root.getBoundingClientRect();
-      setVisible(reel, rect.bottom > 0 && rect.top < document.documentElement.clientHeight);
-    }
-    syncClock();
-  };
-  window.addEventListener("scroll", measure, { passive: true });
-  window.addEventListener("resize", measure);
-  measure();
+function requestPaint() {
+  if (!frameId) frameId = requestAnimationFrame(paint);
 }
+function syncPageMotion() {
+  const enabled = moving();
+  const inactive = document.hidden || lightbox.open;
+  document.documentElement.dataset.motion = reduced.matches ? "reduced" : paused ? "paused" : "on";
+  document.documentElement.classList.toggle("motion-live", enabled && !inactive);
+  toggle.hidden = reduced.matches;
+  toggle.dataset.playing = String(enabled);
+  toggle.title = enabled ? "暂停页面动效" : "开启页面动效";
+  toggle.setAttribute("aria-label", toggle.title);
+  brand(enabled && !inactive);
+  story?.sync(enabled, inactive);
+  requestPaint();
+}
+toggle.addEventListener("click", () => {
+  paused = !paused;
+  try { localStorage.setItem(preferenceKey, paused ? "paused" : "on"); } catch { /* Session only. */ }
+  syncPageMotion();
+});
+window.addEventListener("scroll", requestPaint, { passive: true });
+window.addEventListener("resize", requestPaint);
+window.addEventListener("hashchange", requestPaint);
+window.addEventListener("pageshow", syncPageMotion);
+document.fonts.ready.then(requestPaint);
+new ResizeObserver(requestPaint).observe(document.body);
+reduced.addEventListener("change", syncPageMotion);
+document.addEventListener("visibilitychange", syncPageMotion);
+syncPageMotion();
 
 const zoom = byId("zoom-image");
 const stage = byId("lightbox-stage");
@@ -239,7 +188,7 @@ function showSlide(index) {
   slide = (index + slides.length) % slides.length;
   const frame = slides[slide];
   const image = byId("lightbox-image");
-  image.src = asset(frame);
+  image.src = asset(frame.file);
   image.alt = frame.alt;
   byId("lightbox-title").textContent = frame.title;
   byId("original-image").href = image.src;
@@ -249,14 +198,11 @@ function showSlide(index) {
 document.querySelectorAll("[data-enlarge]").forEach((link) => {
   link.addEventListener("click", (event) => {
     if (typeof lightbox.showModal !== "function" || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    const isDesk = link.dataset.enlarge === "desk";
-    const current = isDesk ? desktopFrames.find((frame) => new URL(asset(frame), document.baseURI).href === link.href) : currentPhone(phone.index);
+    slides = galleries[link.dataset.enlarge];
+    const current = slides.find((frame) => new URL(asset(frame.file), document.baseURI).href === link.href);
     if (!current) return;
     event.preventDefault();
-    lightbox.dataset.gallery = isDesk ? "desk" : "phone";
-    slides = isDesk
-      ? (windowsRoot.contains(link) ? desktopFrames.slice(0, winTabs.length) : desktopFrames.slice(winTabs.length))
-      : mobileGallery;
+    lightbox.dataset.gallery = link.dataset.enlarge === "android" ? "phone" : "desk";
     thumbnails.replaceChildren(...slides.map((frame, index) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -264,7 +210,7 @@ document.querySelectorAll("[data-enlarge]").forEach((link) => {
       button.title = frame.title;
       button.dataset.slide = String(index);
       const thumb = document.createElement("img");
-      thumb.src = asset(frame);
+      thumb.src = asset(frame.file);
       thumb.alt = "";
       button.append(thumb);
       return button;
@@ -299,62 +245,6 @@ stage.addEventListener("pointerup", (event) => {
   if (Math.abs(dx) > 45 && Math.abs(dx) > 1.5 * Math.abs(dy)) showSlide(slide + (dx < 0 ? 1 : -1));
 });
 
-for (const option of document.querySelectorAll("details.platform-option")) {
-  const trigger = option.querySelector("summary");
-  if (typeof sheet.showModal !== "function") continue;
-  trigger.setAttribute("aria-haspopup", "dialog");
-  trigger.addEventListener("click", (event) => {
-    event.preventDefault();
-    const content = option.querySelector(".platform-content");
-    currentDownload = { option, trigger, content };
-    byId("sheet-body").append(content);
-    sheet.setAttribute("aria-label", content.querySelector("h3").textContent + "下载选项");
-    sheet.showModal();
-    syncPageMotion();
-  });
-}
-for (const dialog of [lightbox, sheet]) {
-  dialog.querySelector(".close-control").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
-  dialog.addEventListener("close", () => {
-    if (dialog === sheet && currentDownload) {
-      const { option, trigger, content } = currentDownload;
-      option.append(content);
-      currentDownload = null;
-      trigger.focus({ preventScroll: true });
-    }
-    syncPageMotion();
-  });
-}
-
-function syncPageMotion() {
-  const enabled = !paused && !reduced.matches;
-  pageActive = enabled && !document.hidden && !lightbox.open && !sheet.open;
-  document.documentElement.dataset.motion = reduced.matches ? "reduced" : paused ? "paused" : "on";
-  toggle.hidden = reduced.matches;
-  toggle.dataset.playing = String(enabled);
-  toggle.title = enabled ? "暂停页面动效" : "开启页面动效";
-  toggle.setAttribute("aria-label", toggle.title);
-  reels.forEach(paintControl);
-  effects.setActive(pageActive);
-  story?.sync(enabled, document.hidden || lightbox.open || sheet.open);
-  syncClock();
-}
-toggle.addEventListener("click", () => {
-  paused = !paused;
-  try {
-    if (paused) localStorage.setItem(preferenceKey, "paused");
-    else localStorage.removeItem(preferenceKey);
-  } catch { /* Keep the in-memory preference. */ }
-  syncPageMotion();
-});
-syncPageMotion();
-reduced.addEventListener("change", syncPageMotion);
-document.addEventListener("visibilitychange", syncPageMotion);
-window.addEventListener("pageshow", syncPageMotion);
-window.addEventListener("pagehide", () => {
-  pageActive = false;
-  effects.setActive(false);
-  story?.sync(!paused && !reduced.matches, true);
-  syncClock();
-});
+lightbox.querySelector(".close-control").addEventListener("click", () => lightbox.close());
+lightbox.addEventListener("click", (event) => { if (event.target === lightbox) lightbox.close(); });
+lightbox.addEventListener("close", syncPageMotion);

@@ -49,12 +49,16 @@ def check(response, status):
                 assert 'id="download"' in official
                 from app import main
                 import json
-                dist = main.official_assets
                 manifest = json.loads((main.OFFICIAL_SITE / "oss.json").read_text("utf8"))
-                mirror = f"{dist.ORIGIN}/{dist.PREFIX}/{dist.revision(manifest['files'])}/"
-                for package in ("Android-debug.apk", "HarmonyOS-unsigned.hap", "iOS-Source.zip"):
-                    base = "./" if package.endswith(".apk") or not main.settings.ui_media_enabled else mirror
-                    assert f'href="{base}downloads/AutoDev-{app.version}-{package}"' in official
+                catalog = main._official_catalog
+                windows = catalog["windows_install"]["files"]["zip"]["url"]
+                assert f'id="client-windows" href="{windows}" download' in official
+                assert f'id="download-apk" href="./downloads/AutoDev-{app.version}-Android-debug.apk" download' in official
+                assert 'id="open-web" href="/"' in official
+                # The remaining bundles are distributed by the mirror, outside the landing page.
+                for package in ("HarmonyOS-unsigned.hap", "iOS-Source.zip"):
+                    filename = f"AutoDev-{app.version}-{package}"
+                    assert manifest["files"]["downloads/" + filename] == catalog["packages"][filename]["sha256"]
         ''')
 
     def test_mobile_login_persists_and_authenticates_the_shared_workspaces(self):

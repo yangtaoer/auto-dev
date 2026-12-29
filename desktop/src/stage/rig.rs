@@ -17,6 +17,36 @@ const MODELS: [&[u8]; 10] = [
     include_bytes!("../../stage/pixel-arcade.meshz"),
     include_bytes!("../../stage/ink-gallery.meshz"),
 ];
+// All ten workshops and the sidebar use the same Citrus mesh. The workshop
+// files also contain the former actor, which must never enter a draw buffer.
+const CITRUS: &[u8] = include_bytes!("../../stage/companions/citrus.meshz");
+const CHANNELS: [usize; 9] = [1, 2, 3, 4, 5, 6, 10, 11, 17];
+const STRIDE: usize = (CHANNELS.len() * 16 + 1) * 4;
+const POSES: &[u8; STRIDE * 420] = include_bytes!("../../stage/companions/citrus.poses");
+
+// Column-major joint transforms, sampled at 30 Hz. The last float is foot lift.
+fn sample(joints: &mut [Mat4; BONES], clip: u8, phase: f32, time: f32, base: Mat4) -> f32 {
+    let (start, count, f) = match clip {
+        1 => (180, 75, phase * 75.),
+        2 => (255, 90, phase * 90.),
+        3 => (345, 75, phase * 75.),
+        _ => (0, 180, time * 30.),
+    };
+    let i = f.floor() as usize % count;
+    let a = (start + i) * STRIDE;
+    let b = (start + (i + 1) % count) * STRIDE;
+    let read = |offset: usize| {
+        let at = |n| f32::from_le_bytes(POSES[n..n + 4].try_into().unwrap());
+        let x = at(a + offset);
+        x + (at(b + offset) - x) * f.fract()
+    };
+    for (index, slot) in CHANNELS.iter().enumerate() {
+        let matrix = std::array::from_fn(|k| read((16 * index + k) * 4));
+        joints[*slot] = base * Mat4::from_cols_array(&matrix);
+    }
+    read(STRIDE - 4)
+}
+
 pub struct Model {
     pub vertices: Vec<[f32; 14]>,
     pub indices: Vec<u32>,
@@ -34,14 +64,25 @@ fn count(p: &mut &[u8], max: usize) -> Option<usize> {
 
 impl Model {
     pub fn load(scene: i32, solo: bool) -> Option<Self> {
+        let mut model = Self {
+            vertices: Vec::new(),
+            indices: Vec::new(),
+        };
+        if !solo {
+            model.append(MODELS.get(scene as usize)?, false)?;
+        }
+        model.append(CITRUS, true)?;
+        Some(model)
+    }
+
+    fn append(&mut self, source: &[u8], actor: bool) -> Option<()> {
         let mut bytes = Vec::new();
-        ZlibDecoder::new(*MODELS.get(scene as usize)?)
+        ZlibDecoder::new(source)
             .take(8 << 20)
             .read_to_end(&mut bytes)
             .ok()?;
         let mut p = bytes.strip_prefix(b"AD3D\x01")?;
-        let mut vertices = Vec::new();
-        let mut indices = Vec::new();
+        let Self { vertices, indices } = self;
         for _ in 0..count(&mut p, 256)? {
             let nv = count(&mut p, 65535)?;
             let ni = count(&mut p, 1_000_000)?;
@@ -79,7 +120,7 @@ impl Model {
                 for f in &mut a {
                     *f = f32::from_le_bytes(take(&mut p, 4)?.try_into().ok()?);
                 }
-                if solo && !matches!(b[0], 1..=6 | 10 | 11 | 17) {
+                if actor != CHANNELS.contains(&(b[0] as usize)) {
                     continue;
                 }
                 let mat = Mat4::from_cols_array(&a);
@@ -101,7 +142,7 @@ impl Model {
                 indices.extend(faces.iter().map(|n| base + n));
             }
         }
-        p.is_empty().then_some(Self { vertices, indices })
+        p.is_empty().then_some(())
     }
 }
 
@@ -138,58 +179,24 @@ impl Frame {
     /// Single character for the rail. Use its own close-up camera and
     /// independent body channels, without loading the display turntable.
     fn companion(self, b: crate::companion::Body) -> Pose {
-        let tr = Mat4::from_translation;
-        let rx = Mat4::from_rotation_x;
-        let ry = Mat4::from_rotation_y;
-        let rz = Mat4::from_rotation_z;
-        let base = vec3(0., -0.13, 0.61);
         let mut joints = [Mat4::IDENTITY; BONES];
-        let stretch = 1. + b.tall;
-        let root = tr(vec3(b.dx, 0., b.rise + 0.19 * b.roll.abs()))
-            * at(
-                base,
-                Mat4::from_scale(vec3(1. / stretch.sqrt(), 1. / stretch.sqrt(), stretch)),
-            )
-            * at(vec3(0., -0.13, 1.38), rz(b.yaw) * ry(b.roll) * rx(b.nod));
-        joints[1] = root;
-        for (i, side) in [-1., 1.].into_iter().enumerate() {
-            let lift = b.arms[i];
-            let wrist = vec3(side * 0.678, -0.194, 1.207);
-            joints[2 + i] = root
-                * tr(vec3(side * 0.078 * lift.sin(), -0.07 * lift, 0.167 * lift))
-                * at(wrist, ry(-side * lift * 0.86) * rx(0.19 * lift));
-            joints[4 + i] = root
-                * tr(vec3(0.034 * b.eyes, side * 0.011 * b.eyes, 0.007 * b.smile))
-                * at(
-                    vec3(side * 0.249, -0.787, 1.496),
-                    Mat4::from_scale(vec3(1., 1., 1. - b.lids[i])),
-                );
-            joints[10 + i] = root
-                * tr(vec3(0., b.feet[i] * 0.137, 0.12 * b.feet[i].abs()))
-                * at(
-                    vec3(side * 0.301, -0.335, 0.716),
-                    rx(b.feet[i]) * rz(side * 0.085),
-                );
-        }
-        joints[6] = root
-            * at(
-                vec3(0., -0.13, 2.191),
-                ry(b.leaf) * rz(0.14 * (self.t * 2.24).sin()),
-            );
-        joints[17] = root
-            * at(
-                vec3(0., -0.83, 1.24),
-                Mat4::from_scale(vec3(1. + b.smile, 1., 1. + 0.44 * b.smile)),
-            );
-        let eye = vec3(0., -8.1, 2.37);
-        let view = Mat4::perspective_rh_gl(0.356, 1., 1., 26.)
-            * Mat4::look_at_rh(eye, vec3(0., -0.13, 1.696), Vec3::Z);
+        // A small turn follows the pointer. Keep both feet planted and the
+        // silhouette clear of the navigation, even at maximum jump height.
+        let turn = at(
+            vec3(0., -0.13, 1.405),
+            Mat4::from_rotation_z(b.eyes * 0.16) * Mat4::from_rotation_x(b.nod * 0.18),
+        );
+        let lift = sample(&mut joints, b.cue, b.progress, self.t, turn);
+        let height = 1.65 + 0.46 * lift;
+        let eye = vec3(0., -8.1, height + 0.43);
+        let view = Mat4::orthographic_rh_gl(-1.48, 1.48, -1.48, 1.48, 1., 26.)
+            * Mat4::look_at_rh(eye, vec3(0., -0.13, height), Vec3::Z);
         Pose {
             joints: joints.map(|m| m.to_cols_array()),
             eye,
             view,
-            energy: b.rise,
-            jump: b.rise,
+            energy: lift,
+            jump: lift,
         }
     }
 
@@ -239,39 +246,14 @@ impl Frame {
             vec3(0., -0.13, 0.61),
             Mat4::from_scale(vec3(1. / squash.sqrt(), 1. / squash.sqrt(), squash)),
         ) * at(vec3(0., -0.13, 1.38), rz(turn) * ry(roll) * rx(nod));
-        j[1] = body;
-        let blink = 1. - 0.967 * (1. - ((t + 0.7).rem_euclid(3.71) - 0.119).abs() / 0.116).max(0.);
-        for (i, s) in [-1., 1.].into_iter().enumerate() {
-            let lift = 0.39
-                + 0.29 * (beat * t + s).sin()
-                + 0.87 * energy
-                + if i == 1 {
-                    (wave(1.54) + 0.26).max(0.) * (0.83 + 0.33 * wave(12.))
-                } else {
-                    0.
-                };
-            j[i + 2] = body
-                * at(
-                    vec3(s * 0.678, -0.194, 1.207),
-                    ry(-s * lift) * rx(-0.32 * wave(beat)),
-                );
-            j[i + 4] = body
-                * tr(vec3(0.031 * gaze, 0., 0.024 * tilt))
-                * at(
-                    vec3(s * 0.249, -0.787, 1.496),
-                    Mat4::from_scale(vec3(1., 1., blink)),
-                );
-            j[i + 10] = body
-                * at(
-                    vec3(s * 0.301, -0.335, 0.716),
-                    rx(0.36 * s * (jump * 3.).min(1.) * wave(beat * 2.)) * rz(s * 0.1),
-                );
+        // The exhibit retains its themed turntable, jump and props. Only the
+        // character joints use the new pivot locations and expression clips.
+        let cycle = t.rem_euclid(8.5);
+        if cycle < 6. {
+            sample(&mut j, 0, 0., cycle, body);
+        } else {
+            sample(&mut j, 1, (cycle - 6.) / 2.5, t, body);
         }
-        j[6] = body
-            * at(
-                vec3(0., -0.13, 2.191),
-                ry(0.28 * wave(beat * 1.63) + 0.31 * step * energy) * rz(0.27 * wave(1.95)),
-            );
         j[7] = rz(t * 0.43 + spin);
         j[8] = tr(vec3(0., 0., 0.133 * wave(2.71)))
             * at(
@@ -293,11 +275,6 @@ impl Frame {
         }
         j[15] = rz(-t * 0.49 + spin);
         j[16] = j[8] * at(vec3(1.29, -0.1, 1.81), rz(t * 1.84) * rx(0.3 * wave(1.46)));
-        j[17] = body
-            * at(
-                vec3(0., -0.83, 1.24),
-                Mat4::from_scale(vec3(1. + 0.15 * wave(3.), 1., 1. + 0.33 * energy)),
-            );
         let angle = yaw + 0.235 * wave(0.71) - 0.31 * fly * step;
         let elevation = (0.30 + pitch + 0.04 * wave(1.19) + fly * 0.15).clamp(-0.045, 1.08);
         let target = vec3(0., 0., 1.34 + 0.146 * energy);
@@ -361,6 +338,30 @@ mod tests {
                 .all(|n| (*n as usize) < model.vertices.len())
         );
     }
+    #[test]
+    fn citrus_replaces_all_old_character_joints_and_loops() {
+        let actor = Model::load(0, true).unwrap();
+        assert!(actor.vertices.iter().all(|v| v[13] >= 2.));
+        for id in 0..10 {
+            let scene = Model::load(id, false).unwrap();
+            let selected: Vec<_> = scene
+                .vertices
+                .into_iter()
+                .filter(|v| CHANNELS.contains(&(v[12] as usize)))
+                .collect();
+            assert_eq!(selected, actor.vertices);
+        }
+        for cue in 0..=3 {
+            let mut j = [Mat4::IDENTITY; BONES];
+            for frame in 0..=180 {
+                let f = frame as f32 / 180.;
+                let jump = sample(&mut j, cue, f, f * 6., Mat4::IDENTITY);
+                assert!(j.iter().all(|m| m.is_finite()) && jump.is_finite());
+            }
+            assert!(j.iter().all(|m| m.abs_diff_eq(Mat4::IDENTITY, 0.0001)));
+        }
+    }
+
     #[test]
     fn smooth_continuous_motion_and_settling() {
         let f = Frame {
