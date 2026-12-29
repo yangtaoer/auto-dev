@@ -42,6 +42,9 @@ class Permissions(unittest.TestCase):
                 manager=check(pm.post("/api/auth/login",json=key))["user"]
                 check(phone.post("/api/mobile/login",json=key))
                 check(pc.post("/api/desktop/login",json=dict(**key,remember=True)))
+                summary=check(pc.get("/api/desktop/pulse"))["summary"]
+                assert summary["project_count"]==len(check(pc.get("/api/projects"))["projects"])
+                assert isinstance(summary["runner_online"],bool) and not summary["runners"]
                 url="/api/users/"+str(manager["id"])+"/permissions"
                 check(pm.get(url),403)
                 check(pm.put(url,json=dict(disabled=[],revision=0)),403)
@@ -74,7 +77,8 @@ class Permissions(unittest.TestCase):
                     check(client.post("/api/shared-skills",json={"url":"https://github.com/example/demo"}),403)
                     assert client.get("/requirements").status_code==403
                     assert client.get("/project-qa").status_code==403
-                assert not check(pc.get("/api/desktop/pulse"))["permissions"]["skills"]
+                pulse=check(pc.get("/api/desktop/pulse"))
+                assert not pulse["permissions"]["skills"] and "project_count" not in pulse["summary"]
                 mobile=phone.get("/mobile/").text
                 for view in ("daily","workshop","qa","release","intake"):
                     assert phone.get("/mobile/?view="+view,follow_redirects=False).status_code==303

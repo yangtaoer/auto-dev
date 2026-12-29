@@ -1,5 +1,5 @@
-import { createMotionScenes } from "./motion.js?v=120";
-import { createDeliveryStory } from "./story.js?v=120";
+import { createMotionScenes } from "./motion.js?v=121";
+import { createDeliveryStory } from "./story.js?v=121";
 
 const byId = (id) => document.getElementById(id);
 const asset = (frame) => window.officialAsset?.(frame.file + ".webp") || "./assets/" + frame.file + ".webp";

@@ -4,6 +4,7 @@ import { Slider } from "std-widgets.slint";
 import { Studio, Label, Symbol, Pill } from "design.slint";
 
 export struct DesktopOptions {
+    download-dir:string, custom-dir:bool,
     registered: bool, hidden: bool, startup-error: string,
     tray: bool, has-tray: bool, popup: bool, reduce: bool, eco:bool,
     sound: bool, voice: bool, quiet: bool, volume: int,
@@ -72,9 +73,22 @@ export component DesktopSettings inherits Rectangle {
     callback preview(string);
     private property <bool> stacked: self.width < 745px;
     private property <length> pane: stacked ? self.width : (self.width - 16px)/2;
-    height: (stacked ? 742px : 372px)+104px;
+    height: (stacked ? 742px : 372px)+202px;
     Rectangle {
-        x: 0px; y: 0px; width: root.pane; height: 356px; border-radius:Studio.curve(18px);
+        x:0px;y:0px;height:84px;border-radius:Studio.curve(15px);
+        background:Studio.paper;border-width:1px;border-color:Studio.line;
+        HorizontalLayout { padding:17px;spacing:12px;
+            Symbol {text:"\u{e896}";color:Studio.green;width:29px;font-size:20px;}
+            VerticalLayout {alignment:center;spacing:5px;horizontal-stretch:1;
+                Label {text:"默认下载目录";font-size:16px;font-weight:700;}
+                Label {text:root.options.download-dir;color:Studio.muted;font-size:13px;}
+            }
+            if root.options.custom-dir:Pill {label:"恢复默认";height:36px;quiet:true;clicked=>{root.edit("default-directory",0);}}
+            Pill {label:"选择目录";height:36px;glyph:"\u{e8b7}";clicked=>{root.edit("directory",0);}}
+        }
+    }
+    Rectangle {
+        x: 0px; y: 98px; width: root.pane; height: 356px; border-radius:Studio.curve(18px);
         background: @linear-gradient(151deg, Studio.mint, Studio.paper 57%);
         border-color: Studio.line; border-width: 1px;
         VerticalLayout {
@@ -102,7 +116,7 @@ export component DesktopSettings inherits Rectangle {
     }
     Rectangle {
         x: root.stacked ? 0px : parent.width - self.width;
-        y: root.stacked ? 370px : 0px; width: root.pane; height: 356px; border-radius:Studio.curve(18px);
+        y: root.stacked ? 468px : 98px; width: root.pane; height: 356px; border-radius:Studio.curve(18px);
         background: @linear-gradient(151deg, Studio.kit.warning-soft, Studio.paper 57%);
         border-color: Studio.line; border-width: 1px;
         VerticalLayout {
@@ -134,7 +148,7 @@ export component DesktopSettings inherits Rectangle {
         }
     }
     Rectangle {
-        x:0px;y:root.stacked ? 740px : 370px;height:96px;
+        x:0px;y:root.stacked ? 838px : 468px;height:96px;
         background:Studio.paper;border-color:Studio.line;border-width:1px;border-radius:Studio.curve(15px);
         TravelingLight{width:parent.width - 28px;height:2px;y:0px;rate:root.options.eco ? 0.17 : 0.38;}
         HorizontalLayout{padding:17px;spacing:16px;

@@ -16,6 +16,7 @@ mod skin;
 mod stage;
 mod startup;
 mod storage;
+mod task_detail;
 mod tasks;
 mod update;
 mod view;
@@ -56,10 +57,11 @@ enum Action {
     Revoked(u64, bool),
     Pulse(u64, Reply<Value>),
     Page(Id, u64, Reply<Value>),
+    TaskSection(Id, u64, Reply<Value>),
     Result(Id, u64, Reply<Value>),
     Preview(Id, u64, String, bool, Reply<Vec<u8>>),
     Progress(u64, usize, u64, Option<u64>),
-    Finished(u64, usize, Reply<()>),
+    Finished(u64, usize, Reply<PathBuf>),
     Navigate(Id, i32),
     Key(Id, &'static str),
     Report(Id, String, i32),
@@ -133,7 +135,8 @@ struct Surface {
     hooked: bool,
     clock: motion::Clock,
     current: Option<Page>,
-    previous: Option<Page>,
+    history: Vec<(Page, String, f32)>,
+    restore_position: Option<f32>,
     panel: Panel,
     notebook: conversation::Notebook,
     report: daily::State,
@@ -255,7 +258,8 @@ impl Surface {
                 hooked: false,
                 clock,
                 current: None,
-                previous: None,
+                history: vec![],
+                restore_position: None,
                 panel: Panel::new("", ""),
                 notebook: conversation::Notebook::default(),
                 report: daily::State::default(),
@@ -273,6 +277,11 @@ impl Surface {
         ))
     }
     fn identity(&self, session: &Session) {
+        self.ui.set_project_count("".into());
+        self.ui.set_runner_online(false);
+        self.ui.set_totals(Default::default());
+        self.ui.set_capacity("".into());
+        self.ui.set_capacity_detail("".into());
         self.ui.set_account(session.name.clone().into());
         self.ui
             .set_initial(session.name.chars().take(1).collect::<String>().into());
@@ -300,12 +309,17 @@ impl Surface {
     }
     fn filter(&mut self) {
         let term = self.ui.get_search().trim().to_lowercase();
+        let stage = self.ui.get_stage();
+        let detail = self.panel.layout == Layout::Detail;
         self.filtered = self
             .panel
             .items
             .iter()
             .enumerate()
             .filter_map(|(i, (r, _))| {
+                if detail && (r.kind == "download-action" || term.is_empty() && r.tab != stage) {
+                    return None;
+                }
                 (term.is_empty()
                     || (r.kind != "section"
                         && [&r.title, &r.sub, &r.note, &r.badge, &r.stamp]
@@ -314,11 +328,11 @@ impl Surface {
                 .then_some(i)
             })
             .collect();
-        // All three collections use one selection index so a filtered card opens the correct task.
-        let (mut cards, mut steps, mut list) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut cards, mut list) = (Vec::new(), Vec::new());
         for (slot, &i) in self.filtered.iter().enumerate() {
             let mut entry = self.panel.items[i].0.clone();
-            entry.slot = slot as i32;
+            // File previews have a second action. Both use stable indices in the original panel.
+            entry.slot = if detail { i } else { slot } as i32;
             match entry.kind.as_str() {
                 "active" => {
                     let note = entry.note.to_string();
@@ -338,7 +352,6 @@ impl Surface {
                     entry.prefix = record.2;
                     cards.push(entry);
                 }
-                "step" => steps.push(entry),
                 _ => list.push(entry),
             }
         }
@@ -347,7 +360,6 @@ impl Surface {
                 .retain(|k, _| cards.iter().any(|r| r.identity == k.as_str()));
         }
         self.ui.set_cards(model(cards));
-        self.ui.set_steps(model(steps));
         let page = if self.current.is_none() {
             ""
         } else {
@@ -365,6 +377,13 @@ impl Surface {
         );
     }
     fn render(&mut self, panel: Panel) {
+        if panel.layout == Layout::Detail
+            && (panel.task.id != self.panel.task.id
+                || !task_detail::has_tab(&panel, self.ui.get_stage().as_str()))
+        {
+            self.ui.set_stage(panel.task.initial.clone());
+        }
+        self.ui.set_task(panel.task.clone());
         self.ui.set_dashboard(panel.layout == Layout::Dashboard);
         self.ui
             .set_settings(self.current.is_some() && self.page().path == "local:settings");
@@ -390,6 +409,11 @@ impl Surface {
         ));
         self.panel = panel;
         self.filter();
+        if matches!(self.panel.layout, Layout::Dashboard | Layout::Ledger)
+            && let Some(offset) = self.restore_position.take()
+        {
+            self.ui.invoke_restore_position(offset);
+        }
     }
     fn close_form(&mut self) {
         self.ui.invoke_cancel_picker();
@@ -513,6 +537,7 @@ impl App {
         self.api = self.api.authenticated(&session);
         self.session = Some(session);
         self.init_surface(self.main);
+        self.paint_settings();
         self.dress(None);
         self.go(self.main, initial_page(self.session.as_ref().unwrap()));
         if save_failed {
@@ -534,6 +559,9 @@ impl App {
         if id != self.main {
             let owner = &self.windows[&self.main].ui;
             w.ui.set_totals(owner.get_totals());
+            w.ui.set_options(owner.get_options());
+            w.ui.set_runner_online(owner.get_runner_online());
+            w.ui.set_project_count(owner.get_project_count());
             w.ui.set_capacity(owner.get_capacity());
             w.ui.set_capacity_detail(owner.get_capacity_detail());
         }
@@ -572,7 +600,7 @@ impl App {
         w.report = Default::default();
         daily::State::reset(&w.ui);
         w.current = None;
-        w.previous = None;
+        w.history.clear();
         w.next = None;
         w.close_form();
         w.render(Panel::new("", ""));
@@ -616,14 +644,48 @@ impl App {
         if let Some(existing) = w.current.take()
             && existing.name != page.name
         {
-            w.previous = Some(existing);
+            if w.history.len() >= 24 {
+                w.history.remove(0);
+            }
+            w.history.push((
+                existing,
+                w.ui.get_search().to_string(),
+                w.ui.get_list_position(),
+            ));
         }
         w.current = Some(page);
         self.select(id);
     }
     fn back(&mut self, id: Id) {
         let w = self.windows.get_mut(&id).unwrap();
-        if let Some(page) = w.previous.take() {
+        if let Some((page, search, offset)) = w.history.pop() {
+            w.current = Some(page);
+            self.select(id);
+            let w = self.windows.get_mut(&id).unwrap();
+            w.ui.set_search(search.into());
+            if w.pending {
+                w.restore_position = Some(offset);
+            } else {
+                w.filter();
+                w.ui.invoke_restore_position(offset);
+            }
+        }
+    }
+    fn task_list(&mut self, id: Id) {
+        let w = self.windows.get_mut(&id).unwrap();
+        if let Some(index) = w
+            .history
+            .iter()
+            .rposition(|(p, _, _)| matches!(p.name.as_str(), "任务总览" | "交付记录"))
+        {
+            w.history.truncate(index + 1);
+            self.back(id);
+        } else {
+            let page = if w.ui.get_may_records() {
+                tasks::records()
+            } else {
+                tasks::home()
+            };
             w.current = Some(page);
             self.select(id);
         }
@@ -634,15 +696,12 @@ impl App {
         w.close_form();
         w.room.leave(&w.ui);
         let path = w.page().path.clone();
-        w.ui.set_chat_menu(false);
-        w.ui.set_in_chat(
-            conversation::Family::parse(&path).is_some()
-                || matches!(w.page().name.as_str(), "任务追问" | "作品详情"),
-        );
         w.notebook.select(&w.ui, &path);
         w.ui.set_search("".into());
         w.ui.invoke_top();
-        w.ui.set_can_back(w.previous.is_some());
+        w.restore_position = None;
+        w.ui.set_stage("".into());
+        w.ui.set_can_back(!w.history.is_empty());
         let nav = menu(self.session.as_ref().unwrap());
         w.ui.set_selected(
             nav.iter()
@@ -675,6 +734,33 @@ impl App {
         }
         self.load(id, true);
     }
+    fn task_stage(&mut self, id: Id, tab: &str) {
+        let w = self.windows.get_mut(&id).unwrap();
+        if w.panel.layout != Layout::Detail || !task_detail::has_tab(&w.panel, tab) {
+            return;
+        }
+        let previous = w.ui.get_stage();
+        w.ui.set_search("".into());
+        w.ui.set_stage(tab.into());
+        let extra = matches!(tab, "acceptance" | "followup");
+        let leaving = matches!(previous.as_str(), "acceptance" | "followup");
+        if previous != tab && (extra || leaving) {
+            // Changing sections invalidates in-flight replies, but never a pending write.
+            w.seq += 1;
+            w.pending = false;
+            w.ui.set_busy(false);
+            let path = if tab == "followup" {
+                format!("{}/followups", w.page().path)
+            } else {
+                String::new()
+            };
+            w.notebook.select(&w.ui, &path);
+        }
+        w.filter();
+        if extra || leaving {
+            self.load(id, extra);
+        }
+    }
     fn load(&mut self, id: Id, show: bool) {
         let w = self.windows.get_mut(&id).unwrap();
         if w.current.is_none() || w.next.is_some() {
@@ -685,6 +771,30 @@ impl App {
         let page = w.page().clone();
         w.due = Instant::now() + Duration::from_secs(page.interval.max(1));
         w.pending = false;
+        let tab = w.ui.get_stage();
+        if w.panel.layout == Layout::Detail && matches!(tab.as_str(), "followup" | "acceptance") {
+            if self.offline {
+                w.ui.set_busy(false);
+                w.ui.set_empty("此内容没有可用的离线快照，连接恢复后可查看。".into());
+                return;
+            }
+            let path = format!(
+                "{}/{}",
+                page.path,
+                if tab == "followup" {
+                    "followups"
+                } else {
+                    "acceptance"
+                }
+            );
+            w.ui.set_busy(show);
+            w.pending = true;
+            let api = self.api.clone();
+            self.spawn(async move { api.get(&path).await }, move |r| {
+                Action::TaskSection(id, seq, r)
+            });
+            return;
+        }
         if page.path.starts_with("local:") {
             w.ui.set_busy(false);
             self.local(id, &page.path);
@@ -840,6 +950,18 @@ impl App {
                 }
             }
             Cmd::Folder(path) => shell::folder(&path),
+            Cmd::Copy(text) => {
+                w.message(
+                    if arboard::Clipboard::new()
+                        .and_then(|mut c| c.set_text(text))
+                        .is_ok()
+                    {
+                        "菜单链接已复制"
+                    } else {
+                        "无法访问剪贴板。"
+                    },
+                );
+            }
             Cmd::Theme(item) => self.try_theme(id, item),
             Cmd::Applied { shared, motion } => {
                 w.close_form();
@@ -934,16 +1056,10 @@ impl App {
                 self.windows.get_mut(&id).unwrap().watcher = Some((path, cursor, vec![]));
             }
             Cmd::Download(source, name) => {
-                let Some(path) = shell::choose_file(
-                    shell::handle(w.ui.window()).unwrap_or_default(),
-                    Some(&name),
-                ) else {
-                    return;
+                let path = match shell::download_dir(self.prefs.download_dir.as_deref()) {
+                    Ok(dir) => dir.join(shell::suggested(&name)),
+                    Err(error) => return w.message(error),
                 };
-                if path.exists() {
-                    w.message("文件已经存在，请选择新名称。");
-                    return;
-                }
                 let (epoch, index) = (self.epoch, self.downloads.len());
                 let api = self.api.clone();
                 let sender = self.tx.clone();
@@ -982,6 +1098,11 @@ impl App {
         let mode = registration.unwrap_or_default();
         let prefs = &self.prefs;
         let settings = DesktopOptions {
+            download_dir: shell::download_dir(prefs.download_dir.as_deref())
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|e| e)
+                .into(),
+            custom_dir: prefs.download_dir.is_some(),
             registered: mode != Mode::Off,
             hidden: mode == Mode::Tray,
             startup_error: registration.err().unwrap_or_default().into(),
@@ -1007,7 +1128,10 @@ impl App {
         let Some(session) = self.session.as_ref() else {
             return;
         };
-        if w.current.is_none() || w.page().path != "local:settings" || w.form.is_some() {
+        if w.current.is_none()
+            || (key != "sound" && w.page().path != "local:settings")
+            || w.form.is_some()
+        {
             return;
         }
         let enabled = value != 0;
@@ -1027,6 +1151,20 @@ impl App {
         }
         let mut prefs = self.prefs.clone();
         match key {
+            "directory" => {
+                let dir =
+                    match shell::choose_directory(shell::handle(w.ui.window()).unwrap_or_default())
+                    {
+                        Ok(Some(path)) => path,
+                        Ok(None) => return,
+                        Err(e) => return w.message(e),
+                    };
+                if !dir.is_absolute() || tempfile::tempfile_in(&dir).is_err() {
+                    return w.message("无法写入所选目录，请选择有写入权限的文件夹。");
+                }
+                prefs.download_dir = Some(dir);
+            }
+            "default-directory" => prefs.download_dir = None,
             "sound" => prefs.sound = enabled,
             "quiet" => prefs.quiet_nights = enabled,
             "volume" => prefs.volume = value.clamp(0, 100) as u8,
@@ -1186,9 +1324,7 @@ impl App {
             return;
         }
         if key == "menu" {
-            if w.ui.get_in_chat() {
-                w.ui.set_chat_menu(!w.ui.get_chat_menu());
-            } else if let Some(session) = &self.session {
+            if let Some(session) = &self.session {
                 self.prefs.compact_menu = !self.prefs.compact_menu;
                 w.ui.set_compact_menu(self.prefs.compact_menu);
                 if !self.store.save_prefs(&session.scope(), &self.prefs) {
@@ -1212,7 +1348,10 @@ impl App {
                     window.form.is_some() || window.next.is_some() || window.ui.get_busy()
                 }) || self.downloads.iter().any(|d| !d.done);
                 self.windows[&id].ui.set_update_error("".into());
-                match self.updater.act(&self.runtime, blocked) {
+                match self
+                    .updater
+                    .act(&self.runtime, blocked, self.prefs.download_dir.as_deref())
+                {
                     Ok(true) => self.exit(),
                     Err(e) => self.windows[&id].ui.set_update_error(e.into()),
                     _ => {}
@@ -1247,12 +1386,24 @@ impl App {
             "restore-theme" => self.restore_theme(),
             "apply-theme" => self.apply_theme(id),
             "themes" => self.go(id, workshop::themes()),
+            "profile-pat" => self.go(id, admin::pat()),
+            "projects" => self.go(id, admin::projects()),
+            "stories" => self.go(id, assistants::stories()),
             "capacity" => {
                 let note = w.ui.get_capacity_detail().to_string();
                 self.command(id, read("研发容量", note))
             }
             "new" if !w.ui.get_may_submit() => w.message("当前账号未开放发起任务"),
             "back" => self.back(id),
+            "task-list" => self.task_list(id),
+            "rollback-sent" => {
+                w.notebook.select(&w.ui, "");
+                w.ui.set_stage("actions".into());
+                w.ui.set_search("".into());
+                w.message("回退已提交，正在核对执行进度。");
+                self.load(id, true);
+            }
+            _ if key.starts_with("stage:") => self.task_stage(id, &key[6..]),
             "new" => self.command(id, tasks::new_task(String::new())),
             "downloads" => self.go(id, local_page("下载中心", "local:downloads")),
             "settings" => self.go(id, local_page("桌面设置", "local:settings")),
@@ -1465,7 +1616,7 @@ impl App {
             let ids = self.windows.keys().copied().collect::<Vec<_>>();
             for w in self.windows.values_mut() {
                 w.identity(session);
-                w.previous = None;
+                w.history.clear();
                 w.seq += 1;
                 w.pending = false;
                 w.next = None;
@@ -1651,6 +1802,44 @@ impl App {
             }
             Action::Auth(r, restore) => self.login(r, restore),
             Action::Pulse(epoch, r) if epoch == self.epoch => self.pulse(r),
+            Action::TaskSection(id, seq, result) => {
+                let Some(w) = self.windows.get_mut(&id).filter(|w| w.seq == seq) else {
+                    return;
+                };
+                w.ui.set_busy(false);
+                w.pending = false;
+                match result {
+                    Err(Error::Unauthorized) => self.clear("登录已失效，请重新登录。"),
+                    Err(e) => {
+                        let offline = matches!(e, Error::Offline);
+                        let message = e.text();
+                        w.ui.set_empty(message.clone().into());
+                        w.message(message);
+                        if offline {
+                            self.connectivity(true);
+                        }
+                    }
+                    Ok(data) if w.ui.get_stage() == "followup" => {
+                        let path = format!("{}/followups", w.page().path);
+                        let interval = w.notebook.followup(&w.ui, &path, &data);
+                        w.due = Instant::now() + Duration::from_secs(interval);
+                    }
+                    Ok(data) => {
+                        let page = tasks::acceptance(w.panel.task.id.as_str());
+                        let feedback = (page.draw)(&data, self.session.as_ref().unwrap());
+                        w.panel.items.retain(|(r, _)| r.tab != "acceptance");
+                        w.panel.tab = "acceptance";
+                        w.panel.block("人工验收", feedback.subtitle);
+                        for (label, cmd) in feedback.buttons {
+                            w.panel.item(row(label, "").badge("办理", 1), cmd);
+                        }
+                        for (entry, cmd) in feedback.items {
+                            w.panel.item(entry, cmd);
+                        }
+                        w.filter();
+                    }
+                }
+            }
             Action::Page(id, seq, r) => {
                 let Some(w) = self.windows.get_mut(&id).filter(|w| w.seq == seq) else {
                     return;
@@ -1761,7 +1950,10 @@ impl App {
                 if let Some(d) = self.downloads.get_mut(n).filter(|d| !d.done) {
                     d.done = true;
                     d.progress = match result {
-                        Ok(()) => "下载完成".into(),
+                        Ok(path) => {
+                            d.path = path;
+                            "下载完成".into()
+                        }
                         Err(Error::Unauthorized) => {
                             self.clear("登录已失效");
                             return;
@@ -1786,6 +1978,8 @@ impl App {
                 let w = &self.windows[&id];
                 let cmd = if button {
                     w.panel.buttons.get(n as usize).map(|(_, c)| c)
+                } else if w.panel.layout == Layout::Detail {
+                    w.panel.items.get(n as usize).map(|(_, c)| c)
                 } else {
                     w.filtered
                         .get(n as usize)
@@ -1821,7 +2015,7 @@ impl App {
                 };
                 let file = if attach {
                     let Some(path) =
-                        shell::choose_file(shell::handle(w.ui.window()).unwrap_or_default(), None)
+                        shell::choose_file(shell::handle(w.ui.window()).unwrap_or_default())
                     else {
                         return;
                     };
@@ -1864,6 +2058,7 @@ impl App {
                     Err(e) => Some(e.text()),
                     Ok(_) => {
                         if !res.attached {
+                            w.notebook.sent();
                             w.ui.set_answer_index(-1);
                             w.ui.set_prompt("".into());
                             w.ui.set_special_mode(false);
@@ -2061,7 +2256,7 @@ fn downloads(jobs: &[Download]) -> Panel {
                 "取消下载",
                 Cmd::CancelDownload(n),
             )
-        } else if job.path.is_file() {
+        } else if job.progress == "下载完成" && job.path.is_file() {
             Cmd::Folder(job.path.clone())
         } else {
             Cmd::None
@@ -2071,7 +2266,7 @@ fn downloads(jobs: &[Download]) -> Panel {
                 &job.progress,
                 if !job.done {
                     0
-                } else if job.path.is_file() {
+                } else if job.progress == "下载完成" && job.path.is_file() {
                     1
                 } else {
                     2

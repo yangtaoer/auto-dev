@@ -254,7 +254,7 @@ export component Sheet inherits Rectangle {
                             }
                             if field.kind == "body" || field.kind == "read": Memo {
                                 accessible-label:field.label;
-                                height: field.kind == "read" ? min(root.height - 255px, 480px) :
+                                height: field.kind == "read" ? min(root.height - 255px, root.danger ? 164px : 480px) :
                                     root.fields.length==1 ? clamp(root.height*0.3,145px,265px) : root.fields.length>4 ? 94px : 118px;
                                 placeholder-text: field.hint; read-only: field.kind == "read"; wrap: word-wrap;
                                 text: field.value; edited(t) => { field.value = t; }

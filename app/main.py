@@ -96,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.120",
+    version="1.0-Beta.121",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -998,10 +998,13 @@ def desktop_pulse(request: Request, response: Response, user: Annotated[dict, De
     params = () if not scope else (user["id"],)
     tasks = rows(f"""SELECT id,status FROM visible_delivery_requests {scope}
                      ORDER BY updated_at DESC, id LIMIT 100""", params)
+    summary = dashboard(user, statistics_only=True)
+    if access.allowed(user, "projects"):
+        summary["project_count"] = row("SELECT COUNT(*) n FROM projects WHERE enabled=1")["n"]
     return {"account":user["id"],"role":user["role"],"tasks":tasks if access.allowed(user,"dashboard") else [],
             "version":app.version,"permissions":access.capabilities(user),
             "permission_revision":user["permission_revision"],"appearance":ui_preferences.get(user["id"]),
-            "summary":dashboard(user,statistics_only=True)}
+            "summary":summary}
 
 
 @app.post("/api/auth/logout")
@@ -1164,7 +1167,7 @@ def dashboard(user: Annotated[dict, Depends(current_user)], compact: bool = Fals
                     "devcore_usage": {key: usage.get(key) for key in
                                       ("available", "primary", "plan_type", "credits", "updated_at")},
                 })
-        return {**overview, "runners": quota}
+        return {**overview, "runners": quota, "runner_online": any(online_by_runner.values())}
     active_sql = "r.status NOT IN ('delivered','failed','rejected','cancelled')"
     active_scope = active_sql if not scope else f"r.requester_id=? AND {active_sql}"
     activity_select = "e.message current_activity,e.created_at activity_at,e.event_type activity_kind"

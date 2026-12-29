@@ -1,0 +1,243 @@
+import { ScrollView } from "std-widgets.slint";
+import { Studio, RowData, Pill, Badge, Label, Symbol, Input, Orange } from "design.slint";
+import { Ripple, TravelingLight, Twinkles } from "effects.slint";
+import { Dialogue, ChatData } from "conversation.slint";
+import { Tile } from "chrome.slint";
+
+export struct TaskStage {
+    key:string, label:string, badge:string, tone:int, active:bool, started:string, elapsed:string,
+}
+export struct TaskFact { key:string, label:string, value:string }
+export struct TaskData {
+    id:string, initial:string, overview:bool, delivered:bool, can-ask:bool,
+    headline:string, summary:string, stages:[TaskStage], facts:[TaskFact],
+}
+
+component Node inherits Rectangle {
+    in property <TaskStage> node;
+    in property <bool> chosen;
+    in property <bool> last;
+    in property <bool> compact;
+    private property <bool> live:node.active && node.tone==4;
+    private property <color> ink:node.tone==0 ? Studio.muted : live ? Studio.ember : Studio.tone(node.tone);
+    callback select();
+    accessible-role:button;accessible-label:node.label+" "+node.badge+" "+node.started+" "+node.elapsed;
+    accessible-action-default=>{root.select();}
+    keys:=FocusScope{key-pressed(e)=>{if e.text==Key.Return || e.text==" " {root.select();return accept;}return reject;}}
+    if !root.last:Rectangle{x:21px;y:parent.height/2;width:1px;background:root.node.tone==1 ? Studio.green.transparentize(0.57) : Studio.line;}
+    Rectangle {
+        height:parent.height - 4px;border-radius:Studio.curve(11px);
+        background:root.chosen ? Studio.paper : hover.has-hover ? Studio.hover : transparent;
+        border-width:1px;border-color:root.chosen || keys.has-focus ? Studio.green : transparent;
+        animate background,border-color{duration:Studio.moving ? 150ms : 0ms;}
+        Rectangle {
+            x:7px;width:29px;height:29px;border-radius:Studio.curve(15px);
+            background:root.node.tone==1 ? Studio.mint : Studio.paper;
+            if root.live:Ripple{width:36px;height:36px;pigment:Studio.orange;}
+            if root.live:Orange {
+                width:32px;height:32px;expression:Studio.moving && mod(Studio.time,4)>3.8 ? 1 : 0;
+                y:-2px+(Studio.moving ? 2px*sin(Studio.time*175deg) : 0px);
+                transform-rotation:Studio.moving ? 6deg*sin(Studio.time*121deg) : 0deg;
+            }
+            if !root.live:Symbol {font-size:14px;color:root.ink;
+                text:root.node.tone==1 ? "\u{e73e}" : root.node.tone==2 ? "\u{e783}" :
+                    root.node.key=="intake" ? "\u{e721}" : root.node.key=="requirement" ? "\u{e8a9}" :
+                    root.node.key=="development" ? "\u{e943}" : root.node.key=="submit" ? "\u{e898}" :
+                    root.node.key=="merge" ? "\u{e8a4}" : root.node.key=="release" ? "\u{e7b8}" :
+                    root.node.key=="acceptance" ? "\u{e9d5}" : "\u{e896}";
+            }
+        }
+        VerticalLayout {
+            x:43px;width:parent.width - 52px;alignment:center;spacing:3px;
+            HorizontalLayout {height:19px;spacing:3px;
+                Label{text:root.node.label;font-weight:700;font-size:13px;horizontal-stretch:1;}
+                if !root.compact:Label{text:root.node.badge;color:root.ink;font-size:11px;horizontal-alignment:right;}
+            }
+            if root.compact || root.node.started!="":Label{
+                height:16px;color:root.compact ? root.ink : Studio.muted;font-size:11px;
+                text:root.compact ? root.node.badge : root.node.started+(root.node.elapsed!="" ? "  ·  "+root.node.elapsed : "");
+            }
+        }
+        if root.live:TravelingLight{width:parent.width - 18px;height:2px;y:parent.height - 3px;tint:Studio.orange;}
+    }
+    hover:=TouchArea{mouse-cursor:pointer;clicked=>{root.select();}}
+}
+
+component Fact inherits Rectangle {
+    in property <TaskFact> item;
+    callback select();
+    accessible-role:button;accessible-label:item.label+" "+item.value;accessible-action-default=>{root.select();}
+    background:hit.has-hover || keys.has-focus ? Studio.hover : Studio.soft;
+    border-radius:Studio.curve(9px);
+    keys:=FocusScope{key-pressed(e)=>{if e.text==Key.Return || e.text==" " {root.select();return accept;}return reject;}}
+    VerticalLayout{x:11px;width:parent.width - 24px;alignment:center;spacing:2px;
+        Label{text:root.item.label;color:Studio.muted;font-size:11px;}
+        Label{text:root.item.value;font-weight:650;font-size:13px;}
+    }
+    Symbol{text:"\u{e72a}";x:parent.width - 19px;width:14px;color:Studio.green;font-size:11px;}
+    hit:=TouchArea{mouse-cursor:pointer;clicked=>{root.select();}}
+}
+
+component FileLine inherits Rectangle {
+    in property <RowData> item;
+    callback open(int);
+    height:67px;
+    background:hit.has-hover ? Studio.hover : Studio.paper;
+    border-radius:Studio.curve(12px);border-width:1px;border-color:hit.has-hover ? Studio.green : Studio.line;
+    accessible-role:button;accessible-label:root.item.title+" "+root.item.badge;accessible-action-default=>{root.open(root.item.slot);}
+    hit:=TouchArea{mouse-cursor:pointer;clicked=>{root.open(root.item.slot);}}
+    HorizontalLayout {padding-left:13px;padding-right:10px;spacing:10px;
+        Rectangle{width:36px;height:36px;y:15px;border-radius:Studio.curve(10px);background:Studio.mint;
+            Symbol{text:root.item.sub=="发版产物" ? "\u{e7b8}" : root.item.badge=="预览" ? "\u{e8a5}" : "\u{e896}";color:Studio.green;}}
+        VerticalLayout{alignment:center;spacing:3px;horizontal-stretch:1;
+            Label{text:root.item.title;font-weight:650;}
+            Label{text:root.item.sub;color:Studio.muted;font-size:12px;}
+        }
+        Pill{label:root.item.badge;height:33px;glyph:root.item.badge=="预览" ? "\u{e7b3}" : root.item.badge=="下载" ? "\u{e896}" : "\u{e8a7}";
+            y:17px;quiet:root.item.download-slot>0;clicked=>{root.open(root.item.slot);}}
+        if root.item.download-slot>0:Pill{label:"下载";glyph:"\u{e896}";height:33px;y:17px;
+            clicked=>{root.open(root.item.download-slot - 1);}}
+    }
+}
+
+export component TaskDetail inherits Rectangle {
+    in property <TaskData> task;
+    in property <ChatData> room;
+    in-out property <string> prompt;
+    callback compose();
+    callback copy(int);
+    in property <string> stage;
+    in property <string> heading;
+    in property <string> subtitle;
+    in property <string> state-label;
+    in property <int> state-tone;
+    in property <[string]> buttons;
+    in property <[RowData]> rows;
+    in property <bool> busy;
+    in property <bool> sending;
+    in property <bool> offline;
+    in property <string> empty;
+    in property <int> search-pulse;
+    in-out property <string> search;
+    callback filter(string);
+    callback tool(string);
+    callback pick(int);
+    callback run(int);
+    private property <bool> compact:self.width<840px;
+    private property <bool> chat:stage=="followup";
+    private property <bool> short:self.height<490px;
+    private property <float> arrived:1;
+    changed stage=>{body.content-y=0;root.arrived=0;reveal.running=true;}
+    reveal:=Timer{interval:16ms;running:false;triggered=>{root.arrived=1;self.running=false;}}
+    animate arrived{duration:Studio.moving ? 220ms : 0ms;easing:ease-out;}
+    changed search-pulse=>{if !root.chat {find.focus-input();}}
+    VerticalLayout{spacing:9px;padding-top:10px;
+        HorizontalLayout{height:37px;spacing:7px;
+            Pill{label:"返回列表";glyph:"\u{e72b}";height:36px;clicked=>{root.tool("task-list");}}
+            Label{text:root.heading;font-size:root.compact ? 17px : 22px;font-weight:700;horizontal-stretch:1;wrap:word-wrap;max-height:38px;}
+            Badge{label:root.state-label;tone:root.state-tone;y:5px;}
+            for btn[i] in root.buttons:HorizontalLayout {
+                if btn=="回退需求" || btn=="更多操作":Pill{
+                    label:btn;glyph:btn=="回退需求" ? "\u{e7a7}" : "\u{e712}";danger:btn=="回退需求";
+                    height:35px;icon-only:root.compact && btn=="更多操作";
+                    disabled:root.sending || (btn=="回退需求" && root.offline);
+                    clicked=>{root.run(i);}
+                }
+            }
+            Pill{label:"刷新";icon-only:true;glyph:"\u{e72c}";height:35px;quiet:true;disabled:root.busy;clicked=>{root.tool("refresh");}}
+        }
+        HorizontalLayout{height:32px;spacing:8px;
+            Label{text:root.subtitle;color:Studio.muted;font-size:12px;horizontal-stretch:1;}
+            for btn[i] in root.buttons:HorizontalLayout{
+                if btn!="回退需求" && btn!="更多操作":Pill{
+                    label:btn;height:31px;quiet:btn=="查看业务逻辑图";primary:btn=="补充信息" || btn=="继续执行";
+                    disabled:root.sending || btn=="正在生成业务逻辑图";clicked=>{root.run(i);}
+                }
+            }
+            find:=Input{visible:!root.chat;enabled:!root.chat;hint:root.compact ? "搜索" : "搜索详情   Ctrl+F";icon:"\u{e721}";
+                height:32px;width:root.chat ? 0px : root.compact ? 115px : 186px;
+                accessible-label:"搜索详情";clearable:true;text <=> root.search;edited(v)=>{body.content-y=0;root.filter(v);}}
+        }
+        HorizontalLayout{spacing:root.compact ? 9px : 14px;
+            rail:=Rectangle{
+                width:root.compact ? 161px : clamp(root.width*0.225,211px,260px);
+                background:@linear-gradient(154deg,Studio.mint,Studio.soft);
+                border-radius:Studio.curve(15px);border-width:1px;border-color:Studio.line;
+                VerticalLayout{padding:8px;spacing:4px;
+                    if !root.short:Label{height:31px;text:"  任务流程";font-size:16px;font-weight:700;}
+                    if root.task.overview || root.task.can-ask:HorizontalLayout{height:33px;spacing:4px;
+                        if root.task.overview:Pill{label:"完成轨迹";height:32px;quiet:root.compact;primary:root.stage=="overview";
+                            clicked=>{root.tool("stage:overview");}}
+                        if root.task.can-ask:Pill{label:"需求追问";height:32px;quiet:root.compact;primary:root.chat;
+                            glyph:root.compact && root.task.overview ? "" : "\u{e8bd}";
+                            clicked=>{root.tool("stage:followup");}}
+                    }
+                    nodes:=ScrollView {
+                        horizontal-scrollbar-policy:always-off;
+                        VerticalLayout{width:nodes.visible-width - 2px;alignment:start;
+                            for node[i] in root.task.stages:Node{
+                                width:parent.width;height:clamp(nodes.visible-height/max(1,root.task.stages.length),50px,75px);
+                                node:node;compact:root.compact;chosen:root.stage==node.key && root.search=="";
+                                last:i==root.task.stages.length - 1;
+                                select=>{root.tool("stage:"+node.key);}
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle{horizontal-stretch:1;clip:true;
+                VerticalLayout{visible:!root.chat;spacing:9px;
+                    if root.search=="":Rectangle {
+                        height:root.short ? 75px : (root.task.facts.length>0 ? 61px : 0px)+(root.compact ? 98px : 88px);
+                        background:@linear-gradient(125deg,Studio.mint,Studio.paper 69%);
+                        border-radius:Studio.curve(14px);border-color:Studio.line;border-width:1px;
+                        if root.task.delivered:Image {x:12px;y:18px;width:46px;height:46px;source:@image-url("../../app/static/task-media/delivery-parcel.webp");image-fit:contain;
+                            transform-rotation:Studio.moving ? sin(Studio.time*104deg)*3deg : 0deg;}
+                        if !root.task.delivered:Orange {x:12px;width:46px;height:46px;
+                            y:17px+(Studio.moving ? 3px*sin(Studio.time*170deg) : 0px);expression:root.state-tone==2 ? 4 : 0;}
+                        Label{x:68px;y:10px;height:23px;width:parent.width - 83px;text:root.task.headline;font-size:16px;font-weight:700;}
+                        Label{x:68px;y:35px;width:parent.width - 83px;height:root.short ? 34px : root.compact ? 56px : 43px;
+                            text:root.task.summary;wrap:word-wrap;vertical-alignment:top;font-size:13px;}
+                        if root.task.overview:TouchArea{height:root.short ? 73px : root.compact ? 96px : 85px;y:0;mouse-cursor:pointer;clicked=>{root.tool("stage:overview");}}
+                        if !root.short && root.task.facts.length>0:HorizontalLayout{y:parent.height - 61px; height:50px;spacing:6px;padding-left:11px;padding-right:11px;
+                            for fact in root.task.facts:Fact{item:fact;select=>{root.tool("stage:"+fact.key);}}
+                        }
+                    }
+                    HorizontalLayout{height:29px;spacing:0px;alignment:start;
+                        if root.search!="" || root.stage=="overview" || root.stage=="actions":Label{
+                            text:root.search!="" ? "搜索结果" : root.stage=="overview" ? "完成轨迹" : "任务操作";font-size:17px;font-weight:700;}
+                        for node in root.task.stages:HorizontalLayout{
+                            if node.key==root.stage && root.search=="":HorizontalLayout{spacing:9px;
+                                Label{text:node.label;font-size:17px;font-weight:700;}
+                                Badge{label:node.badge;tone:node.tone;}
+                            }
+                        }
+                    }
+                    Rectangle{vertical-stretch:1;
+                        if root.rows.length==0:Label{text:root.busy ? "正在同步…" : root.empty;color:Studio.muted;horizontal-alignment:center;}
+                        body:=ScrollView{
+                            horizontal-scrollbar-policy:always-off;
+                            VerticalLayout{width:body.visible-width - 6px;padding-bottom:8px;alignment:start;spacing:8px;
+                                opacity:0.55+0.45*root.arrived;
+                                for entry[i] in root.rows:VerticalLayout{
+                                    if entry.kind=="artifact":FileLine {item:entry;open(n)=>{root.pick(n);}}
+                                    if entry.kind!="artifact":Tile {item:entry;index:i;picked=>{root.pick(entry.slot);}}
+                                }
+                            }
+                        }
+                    }
+                }
+                if root.chat && root.room.key=="":Label{text:root.busy ? "正在读取对话…" : root.empty;color:Studio.muted;horizontal-alignment:center;}
+                if root.chat && root.room.key!="":Dialogue {
+                    x:0;y:0;width:parent.width;height:parent.height;
+                    clock:Studio.time;data:root.room;answer-index:-1;
+                    prompt <=> root.prompt;sending:root.sending || root.busy;offline:root.offline;
+                    compose(file)=>{root.compose();}
+                    copy(i)=>{root.copy(i);}
+                    reload=>{root.tool("refresh");}
+                    overview=>{root.tool(root.task.overview ? "stage:overview" : "stage:delivery");}
+                }
+            }
+        }
+    }
+}

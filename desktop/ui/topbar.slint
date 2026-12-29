@@ -1,0 +1,104 @@
+import { Studio, Label, Symbol, Stat, Pill } from "design.slint";
+import { LiveMetrics } from "chrome.slint";
+import { TravelingLight, Ripple } from "effects.slint";
+import { UpdateBadge } from "upgrades.slint";
+
+// Keep all geometry independent of the active view and the number of controls in that view.
+export component Topbar inherits Rectangle {
+    in property <[Stat]> totals;
+    in property <string> quota;
+    in property <string> account;
+    in property <string> initial;
+    in property <string> role;
+    in property <string> version;
+    in property <string> update-version;
+    in property <int> update-percent;
+    in property <bool> busy;
+    in property <bool> offline;
+    in property <bool> online;
+    in property <bool> sound;
+    in property <bool> may-projects;
+    in property <string> project-count;
+    in property <bool> may-story;
+    in property <bool> may-submit;
+    in property <bool> may-theme;
+    callback tool(string);
+    callback toggle-sound();
+    private property <bool> stacked:self.width<1010px;
+    private property <bool> full:stacked || self.width>=1235px;
+    private property <length> account-width:full ? 111px : 38px;
+    private property <length> theme-width:full ? 106px : 34px;
+    private property <length> action-width:(may-projects ? 122px : 0px)+(may-story ? 108px : 0px)
+        +(may-submit ? 108px : 0px)+(may-theme ? theme-width+6px : 0px)+account-width;
+    height:stacked ? 104px : 66px;
+    Rectangle { height:1px;y:parent.height - 1px;background:Studio.line; }
+    TravelingLight{height:2px;y:parent.height - 2px;active:root.busy;rate:0.91;tint:Studio.orange;}
+    LiveMetrics {
+        x:0;y:root.stacked ? 5px : 11px; height:43px;
+        width:min(550px,root.width - system.width - release.width - (root.stacked ? 12px : root.action-width+22px));
+        items:root.totals;capacity:root.quota;quota=>{root.tool("capacity");}
+    }
+    release:=Rectangle{
+        x:(root.stacked ? system.x : actions.x) - self.width - 5px; y:system.y;
+        width:root.width<660px ? 80px : 102px;height:36px;
+        if root.update-version=="":Label {
+            text:"V"+root.version;font-size:root.width<660px ? 10px : 12px;
+            horizontal-alignment:center;color:Studio.muted;
+        }
+        if root.update-version!="":UpdateBadge{
+            target:root.update-version;percent:root.update-percent;compact:true;open=>{root.tool("updates");}
+        }
+    }
+    actions:=HorizontalLayout {
+        x:(root.stacked ? root.width : system.x - 5px) - self.width;
+        y:root.stacked ? 56px : 14px;width:root.action-width; height:36px;spacing:6px;
+        if root.may-projects:Pill{
+            label:"支持项目"+(root.project-count!="" ? " "+root.project-count : "");glyph:"\u{e7b8}";quiet:true;
+            width:116px;clicked=>{root.tool("projects");}
+        }
+        if root.may-story:Pill{label:"提交需求";glyph:"\u{e70f}";width:102px;clicked=>{root.tool("stories");}}
+        if root.may-submit:Pill{label:"发起任务";glyph:"\u{e710}";width:102px;primary:true;disabled:root.offline;clicked=>{root.tool("new");}}
+        if root.may-theme:Pill{label:root.full ? Studio.kit.name : "选择个人主题";glyph:"\u{e790}";quiet:true;
+            icon-only:!root.full;width:root.theme-width;clicked=>{root.tool("themes");}}
+        profile:=Rectangle {
+            width:root.account-width; border-radius:Studio.curve(10px);
+            background:profile-hit.has-hover ? Studio.hover : transparent;
+            accessible-role:button;accessible-label:"个人账户 "+root.account+" "+root.role;accessible-action-default=>{account-menu.show();}
+            Rectangle {x:3px;width:32px;height:32px;border-radius:Studio.curve(16px);background:Studio.green;
+                Label{text:root.initial;color:Studio.paper;font-weight:700;horizontal-alignment:center;}
+            }
+            if root.full:VerticalLayout{x:42px;width:parent.width - 52px;alignment:center;
+                Label{text:root.account;font-size:13px;font-weight:700;}
+                Label{text:root.role;color:Studio.muted;font-size:11px;}
+            }
+            FocusScope{key-pressed(e)=>{if e.text==Key.Return || e.text==" " {account-menu.show();return accept;}return reject;}}
+            profile-hit:=TouchArea{mouse-cursor:pointer;clicked=>{account-menu.show();}}
+            account-menu:=PopupWindow {
+                x:profile.width - self.width;y:profile.height+5px;width:206px;height:147px;
+                Rectangle{background:Studio.paper;border-color:Studio.line;border-width:1px;border-radius:Studio.curve(13px);
+                    VerticalLayout{padding:12px;spacing:5px;
+                        Label{text:root.account+"  ·  "+root.role;font-weight:700;height:30px;}
+                        Pill{label:"设置个人 PAT";glyph:"\u{e72e}";clicked=>{account-menu.close();root.tool("profile-pat");}}
+                        Pill{label:"退出登录";glyph:"\u{e8ac}";quiet:true;danger:true;clicked=>{account-menu.close();root.tool("logout");}}
+                    }
+                }
+            }
+        }
+    }
+    system:=HorizontalLayout{
+        x:root.width - self.width;y:root.stacked ? 9px : 14px;height:36px;
+        width:202px;spacing:3px;
+        Rectangle {width:91px;
+            Rectangle {x:8px;width:7px;height:7px;border-radius:4px;background:root.online && !root.offline ? Studio.green : Studio.kit.warning;
+                if Studio.moving && root.online && !root.offline:Ripple{width:19px;height:19px;pace:0.45;pigment:Studio.green;}
+            }
+            Label{x:22px;width:69px;text:root.offline ? "已离线" : root.online ? "执行器在线" : "执行器离线";
+                color:root.online && !root.offline ? Studio.green : Studio.kit.warning;font-size:12px;}
+            Rectangle{x:parent.width - 1px;width:1px;height:20px;background:Studio.line;}
+        }
+        Pill{label:root.sound ? "关闭提示音" : "开启提示音";glyph:root.sound ? "\u{e767}" : "\u{e74f}";
+            icon-only:true;quiet:true;clicked=>{root.toggle-sound();}}
+        Pill{label:"下载";glyph:"\u{e896}";icon-only:true;quiet:true;clicked=>{root.tool("downloads");}}
+        Pill{label:"设置";glyph:"\u{e713}";icon-only:true;quiet:true;clicked=>{root.tool("settings");}}
+    }
+}

@@ -288,7 +288,12 @@ pub fn foreground(hwnd: HWND) -> bool {
     unsafe { GetForegroundWindow() == hwnd }
 }
 pub fn folder(file: &Path) {
-    let Some(f) = file.parent().filter(|p| p.is_absolute() && p.is_dir()) else {
+    let Some(f) = (if file.is_dir() {
+        Some(file)
+    } else {
+        file.parent()
+    })
+    .filter(|p| p.is_absolute() && p.is_dir()) else {
         return;
     };
     let path: Vec<u16> = f.as_os_str().encode_wide().chain([0]).collect();
@@ -303,7 +308,7 @@ pub fn folder(file: &Path) {
         );
     }
 }
-fn suggested(filename: &str) -> String {
+pub fn suggested(filename: &str) -> String {
     let base = filename.rsplit(['\\', '/']).next().unwrap_or("");
     let name: String = base
         .chars()
@@ -311,46 +316,104 @@ fn suggested(filename: &str) -> String {
         .take(160)
         .collect();
     let name = name.trim_matches(['.', ' ']);
+    let device = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
     if name.is_empty() {
         "AutoDev-download".into()
+    } else if matches!(
+        device.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ["COM", "LPT"].iter().any(|prefix| {
+        device
+            .strip_prefix(prefix)
+            .is_some_and(|v| v.chars().count() == 1 && v.starts_with(|c: char| c.is_numeric()))
+    }) {
+        format!("_{name}")
     } else {
         name.into()
     }
 }
-pub fn choose_file(owner: HWND, save_as: Option<&str>) -> Option<PathBuf> {
-    let mut buffer = vec![0u16; 32768];
-    if let Some(file) = save_as {
-        let default = wide(&suggested(file));
-        buffer[..default.len()].copy_from_slice(&default);
+
+// Both shell calls return a string allocated by the COM task allocator.
+unsafe fn take_path(value: windows::core::PWSTR) -> PathBuf {
+    unsafe {
+        let path = std::ffi::OsString::from_wide(value.as_wide());
+        windows::Win32::System::Com::CoTaskMemFree(Some(value.0.cast()));
+        PathBuf::from(path)
     }
+}
+pub fn download_dir(custom: Option<&Path>) -> Result<PathBuf, String> {
+    use windows::Win32::UI::Shell::{FOLDERID_Downloads, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    if let Some(path) = custom {
+        return path
+            .is_absolute()
+            .then(|| path.to_owned())
+            .ok_or("请重新选择默认下载目录".into());
+    }
+    // The isolated test client must never write into the real Downloads folder.
+    if cfg!(feature = "local-fixture") {
+        return std::env::var_os("LOCALAPPDATA")
+            .map(|p| PathBuf::from(p).join("Downloads"))
+            .ok_or("测试下载目录不可用".into());
+    }
+    unsafe {
+        SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None)
+            .map(|value| take_path(value))
+            .map_err(|_| "无法定位 Windows 下载文件夹，请在设置中选择默认下载目录".into())
+    }
+}
+pub fn choose_directory(owner: HWND) -> Result<Option<PathBuf>, String> {
+    use windows::Win32::{
+        Foundation::{ERROR_CANCELLED, HWND as Window},
+        System::Com::*,
+        UI::Shell::*,
+    };
+    use windows::core::{HRESULT, Result as WinResult};
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+            .ok()
+            .map_err(|_| "无法初始化目录选择器")?;
+        let picked = (|| -> WinResult<PathBuf> {
+            let dialog: IFileOpenDialog =
+                CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            dialog.SetTitle(windows::core::w!("选择默认下载目录"))?;
+            dialog.SetOptions(
+                dialog.GetOptions()?
+                    | FOS_PICKFOLDERS
+                    | FOS_FORCEFILESYSTEM
+                    | FOS_PATHMUSTEXIST
+                    | FOS_NOCHANGEDIR,
+            )?;
+            dialog.Show(Some(Window(owner)))?;
+            Ok(take_path(
+                dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?,
+            ))
+        })();
+        CoUninitialize();
+        match picked {
+            Ok(path) => Ok(Some(path)),
+            Err(e) if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => Ok(None),
+            Err(_) => Err("无法打开目录选择器，请重试。".into()),
+        }
+    }
+}
+pub fn choose_file(owner: HWND) -> Option<PathBuf> {
+    let mut buffer = vec![0u16; 32768];
     let mut info = OPENFILENAMEW {
         lStructSize: size_of::<OPENFILENAMEW>() as u32,
         hwndOwner: owner,
         lpstrFile: buffer.as_mut_ptr(),
         nMaxFile: buffer.len() as u32,
         lpstrFilter: w!("所有文件\0*.*\0"),
-        lpstrTitle: if save_as.is_some() {
-            w!("保存文件 · 请选择未占用的文件名")
-        } else {
-            w!("添加附件")
-        },
-        Flags: OFN_EXPLORER
-            | OFN_NOCHANGEDIR
-            | OFN_PATHMUSTEXIST
-            | if save_as.is_none() {
-                OFN_FILEMUSTEXIST
-            } else {
-                0
-            },
+        lpstrTitle: w!("添加附件"),
+        Flags: OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST,
         ..Default::default()
     };
-    let result = unsafe {
-        if save_as.is_some() {
-            GetSaveFileNameW(&mut info)
-        } else {
-            GetOpenFileNameW(&mut info)
-        }
-    };
+    let result = unsafe { GetOpenFileNameW(&mut info) };
     if result == 0 {
         return None;
     }
@@ -369,5 +432,7 @@ mod tests {
         );
         assert_eq!(super::suggested("../.."), "AutoDev-download");
         assert_eq!(super::suggested("log:unsafe"), "logunsafe");
+        assert_eq!(super::suggested("aux.zip"), "_aux.zip");
+        assert_eq!(super::suggested("dir/COM1.txt "), "_COM1.txt");
     }
 }

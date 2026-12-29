@@ -1,4 +1,5 @@
-"""Native Windows UI smoke test. Run after cargo build --release --locked --features local-fixture.
+"""Interactive Windows smoke test for a dedicated QA desktop. It opens and resizes windows.
+Run after cargo build --release --locked --features local-fixture.
 Uses a loopback-only client, a disposable SQLite database and an isolated Windows credential target.
 Requires the Python server dependencies, Pillow and uiautomation.
 """
@@ -9,6 +10,7 @@ import argparse
 from _ctypes import COMError
 import ctypes
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -281,6 +283,8 @@ def test(root, exe, out):
             task = db.create_delivery_request(
                 project, actor["id"], 2044 + i, "local_package", []
             )
+            if i == 2:
+                delivered = task
             with db.transaction() as c:
                 c.execute(
                     "UPDATE delivery_requests SET title=?,status=?,progress=? WHERE id=?",
@@ -298,6 +302,24 @@ def test(root, exe, out):
         with zipfile.ZipFile(source, "w") as pack:
             pack.writestr("sample.txt", "fixture delivery")
         db.add_artifact(task, "package", "fixture.zip", str(source))
+        db.update_request(
+            delivered, result_summary="导出清单已按项目归档。", completed_at=db.utc_now(),
+            repository_states=[{"name":"demo", "changed_files":["src/Export.java"], "commit_hash":"a"*40}],
+        )
+        db.add_artifact(delivered, "package", "fixture.zip", str(source))
+        db.add_artifact(delivered, "delivery_manifest", "delivery-validation-manifest.json", str(source))
+        destination = root / "Downloads"
+        if args.task_only:
+            # Load an existing per-account preference without automating Windows Explorer.
+            destination = root / "自定义目录"
+            settings = root / "AutoDev/Workspace/Fixture/workspace.sqlite3"
+            settings.parent.mkdir(parents=True, exist_ok=True)
+            with sqlite3.connect(settings) as connection:
+                connection.execute("CREATE TABLE preferences(scope TEXT PRIMARY KEY,body TEXT NOT NULL)")
+                connection.execute("INSERT INTO preferences VALUES(?,?)", (
+                    f'{actor["id"]}:pm', json.dumps({"download_dir": str(destination)}),
+                ))
+            connection.close()
         with launch(root, exe, out) as ui:
             ui.shot("login")
             if args.motion:
@@ -318,30 +340,100 @@ def test(root, exe, out):
                 )
 
             # A card and a matching table row have independent visible indices.
+            def tools():
+                return [(b.left, b.top) for b in (
+                    ui.get(name).BoundingRectangle for name in ("提交需求","发起任务","下载","设置")
+                )]
+            fixed = tools()
             ui.enter(0, "2046")
             ui.click("#2046")
-            ui.expect("验收与反馈")
+            ui.expect("验收反馈")
             ui.expect("导出清单按项目归档")
-            ui.click("任务总览")
+            assert tools() == fixed
+            ui.click("交付结果")
+            ui.expect("fixture.zip")
+            assert not ui.has("delivery-validation-manifest.json")
+            ui.shot("delivered")
+            if out:
+                handle=ctypes.c_void_p(ui.handle)
+                for width, height, name in [(820,590,"narrow"),(1600,920,"wide"),(1280,810,"standard")]:
+                    assert win.SetWindowPos(handle, 0, 20, 20, width+16, height+39, 0x14)
+                    ui.shot("delivery-"+name)
+                fixed=tools()
+            ui.click("回退需求")
+            ui.expect("确认回退需求")
+            ui.shot("rollback")
+            ui.press_last("取消")
+            assert not db.row("SELECT id FROM request_controls WHERE request_id=?", (delivered,))
+            ui.click("需求追问")
+            ui.expect("实现逻辑")
+            ui.click("实现逻辑")
+            ui.click("交付结果")
+            ui.click("需求追问")
+            ui.expect("发送")
+            assert next(e for e in ui.edits() if "追问内容" in e.Name).GetValuePattern().Value == "这次交付的主要实现逻辑是什么？"
+            ui.click("发送")
+            from app.services import request_followups
+            item = wait(lambda: request_followups.claim(project["runner_id"]))
+            assert item["request_id"] == delivered
+            request_followups.update(item["id"],item["runner_id"],item["claim_token"],
+                                     status="completed",answer="归档使用项目编号作为目录名。")
+            ui.expect("归档使用项目编号")
+            ui.shot("followup")
+            if args.task_only:
+                # The fixture has no worker. Verify queuing and reloading without touching any repository.
+                ui.click("回退需求")
+                ui.press_last("确认回退需求")
+                ui.expect("等待执行器核对本次提交")
+                assert db.row("SELECT COUNT(*) n FROM request_controls WHERE request_id=? AND action='rollback'", (delivered,))["n"] == 1
+                ui.shot("rollback-pending")
+            ui.click("返回列表")
+            wait(lambda: ui.edits() and ui.edits()[0].GetValuePattern().Value == "2046")
+            ui.enter(0, "")
             ui.expect("调整工单查询和导出字段")
+            with db.transaction() as c:
+                c.execute("UPDATE runners SET last_seen_at=?", (db.utc_now(),))
             ui.click("#2048")
-            ui.expect("验收与反馈")
+            ui.expect("验收反馈")
+            assert not ui.find("需求追问")
             ui.shot("detail")
-            ui.click("fixture.zip")
-            handle = wait(
-                lambda: win.FindWindowW("#32770", "保存文件 · 请选择未占用的文件名")
-            )
-            popup = auto.ControlFromHandle(handle)
-            assert popup.ProcessId == ui.root.ProcessId
-            file_name = popup.EditControl(AutomationId="1001")
-            file_name.GetValuePattern().SetValue(str(root / "downloaded.zip"))
-            popup.ButtonControl(AutomationId="1").GetInvokePattern().Invoke()
-            wait(lambda: (root / "downloaded.zip").exists())
-            assert (root / "downloaded.zip").read_bytes() == source.read_bytes()
+            ui.click("交付结果")
+            for name in ("fixture.zip", "fixture (1).zip"):
+                ui.click("fixture.zip")
+                dest = destination / name
+                wait(lambda: dest.exists(), timeout=30)
+                assert dest.read_bytes() == source.read_bytes()
+                print("Saved",name,flush=True)
             ui.click("下载")
             ui.expect("下载完成")
             ui.shot("downloads")
             print("Native download and byte equality OK", flush=True)
+            if args.task_only:
+                ui.click("设置")
+                ui.expect("默认下载目录")
+                assert tools() == fixed
+                assert not ui.find("新窗口")
+                ui.click("开启提示音")
+                ui.expect("关闭提示音")
+                ui.click("关闭提示音")
+                ui.shot("settings")
+                ui.expect("选择目录")
+                ui.expect("恢复默认")
+                ui.expect(str(destination))
+                ui.shot("settings-custom")
+                ui.click("恢复默认")
+                ui.expect(str(root / "Downloads"))
+                ui.click("交付记录")
+                ui.click("#2048")
+                ui.click("交付结果")
+                ui.click("fixture.zip")
+                saved = root / "Downloads" / "fixture.zip"
+                wait(lambda: saved.is_file())
+                assert saved.read_bytes() == source.read_bytes()
+                ui.click("返回列表")
+                ui.expect("查询全部记录")
+                print("Detail, follow-up, rollback confirmation and fixed tools OK", flush=True)
+                return
             ui.click("发起任务")
             ui.expect("前往需求助手")
             ui.shot("submit")
@@ -424,11 +516,10 @@ def test(root, exe, out):
             print("Workshop saved", flush=True)
             ui.click("任务总览")
             ui.expect("调整工单查询和导出字段")
-            ui.click("新窗口")
-            other = wait(lambda: win.FindWindowW(None, "AutoDev QA · 任务总览"))
-            assert other != ui.handle
-            assert win.PostMessageW(ctypes.c_void_p(other), 16, 0, 0)
+            assert not ui.find("新窗口")
             ui.click("设置")
+            ui.expect("默认下载目录")
+            assert tools() == fixed
             ui.expect("开机自启动")
             ui.expect("中文语音播报")
             assert not registration()
@@ -462,7 +553,7 @@ def test(root, exe, out):
             ui.click("在线升级")
             ui.expect("关闭升级窗口")
             ui.press_last("关闭升级窗口")
-            print("Single-page navigation, second window, tray and reactivation OK", flush=True)
+            print("Fixed navigation, tray and reactivation OK", flush=True)
             ui.click("任务总览")
             with db.transaction() as c:
                 c.execute(
@@ -472,7 +563,7 @@ def test(root, exe, out):
             wait(lambda: ui.has("任务已交付，请查收"), timeout=24)
             ui.shot("notice")
             ui.press_last("查看")
-            ui.expect("验收与反馈")
+            ui.expect("验收反馈")
         with launch(root, exe, out, "--startup-tray") as ui:
             wait(lambda: not win.IsWindowVisible(ctypes.c_void_p(ui.handle)))
             subprocess.run([exe], cwd=root, env=dict(os.environ, LOCALAPPDATA=str(root)),
@@ -498,8 +589,8 @@ def test(root, exe, out):
         ui.expect("调整工单查询和导出字段")
         ui.shot("offline")
         ui.click("#2048")
-        ui.expect("验收与反馈")
-        ui.click("任务追问")
+        ui.expect("验收反馈")
+        ui.click("需求追问")
         ui.expect("没有可用的离线快照")
         print("Offline authenticated dashboard and cached details OK", flush=True)
     with server(main.app):
@@ -573,6 +664,7 @@ if __name__ == "__main__":
     parser.add_argument("exe", type=Path)
     parser.add_argument("--screenshots", type=Path)
     parser.add_argument("--preview-voice", action="store_true")
+    parser.add_argument("--task-only", action="store_true")
     parser.add_argument(
         "--motion",
         action="store_true",

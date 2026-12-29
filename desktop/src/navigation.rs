@@ -25,6 +25,14 @@ pub fn feature(name: &str) -> &'static str {
     }
 }
 pub fn metrics(ui: &Desk, v: &Value, admin: bool) {
+    if let Some(count) = v["project_count"].as_u64() {
+        ui.set_project_count(count.to_string().into());
+    }
+    if let Some(online) = v["runner_online"].as_bool() {
+        ui.set_runner_online(online);
+    } else if admin || v["active"].is_array() || !arr(v, "runners").is_empty() {
+        ui.set_runner_online(arr(v, "runners").iter().any(|r| yes(r, "online")));
+    }
     let stats = &v["stats"];
     if !stats.is_object() {
         return;

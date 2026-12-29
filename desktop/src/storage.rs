@@ -168,6 +168,7 @@ fn protect(bytes: &[u8], scope: &str, encrypt: bool) -> Option<Vec<u8>> {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
+    pub download_dir: Option<std::path::PathBuf>,
     pub compact_menu: bool,
     pub popup: bool,
     pub reduced_motion: bool,
@@ -182,6 +183,7 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            download_dir: None,
             compact_menu: false,
             popup: true,
             reduced_motion: false,
@@ -356,6 +358,22 @@ mod tests {
         assert!(store.prefs("pm").sound && store.prefs("pm").quiet_nights);
         assert_eq!(store.prefs("pm").volume, 35);
         assert!(!store.prefs("admin").sound);
+    }
+    #[test]
+    fn download_directory_is_per_account_and_legacy_profiles_use_windows_default() {
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        let mut prefs: Preferences = serde_json::from_value(json!({"volume":72})).unwrap();
+        assert!(prefs.download_dir.is_none());
+        let custom = std::env::temp_dir().join("研发交付");
+        prefs.download_dir = Some(custom.clone());
+        assert!(store.save_prefs("1:admin", &prefs));
+        let saved = store.prefs("1:admin");
+        assert_eq!(
+            crate::shell::download_dir(saved.download_dir.as_deref()).unwrap(),
+            custom
+        );
+        assert!(store.prefs("2:pm").download_dir.is_none());
+        assert!(crate::shell::download_dir(Some(Path::new("../invalid"))).is_err());
     }
 
     #[test]

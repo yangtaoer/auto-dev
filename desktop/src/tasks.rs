@@ -23,7 +23,7 @@ fn phase(t: &V) -> i32 {
 }
 // This is the native projection of TaskWorkflow.stages. Optional milestones
 // only appear when the actual task requires them.
-fn milestones(t: &V) -> (Vec<String>, i32, bool) {
+pub(crate) fn route(t: &V) -> (Vec<(&'static str, &'static str)>, i32, bool) {
     let display = first(t, &["display_status", "status"]);
     let status = if display == "runner_disconnected" {
         s(t, "status")
@@ -46,7 +46,7 @@ fn milestones(t: &V) -> (Vec<String>, i32, bool) {
                 | "delivered"
         );
     if t["record_type"] == "intake" || t["intake_id"].is_string() || status == "routing" {
-        return (vec!["识别".into()], 0, hot);
+        return (vec![("intake", "识别")], 0, hot);
     }
     let analysis = t["task_type"] == "analysis";
     let release = &t["task_trace"]["release"];
@@ -86,6 +86,14 @@ fn milestones(t: &V) -> (Vec<String>, i32, bool) {
         s(&t["stage_recovery"], "stage")
     } else {
         match status.as_str() {
+            "failed"
+                if matches!(
+                    release["deployment_status"].as_str(),
+                    Some("blocked" | "failed" | "failed-rolled-back" | "failed-rollback-failed")
+                ) =>
+            {
+                "deploy"
+            }
             "releasing" if t["task_progress"]["stage"] == "deploy" => "deploy",
             "developing" | "validating"
                 if t["current_step"] == "prepare" || yes(t, "planning_repository_scope") =>
@@ -132,10 +140,14 @@ fn milestones(t: &V) -> (Vec<String>, i32, bool) {
         .iter()
         .position(|(k, _)| *k == current)
         .unwrap_or_default() as i32;
-    (steps.iter().map(|(_, v)| v.to_string()).collect(), pos, hot)
+    (steps, pos, hot)
+}
+fn milestones(t: &V) -> (Vec<String>, i32, bool) {
+    let (steps, pos, hot) = route(t);
+    (steps.into_iter().map(|(_, v)| v.into()).collect(), pos, hot)
 }
 
-fn task_row(p: &mut Panel, t: &V) {
+pub(crate) fn task_row(p: &mut Panel, t: &V) {
     task_entry(p, t, false)
 }
 fn task_entry(p: &mut Panel, t: &V, active: bool) {
@@ -538,24 +550,9 @@ pub fn detail(id: &str) -> Page {
         let base = format!("/api/requests/{id}");
         let state = s(r, "status");
         let st = state.as_str();
-        let mut p = Panel::new(
-            format!("#{}    {}", s(r, "work_item_id"), s(r, "title")),
-            line([
-                s(r, "project_name"),
-                s(r, "requester_name"),
-                s(r, "task_type_label"),
-                when(r),
-            ]),
-        );
-        p.layout = Layout::Detail;
-        p.status = first(r, &["status_label", "display_status", "status"]);
-        p.tone = status(st).1;
+        let mut p = crate::task_detail::render(r);
         if st == "developing" && yes(r, "can_manage_request") {
             p.btn("实时输出", Cmd::Watch(id.clone()));
-        }
-        p.btn("验收与反馈", acceptance(&id).go());
-        if yes(r, "can_manage_request") {
-            p.btn("任务追问", followup(&id).go());
         }
         if st == "waiting_input" && yes(r, "can_manage_request") {
             let qs = arr(r, "supplement_requests")
@@ -599,157 +596,11 @@ pub fn detail(id: &str) -> Page {
                 ),
             );
         }
-        let msg = s(&r["task_progress"], "message");
-        let display = s(r, "display_message");
-        let update = if display == msg {
-            msg
-        } else {
-            join([display, msg], "\n")
-        };
-        if !update.is_empty() {
-            let mut current = row("当前进度", &update);
-            current.kind = "brief".into();
-            current.progress = r["progress"].as_i64().unwrap_or(0).clamp(0, 100) as i32;
-            p.item(current, read("当前进度", update));
-        }
-        p.show(
-            r,
-            &[
-                ("result_summary", "交付摘要"),
-                ("error_message", "需要关注"),
-                ("requirement_summary", "需求说明"),
-            ],
-        );
-
-        if !arr(r, "joint_children").is_empty() {
-            p.section("联合项目");
-            for t in arr(r, "joint_children") {
-                if t["id"] != id {
-                    task_row(&mut p, t)
-                }
-            }
-        }
-        if !arr(r, "artifacts").is_empty() {
-            p.section("交付文件");
-        }
-        for file in arr(r, "artifacts") {
-            let name = s(file, "name");
-            let kind = s(file, "kind");
-            let ext = s(file, "external_url");
-            if kind == "menu_link" {
-                p.block("菜单链接", if ext.is_empty() { name } else { ext });
-                continue;
-            }
-            if matches!(kind.as_str(), "pull_request" | "release_link") {
-                p.item(row(name, "打开关联页面"), Cmd::Website(ext));
-                continue;
-            }
-            let src = format!("/api/artifacts/{}", s(file, "id"));
-            let download = if ext.is_empty() { src.clone() } else { ext };
-            p.item(
-                row(
-                    &name,
-                    line([kind.clone(), format!("{} 字节", s(file, "size_bytes"))]),
-                )
-                .badge("下载", 1),
-                Cmd::Download(download, name.clone()),
-            );
-            let image = matches!(kind.as_str(), "merge_screenshot" | "business_logic_diagram");
-            if image || yes(file, "previewable") {
-                p.item(
-                    row(format!("预览 {name}"), s(file, "explanation")),
-                    Cmd::Preview(format!("{src}?preview=true"), name, image),
-                );
-            }
-        }
-        if yes(r, "can_generate_business_logic") {
-            p.item(
-                row("生成业务逻辑图", "由执行器处理，结果随任务归档"),
-                confirm(
-                    "生成业务逻辑图",
-                    "确认提交生成请求？",
-                    "生成",
-                    save(
-                        Method::POST,
-                        format!("{base}/business-logic-diagram"),
-                        json!({}),
-                    ),
-                ),
-            );
-        }
-        // Preserve server-provided step statuses and all step messages.
-        for t in arr(r, "steps") {
-            let code = s(t, "step_code");
-            let label = match t["status"].as_str() {
-                Some("pending") => "未开始",
-                Some("running") => "进行中",
-                _ => status(t["status"].as_str().unwrap_or_default()).0,
-            };
-            let mut step = row(s(t, "name"), s(t, "message"))
-                .status(&s(t, "status"))
-                .stamp(when(t));
-            step.kind = "step".into();
-            step.badge = label.into();
-            step.phase = match code.as_str() {
-                "prepare" => 1,
-                "develop" | "clarify" => 2,
-                "submit" => 3,
-                "release" => 4,
-                "deliver" => 5,
-                _ => 0,
-            };
-            step.current = st != "delivered"
-                && (t["status"] == "running"
-                    || (!arr(r, "steps").iter().any(|k| k["status"] == "running")
-                        && phase(r) == step.phase
-                        && (step.phase != 2 || ((st == "waiting_input") == (code == "clarify")))));
-            let detail = line([label.into(), s(t, "message")]);
-            p.item(step, read(&s(t, "name"), detail));
-        }
-        p.section("代码与交付");
-        p.show(
-            r,
-            &[
-                ("delivery_mode_label", "交付方式"),
-                ("branch_name", "开发分支"),
-                ("commit_hash", "提交"),
-                ("merge_commit", "合并记录"),
-                ("notification_emails", "通知邮箱"),
-            ],
-        );
-        for repo in arr(r, "repository_states").iter().chain([r]) {
-            let link = s(repo, "pr_url");
-            if !link.is_empty() {
-                p.item(
-                    row(format!("查看 PR #{}", s(repo, "pr_id")), &link),
-                    Cmd::Website(link),
-                );
-            }
-            p.block(
-                first(repo, &["repository", "name"]),
-                s(repo, "changed_files"),
-            );
-        }
-        for t in arr(r, "deployment_services") {
-            let url = first(t, &["url", "access_url", "service_url"]);
-            p.item(
-                row(first(t, &["name", "service_name", "service"]), &url).status(&s(t, "status")),
-                if url.is_empty() {
-                    Cmd::None
-                } else {
-                    Cmd::Website(url)
-                },
-            );
-        }
-        for a in arr(r, "assistant_replies") {
-            p.block("DevCore 回复", first(a, &["content", "text", "message"]));
-        }
-        if yes(r, "can_manage_request") {
-            controls(&mut p, r, &base, st);
-        }
-        p.section("执行日志");
-        for e in arr(r, "events").iter().rev() {
-            p.block(line([when(e), s(e, "event_type")]), s(e, "message"))
+        p.tab = "actions";
+        let start = p.items.len();
+        controls(&mut p, r, &base, st);
+        if p.items.len() > start {
+            p.btn("更多操作", Cmd::Tool("stage:actions"));
         }
         p
     })
@@ -757,25 +608,58 @@ pub fn detail(id: &str) -> Page {
 }
 
 fn controls(p: &mut Panel, r: &V, base: &str, st: &str) {
-    p.section("任务操作");
     let ops = arr(r, "controls");
     for op in ops {
         let child = s(&op["result"], "new_request_id");
+        let action = match op["action"].as_str() {
+            Some("rollback") => "回退需求",
+            Some("restart") => "重新开始",
+            Some("cancel") => "取消任务",
+            Some("retry_deployment") => "重试部署",
+            Some("retry_delivery_sync") => "重试同步",
+            _ => "任务操作",
+        };
+        let mut record = row(action, s(op, "message")).status(&s(op, "status"));
+        record.kind = "text".into();
+        if op["status"] == "waiting_merge" && op["action"] == "rollback" {
+            record.badge = "等待回退 PR 合并".into();
+        }
         p.item(
-            row(s(op, "action"), s(op, "message")).status(&s(op, "status")),
+            record,
             if child.is_empty() {
                 Cmd::None
             } else {
                 detail(&child).go()
             },
         );
+        for repo in arr(&op["result"], "repositories") {
+            let pr = s(repo, "pr_url");
+            let name = first(repo, &["name", "repository_name"]);
+            let label = match repo["status"].as_str() {
+                Some("completed") => "目标分支已回退",
+                Some("waiting_merge") => "等待合并",
+                Some("failed") => "回退失败",
+                _ => "已准备",
+            };
+            p.item(
+                row(name, line([label.into(), s(repo, "revert_commit")]))
+                    .badge(if pr.is_empty() { "" } else { "查看回退 PR" }, 0),
+                if pr.is_empty() {
+                    Cmd::None
+                } else {
+                    Cmd::Website(pr)
+                },
+            );
+        }
     }
-    if ops.iter().any(|op| {
-        matches!(
-            op["status"].as_str(),
-            Some("pending" | "running" | "waiting_merge")
-        )
-    }) {
+    if !yes(r, "can_manage_request")
+        || ops.iter().any(|op| {
+            matches!(
+                op["status"].as_str(),
+                Some("pending" | "running" | "waiting_merge")
+            )
+        })
+    {
         return;
     }
     let running = !matches!(st, "delivered" | "failed" | "cancelled" | "rejected");
@@ -831,56 +715,42 @@ fn controls(p: &mut Panel, r: &V, base: &str, st: &str) {
     if st == "delivered"
         && r["task_type"] != "analysis"
         && !ops.iter().any(|c| c["action"] == "rollback")
-        && arr(r, "repository_states").iter().any(|x| {
-            !arr(x, "changed_files").is_empty()
-                && !first(x, &["merge_commit", "commit_hash"]).is_empty()
-        })
     {
-        control(
-            "回退需求",
-            "rollback",
-            "将提交代码回退任务。数据库、发布包和部署不会自动回滚，请核对任务后确认。",
-            V::Null,
-        )
+        let repos = arr(r, "repository_states")
+            .iter()
+            .filter_map(|repo| {
+                let commit = first(repo, &["merge_commit", "commit_hash"]);
+                if arr(repo, "changed_files").is_empty() || commit.is_empty() {
+                    return None;
+                }
+                Some(line([
+                    first(repo, &["name", "repository_name", "repository"]),
+                    commit,
+                ]))
+            })
+            .collect::<Vec<_>>();
+        if !repos.is_empty() {
+            let url = format!("{base}/rollback");
+            let facts = format!(
+                "{}    #{}\n{}\n\n{}",
+                s(r, "project_name"),
+                s(r, "work_item_id"),
+                s(r, "title"),
+                repos.join("\n")
+            );
+            let cmd = confirm_fields(
+                "回退需求确认",
+                "将按原分支和审核策略生成反向提交，遇到冲突会停止。仅回退代码，不回滚数据库、部署环境或发布包。",
+                "确认回退需求",
+                vec![field("repos", "涉及的项目与原提交", facts).kind("read")],
+                post(url, V::Null, |_| Cmd::Tool("rollback-sent")),
+            );
+            p.btn("回退需求", cmd);
+        }
     }
 }
 
-fn followup(id: &str) -> Page {
-    let path = format!("/api/requests/{id}/followups");
-    Page::new("任务追问", path.clone(), move |v, _| {
-        let mut p = Panel::new("任务追问", "沿用任务记录向 DevCore 提问");
-        if yes(v, "can_submit") {
-            let url = path.clone();
-            p.btn(
-                "继续提问",
-                form(
-                    "任务追问",
-                    "",
-                    "发送",
-                    vec![field("q", "问题", "").kind("body")],
-                    move |f| {
-                        Ok(save(
-                            Method::POST,
-                            &url,
-                            json!({"question":f.required("q","问题")?,"idempotency_key":new_id()}),
-                        ))
-                    },
-                ),
-            );
-        }
-        for t in arr(v, "items") {
-            p.message(true, "我的问题", s(t, "question"));
-            p.message(
-                false,
-                status(&s(t, "status")).0,
-                first(t, &["answer", "error_message", "progress"]),
-            );
-        }
-        p
-    })
-    .auto(8)
-}
-fn acceptance(id: &str) -> Page {
+pub(crate) fn acceptance(id: &str) -> Page {
     let url = format!("/api/requests/{id}/acceptance");
     Page::new("验收反馈", url.clone(), move |v, _| {
         let a = &v["acceptance"];
@@ -1178,6 +1048,59 @@ mod tests {
         let panel = (page.draw)(&data, &actor(false));
         assert!(!panel.buttons.iter().any(|(title, _)| title == "实时输出"));
         assert!(!panel.items.iter().any(|(row, _)| row.title == "取消任务"));
+    }
+    #[test]
+    fn rollback_needs_a_real_change_and_confirmation_and_never_replays() {
+        let mut item = json!({
+            "id":"task","status":"delivered","work_item_id":2046,
+            "can_manage_request":true, "can_followup":true,
+            "repository_states":[{"name":"demo","changed_files":["src/Export.java"],"merge_commit":"abc123"}]
+        });
+        let page = detail("task");
+        let draw = |item: &V| (page.draw)(&json!({"request":item}), &actor(false));
+        let eligible = draw(&item);
+        let Cmd::Form(dialog) = &eligible
+            .buttons
+            .iter()
+            .find(|(label, _)| label == "回退需求")
+            .unwrap()
+            .1
+        else {
+            panic!()
+        };
+        assert!(dialog.danger);
+        assert!(dialog.fields[0].data.value.contains("abc123"));
+        let Cmd::Call(call) = (dialog.apply)(&Answers(HashMap::new())).unwrap() else {
+            panic!()
+        };
+        assert_eq!(call.method, Method::POST);
+        assert_eq!(call.path, "/api/requests/task/rollback");
+        assert!(matches!(
+            (call.next)(&json!({"control":{"id":1}})),
+            Cmd::Tool("rollback-sent")
+        ));
+        for changes in [
+            json!({"status":"developing"}),
+            json!({"can_manage_request":false}),
+            json!({"task_type":"analysis"}),
+            json!({"repository_states":[{"commit_hash":"abc","changed_files":[]}]}),
+            json!({"controls":[{"action":"rollback","status":"failed"}]}),
+            json!({"controls":[{"action":"restart","status":"pending"}]}),
+        ] {
+            let mut other = item.clone();
+            other
+                .as_object_mut()
+                .unwrap()
+                .extend(changes.as_object().unwrap().clone());
+            assert!(
+                !draw(&other)
+                    .buttons
+                    .iter()
+                    .any(|(label, _)| label == "回退需求")
+            );
+        }
+        item["can_manage_request"] = V::Bool(false);
+        assert!(draw(&item).task.can_ask);
     }
     #[test]
     fn board_separates_active_work_and_scoped_history() {

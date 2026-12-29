@@ -162,6 +162,8 @@ pub enum Layout {
 }
 pub struct Panel {
     pub layout: Layout,
+    pub task: crate::TaskData,
+    pub tab: &'static str,
     pub status: String,
     pub tone: i32,
     pub title: String,
@@ -176,6 +178,8 @@ impl Panel {
     pub fn new(title: impl Into<String>, subtitle: impl Into<String>) -> Self {
         Self {
             layout: Layout::List,
+            task: Default::default(),
+            tab: "",
             status: String::new(),
             tone: 0,
             title: title.into(),
@@ -198,6 +202,7 @@ impl Panel {
         self.buttons.push((label.into(), cmd))
     }
     pub fn item(&mut self, mut row: RowData, cmd: Cmd) {
+        row.tab = self.tab.into();
         row.clickable = !matches!(cmd, Cmd::None);
         self.items.push((row, cmd))
     }
@@ -395,11 +400,20 @@ pub fn form(
     }))
 }
 pub fn confirm(title: &str, note: impl Into<String>, label: &str, next: Cmd) -> Cmd {
+    confirm_fields(title, note, label, vec![], next)
+}
+pub fn confirm_fields(
+    title: &str,
+    note: impl Into<String>,
+    label: &str,
+    fields: Vec<Input>,
+    next: Cmd,
+) -> Cmd {
     Cmd::Form(Rc::new(Dialog {
         title: title.into(),
         note: note.into(),
         commit: label.into(),
-        fields: vec![],
+        fields,
         danger: true,
         apply: Rc::new(move |_| Ok(next.clone())),
     }))
@@ -433,6 +447,7 @@ pub enum Cmd {
     Report(&'static str, V),
     Refresh(String),
     Download(String, String),
+    Copy(String),
     Preview(String, String, bool),
     Website(String),
     CancelDownload(usize),

@@ -362,7 +362,6 @@ enum Event {
     Staged(u64, Result<Ready, String>),
 }
 pub struct Center {
-    dir: PathBuf,
     state: State,
     tx: Sender<Event>,
     rx: Receiver<Event>,
@@ -387,7 +386,6 @@ impl Center {
         }
         let (tx, rx) = channel();
         Self {
-            dir,
             tx,
             rx,
             serial: 0,
@@ -500,7 +498,12 @@ impl Center {
         ui.set_update_button(button.into());
         ui.set_update_percent(percent);
     }
-    pub fn act(&mut self, rt: &Runtime, blocked: bool) -> Result<bool, String> {
+    pub fn act(
+        &mut self,
+        rt: &Runtime,
+        blocked: bool,
+        download_dir: Option<&Path>,
+    ) -> Result<bool, String> {
         self.dirty = true;
         match &self.state {
             State::Idle | State::Failed(_) | State::Current => self.probe(rt),
@@ -513,7 +516,7 @@ impl Center {
             State::Available(m) => {
                 let meta = m.clone();
                 let sender = self.tx.clone();
-                let folder = self.dir.clone();
+                let folder = crate::shell::download_dir(download_dir)?;
                 fs::create_dir_all(&folder).map_err(|_| "无法打开更新目录")?;
                 self.serial += 1;
                 let serial = self.serial;

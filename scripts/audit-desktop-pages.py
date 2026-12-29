@@ -29,7 +29,6 @@ SCREENS = {
     "交付记录": "records",
     "识别项目": "intake",
     "任务详情": "task",
-    "任务追问": "follow",
     "验收反馈": "accept",
     "系统发版": "release",
     "发版详情": "release-detail",
@@ -70,6 +69,7 @@ VARIANTS = {
     "support-project",
     "qa-review-detail",
     "delivered",
+    "follow",  # The follow-up conversation is a section of the task detail view.
     "daily-new",
     "job",
     "daily-template",
@@ -304,7 +304,7 @@ def review(ui, role, password, ids, db, captured):
     visit("runners", "执行器", "执行器状态")
     ui.press_last("关闭")
     visit("recent", "最近任务", "导出清单按项目归档")
-    visit("task", "#2048", "验收与反馈")
+    visit("task", "#2048", "验收反馈")
     visit("watch", "实时输出", "离开本页")
     visit("records", "交付记录", "查询全部记录")
     preview("filters", "查询全部记录")
@@ -312,16 +312,16 @@ def review(ui, role, password, ids, db, captured):
     ui.expect("补充信息")
     preview("supplement", "补充信息")
     ui.click("交付记录")
-    visit("delivered", "#2046", "任务追问")
-    visit("preview", "预览 checklist")
+    visit("delivered", "#2046", "需求追问")
+    ui.click("交付结果")
+    visit("preview", "checklist.txt")
     ui.press_last("关闭")
-    visit("image", "预览 example", "关闭预览")
+    visit("image", "example.png", "关闭预览")
     ui.click("关闭预览")
-    visit("follow", "任务追问", "继续提问")
-    preview("follow-form", "继续提问")
+    visit("follow", "需求追问", "先核对项目")
     ui.click("交付记录")
     ui.click("#2046")
-    visit("accept", "验收与反馈", "当前状态")
+    visit("accept", "验收反馈", "当前状态")
     preview("accept-form", "整体验收")
     preview("accept-preview", "分析反馈")
     visit("release", "系统发版", "示例系统构建")

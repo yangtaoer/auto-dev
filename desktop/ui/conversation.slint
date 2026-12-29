@@ -191,8 +191,11 @@ export component Dialogue inherits Rectangle {
     callback compose(bool);
     callback copy(int);
     callback reload();
+    callback overview();
+    private property <bool> followup:data.channel=="需求追问";
     in property <int> search-pulse;
     changed search-pulse => {
+        if root.followup {return;}
         root.paper-pop=false;
         if root.width>=758px {root.history-hidden=false;}else{root.history-pop=true;}
     }
@@ -201,7 +204,7 @@ export component Dialogue inherits Rectangle {
     private property <bool> paper-hidden:false;
     private property <bool> paper-pop:false;
     private property <bool> show-paper: data.story && !data.landing;
-    private property <bool> history-docked: self.width>=758px && !history-hidden;
+    private property <bool> history-docked: !followup && self.width>=758px && !history-hidden;
     private property <bool> paper-docked: show-paper && !paper-hidden && (self.width>=900px || (!history-docked && self.width>=735px));
     private property <length> history-width:clamp(root.width*0.187,190px,252px);
     private property <length> draft-width:clamp(root.width*0.30,267px,402px);
@@ -243,10 +246,11 @@ export component Dialogue inherits Rectangle {
             padding-left:max(13px,(middle.width - 902px)/2);padding-right:max(13px,(middle.width - 902px)/2);
             spacing:root.height<480px ? 5px : 8px;
             HorizontalLayout { height:35px; spacing: 6px;
-                Pill { label:"对话历史"; icon-only:true; quiet: true; glyph:"\u{e700}";
+                if !root.followup:Pill { label:"对话历史"; icon-only:true; quiet: true; glyph:"\u{e700}";
                     clicked=>{ if root.width>=758px {root.history-hidden=!root.history-hidden;}
                         else {root.history-pop=true;} } }
                 Label { text: root.data.title; font-size: 16px; font-weight: 700; horizontal-stretch:1; }
+                if root.followup:Pill{label:"返回交付";glyph:"\u{e72b}";height:32px;quiet:true;clicked=>{root.overview();}}
                 if root.show-paper: Pill {
                     label:"草稿";glyph:"\u{e70f}";icon-only:middle.width<560px;quiet:true;
                     clicked=>{if root.width>=900px || (!root.history-docked && root.width>=735px) {root.paper-hidden=!root.paper-hidden;}
@@ -262,12 +266,18 @@ export component Dialogue inherits Rectangle {
                     WorkspaceIcon{width:148px;height:root.height<475px ? 48px : 108px;
                         chat:true;story:root.data.story;}
                 }
-                Label {height:39px; text:root.data.review ? "选择要审阅的对话" : root.data.story ?
+                Label {height:39px; text:root.followup ? "对这次交付还有什么问题？" : root.data.review ? "选择要审阅的对话" : root.data.story ?
                     (root.data.landing ? "这次想改什么？" : "一起完善这份需求") : "你想问什么？";
                     font-size:middle.width<500px ? 21px : 26px;font-weight:700; horizontal-alignment:center; }
-                Label {height:40px; text:root.data.review ? "审阅时只能查看内容" : root.data.story ?
+                if !root.followup:Label {height:40px; text:root.data.review ? "审阅时只能查看内容" : root.data.story ?
                     "说说使用场景、遇到的问题和期望的结果。" : "输入项目问题，或添加资料一起分析。";
                     color:Studio.muted;font-size:13px;wrap:word-wrap;horizontal-alignment:center; }
+            }
+            if root.followup && !root.data.locked && root.data.lines.length==0 && root.height>=398px:HorizontalLayout{
+                height:34px;spacing:7px;alignment:center;
+                Pill{label:"实现逻辑";clicked=>{root.prompt="这次交付的主要实现逻辑是什么？";}}
+                Pill{label:"影响范围";clicked=>{root.prompt="这次改动影响了哪些页面或接口？";}}
+                Pill{label:"怎么验收";clicked=>{root.prompt="这次交付可以按哪些步骤验收？";}}
             }
             if root.data.landing && !root.data.review && root.height>545px && root.prompt=="": HorizontalLayout {
                 height:35px;spacing:9px;alignment:center;
@@ -337,10 +347,10 @@ export component Dialogue inherits Rectangle {
                 drop-shadow-blur: 10px;drop-shadow-color:Studio.shadow;drop-shadow-offset-y:3px;
                 VerticalLayout { padding: 9px;spacing: 7px;
                     message := Memo {
-                        accessible-label:root.data.story ? "需求描述或补充内容" : "问题或绘图描述";
+                        accessible-label:root.followup ? "追问内容" : root.data.story ? "需求描述或补充内容" : "问题或绘图描述";
                         text <=> root.prompt;
                         placeholder-text:root.data.waiting ? "可以先写下下一条消息…" :
-                            root.data.story ? (root.mode ? "需要调研哪些项目资料？" : "描述需求，或补充一条细节…") :
+                            root.followup ? "对这次交付还有什么问题？" : root.data.story ? (root.mode ? "需要调研哪些项目资料？" : "描述需求，或补充一条细节…") :
                             root.mode ? "描述想生成的图片…" : "向系统问答提问…";
                         wrap: word-wrap; enabled:!root.sending;
                         key-pressed(e) => {
@@ -349,7 +359,7 @@ export component Dialogue inherits Rectangle {
                         }
                     }
                     HorizontalLayout { height:34px; spacing:5px;
-                        Pill {label:root.data.story ? "添加附件" : "上传附件"; icon-only:middle.width<540px;
+                        if !root.followup:Pill {label:root.data.story ? "添加附件" : "上传附件"; icon-only:middle.width<540px;
                             quiet:true; glyph:"\u{e723}";disabled:root.busy; clicked=>{root.compose(true);} }
                         if root.data.landing: ChoiceField {
                             label:"对话项目";model:root.data.projects;value:root.project-index;
@@ -360,7 +370,7 @@ export component Dialogue inherits Rectangle {
                             text: root.data.project; font-size: 12px; color:Studio.muted;horizontal-stretch:1;
                         }
                         if root.data.landing: Rectangle {horizontal-stretch:1;}
-                        Pill {label: root.data.story ? "调研" : "生成图片";glyph:root.mode ? "\u{e73e}" : root.data.story ? "\u{e721}" : "\u{eb9f}";
+                        if !root.followup:Pill {label: root.data.story ? "调研" : "生成图片";glyph:root.mode ? "\u{e73e}" : root.data.story ? "\u{e721}" : "\u{eb9f}";
                             primary:root.mode; disabled:root.sending;clicked=>{root.mode=!root.mode;} }
                         Pill {label:"发送";glyph:"\u{e724}";primary:true;icon-only:middle.width<485px;
                             disabled:root.busy||(root.prompt==""&&root.data.pending.length==0);clicked=>{root.send();}}

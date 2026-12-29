@@ -118,9 +118,11 @@ pub struct Notebook {
     directory: V,
     request: Option<Target>,
     fingerprint: String,
+    attempts: HashMap<String, (String, String)>,
 }
 #[derive(Clone, Default)]
 pub struct Target {
+    followup: Option<(String, String)>,
     story: bool,
     id: String,
     revision: V,
@@ -166,6 +168,16 @@ impl Target {
         file: Option<PathBuf>,
         created: &mut Option<(bool, String)>,
     ) -> Result<V, Error> {
+        if let Some((path, key)) = &self.followup {
+            return api
+                .send(
+                    Method::POST,
+                    path.clone(),
+                    json!({"question":prompt,"idempotency_key":key}),
+                    None,
+                )
+                .await;
+        }
         let attached = file.is_some();
         let mut key = self
             .projects
@@ -331,7 +343,9 @@ impl Notebook {
                 );
             }
         }
-        self.current = if Family::parse(path).is_some() {
+        self.current = if Family::parse(path).is_some()
+            || (path.starts_with("/api/requests/") && path.ends_with("/followups"))
+        {
             path.to_string()
         } else {
             String::new()
@@ -367,7 +381,7 @@ impl Notebook {
         ui.set_special_mode(false);
         ui.set_project_index(0);
     }
-    pub fn target(&self, ui: &Desk, file: bool) -> Result<Target, String> {
+    pub fn target(&mut self, ui: &Desk, file: bool) -> Result<Target, String> {
         let mut target = self.request.clone().ok_or("当前页面不能发送消息")?;
         if ui.get_busy() {
             return Err("正在同步会话，请稍候。".into());
@@ -383,6 +397,20 @@ impl Notebook {
             return Err("上一轮正在处理，可先输入下一条内容。".into());
         }
         let text = ui.get_prompt();
+        if let Some((path, key)) = &mut target.followup {
+            if file || text.trim().is_empty() {
+                return Err("请输入追问内容。".into());
+            }
+            if text.trim().chars().count() > 6000 {
+                return Err("请将问题控制在 6000 字以内。".into());
+            }
+            // A connection loss may happen after the server has accepted this exact question.
+            let attempt = self.attempts.entry(path.clone()).or_default();
+            if attempt.0 != text.trim() {
+                *attempt = (text.trim().to_owned(), new_id());
+            }
+            key.clone_from(&attempt.1);
+        }
         if text.chars().count() > 12000 {
             return Err("请将消息控制在 12000 字以内。".into());
         }
@@ -390,6 +418,27 @@ impl Notebook {
             return Err("请输入内容或添加附件。".into());
         }
         Ok(target)
+    }
+    pub fn sent(&mut self) {
+        self.attempts.remove(&self.current);
+    }
+    pub fn followup(&mut self, ui: &Desk, path: &str, data: &V) -> u64 {
+        let items = arr(data, "items");
+        let waiting = items
+            .iter()
+            .any(|item| matches!(item["status"].as_str(), Some("queued" | "running")));
+        let locked = !yes(data, "can_submit");
+        self.request = (!locked).then(|| Target {
+            followup: Some((path.into(), String::new())),
+            waiting,
+            ..Default::default()
+        });
+        let fingerprint = data.to_string();
+        if self.fingerprint != fingerprint || ui.get_room().key != path {
+            self.fingerprint = fingerprint;
+            ui.set_room(followup_frame(path, data, waiting, locked));
+        }
+        if waiting { 2 } else { 10 }
     }
     pub fn copy(&self, ui: &Desk, index: i32) -> Result<(), String> {
         let row = ui
@@ -683,6 +732,7 @@ impl Notebook {
             );
         }
         self.request = (!locked).then_some(Target {
+            followup: None,
             answer: None,
             questions,
             story,
@@ -739,9 +789,90 @@ impl Notebook {
         })
     }
 }
+fn followup_frame(path: &str, data: &V, waiting: bool, locked: bool) -> ChatData {
+    let mut lines = vec![];
+    let mut progress = String::new();
+    for item in arr(data, "items") {
+        let actor = s(item, "actor_name");
+        let stamp = when(&json!({"at":item["created_at"]}));
+        lines.push(entry(
+            line([
+                if actor.is_empty() {
+                    "我的问题".into()
+                } else {
+                    actor
+                },
+                stamp,
+            ]),
+            s(item, "question"),
+            "user",
+        ));
+        match item["status"].as_str() {
+            Some("queued" | "running") => {
+                progress = if item["status"] == "queued" && data["runner_online"] == false {
+                    "已排队，执行器上线后将继续回答。".into()
+                } else {
+                    let msg = s(item, "progress");
+                    if !msg.is_empty() {
+                        msg
+                    } else if item["status"] == "queued" {
+                        "已排队，等待执行器处理…".into()
+                    } else {
+                        "正在查阅本次交付记录…".into()
+                    }
+                };
+            }
+            Some("failed") => lines.push(entry("回答失败", s(item, "error_message"), "alert")),
+            _ => {
+                let elapsed = item["elapsed_seconds"]
+                    .as_u64()
+                    .filter(|n| *n > 0)
+                    .map(|n| format!("   ·   耗时 {n} 秒"))
+                    .unwrap_or_default();
+                lines.push(entry(
+                    format!("DevCore   ·   已回答{elapsed}"),
+                    s(item, "answer"),
+                    "assistant",
+                ));
+            }
+        }
+    }
+    ChatData {
+        channel: "需求追问".into(),
+        title: "需求追问".into(),
+        key: path.into(),
+        waiting,
+        locked,
+        stop: -1,
+        banner: "这次交付目前只可查看历史对话。".into(),
+        progress: progress.into(),
+        project: "基于本次交付记录回答，不会修改代码".into(),
+        lines: model(lines),
+        ..Default::default()
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn followups_are_read_only_conversations_with_the_actual_answers() {
+        let frame = followup_frame(
+            "/api/requests/demo/followups",
+            &json!({
+            "runner_online":false, "items":[
+                {"question":"范围？","answer":"仅导出清单。","status":"completed"},
+                {"question":"后续？","status":"queued"}
+            ]}),
+            true,
+            false,
+        );
+        assert_eq!(frame.lines.row_count(), 3);
+        assert_eq!(frame.lines.row_data(1).unwrap().body, "仅导出清单。");
+        assert_eq!(frame.lines.row_data(2).unwrap().kind, "user");
+        assert!(frame.waiting && frame.progress.contains("执行器上线"));
+        assert_eq!(frame.stop, -1);
+        assert_eq!(frame.extras.row_count(), 0);
+    }
     #[test]
     fn distinguishes_history_from_review_and_non_chat_pages() {
         for family in [

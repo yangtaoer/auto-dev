@@ -212,17 +212,20 @@ impl Api {
         source: String,
         path: PathBuf,
         progress: impl Fn(u64, Option<u64>),
-    ) -> Result<()> {
+    ) -> Result<PathBuf> {
+        let dir = path
+            .parent()
+            .ok_or_else(|| Error::Message("无效的保存位置".into()))?;
+        tokio::fs::create_dir_all(dir)
+            .await
+            .map_err(|_| Error::Message("无法打开默认下载目录，请检查桌面设置。".into()))?;
         let mut res = self.resource(&source).await?;
         let total = res.content_length();
         let tmp = tempfile::Builder::new()
             .prefix(".autodev-")
             .suffix(".part")
-            .tempfile_in(
-                path.parent()
-                    .ok_or_else(|| Error::Message("无效的保存位置".into()))?,
-            )
-            .map_err(|_| Error::Message("无法创建下载文件".into()))?;
+            .tempfile_in(dir)
+            .map_err(|_| Error::Message("无法写入默认下载目录，请检查桌面设置。".into()))?;
         let (stream, part) = tmp.into_parts();
         let mut file = tokio::fs::File::from_std(stream);
         let mut written = 0u64;
@@ -244,11 +247,32 @@ impl Api {
             .await
             .map_err(|_| Error::Message("保存下载文件失败".into()))?;
         drop(file);
-        part.persist_noclobber(&path)
-            .map_err(|_| Error::Message("文件已存在或目标不可写，请选择其他名称。".into()))?;
+        let saved = persist_download(part, path)?;
         progress(written, Some(written));
-        Ok(())
+        Ok(saved)
     }
+}
+
+// Reserve the final name atomically, including when two identical downloads finish together.
+fn persist_download(mut part: tempfile::TempPath, path: PathBuf) -> Result<PathBuf> {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = path
+        .extension()
+        .map(|v| format!(".{}", v.to_string_lossy()))
+        .unwrap_or_default();
+    for n in 0..10000 {
+        let dest = if n == 0 {
+            path.clone()
+        } else {
+            path.with_file_name(format!("{stem} ({n}){ext}"))
+        };
+        match part.persist_noclobber(&dest) {
+            Ok(()) => return Ok(dest),
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => part = e.path,
+            Err(_) => return Err(Error::Message("无法保存文件，请检查默认下载目录。".into())),
+        }
+    }
+    Err(Error::Message("同名文件过多，请整理默认下载目录。".into()))
 }
 async fn decode(r: Response, login: bool) -> Result<Value> {
     let status = r.status();
@@ -275,6 +299,25 @@ async fn decode(r: Response, login: bool) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn duplicate_downloads_keep_existing_files_and_return_the_actual_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("交付.sql");
+        for (n, name) in ["交付.sql", "交付 (1).sql", "交付 (2).sql"]
+            .iter()
+            .enumerate()
+        {
+            let part = tempfile::NamedTempFile::new_in(dir.path())
+                .unwrap()
+                .into_temp_path();
+            std::fs::write(&part, [n as u8]).unwrap();
+            assert_eq!(
+                persist_download(part, target.clone()).unwrap(),
+                dir.path().join(name)
+            );
+        }
+        assert_eq!(std::fs::read(target).unwrap(), [0]);
+    }
     #[test]
     fn authenticated_requests_are_confined_to_api() {
         for bad in [

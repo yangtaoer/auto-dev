@@ -688,10 +688,9 @@ impl Room {
                 if draft.files.len() + draft.refs.len() >= 5 {
                     return Err("每轮最多 5 张参考图".into());
                 }
-                if let Some(file) = crate::shell::choose_file(
-                    crate::shell::handle(ui.window()).unwrap_or_default(),
-                    None,
-                ) {
+                if let Some(file) =
+                    crate::shell::choose_file(crate::shell::handle(ui.window()).unwrap_or_default())
+                {
                     if file.metadata().map_or(true, |m| m.len() > 12 * 1024 * 1024)
                         || !matches!(
                             file.extension()
