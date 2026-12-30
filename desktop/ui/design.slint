@@ -29,6 +29,15 @@ export struct ActorCue {
     tag:string,phase:float,flip:float,seed:float,dx:float,lift:float,lean:float,height:float,face:int,eye:float
 }
 export global Studio {
+    // One ticket per click. A replacement editor never receives a stale result.
+    in-out property <int> voice-ticket;
+    in-out property <int> completed-ticket;
+    in-out property <string> transcript;
+    in-out property <int> recording;
+    in-out property <int> seconds;
+    in-out property <string> reading;
+    callback record(string, int);
+    callback read-aloud(string);
     in property <ActorCue> actor;
     in-out property <int> taps;
     in-out property <string> saying;
@@ -436,6 +445,16 @@ export component Orange inherits Image {
 }
 
 export component Memo inherits Rectangle {
+    private property <int> ticket;
+    private property <int> delivered: Studio.completed-ticket;
+    changed delivered => {
+        if root.ticket > 0 && root.ticket == root.delivered && root.enabled && !root.read-only {
+            root.ticket=0;
+            root.text = root.text + (root.text == "" ? "" : "\n") + Studio.transcript;
+            root.edited(root.text);
+            field.focus();
+        }
+    }
     in-out property <string> text <=> field.text;
     in property <string> placeholder-text;
     in property <bool> read-only;
@@ -461,12 +480,12 @@ export component Memo inherits Rectangle {
     min-height:28px;min-width:76px;
     forward-focus:field;
     scroll:=ScrollView{
-        x:10px;y:9px;width:parent.width - 20px;height:parent.height - 18px;
+        x:10px;y:9px;width:parent.width - (root.read-only ? 20px : 52px);height:parent.height - 18px;
         horizontal-scrollbar-policy:always-off;
         content-width:self.visible-width;content-height:max(self.visible-height,field.preferred-height);
         field:=TextInput {
             x:0;y:0;width:scroll.visible-width;height:max(scroll.visible-height,self.preferred-height);
-            accessible-role:none;enabled:root.enabled;read-only:root.read-only;
+            accessible-role:none;enabled:root.enabled && Studio.recording==0;read-only:root.read-only;
             single-line:false;wrap:root.wrap;vertical-alignment:top;
             page-height:scroll.visible-height;font-size:Studio.kit.large ? 16px : 14px;
             color:root.read-only ? Studio.ink : Studio.kit.field-ink;
@@ -482,7 +501,17 @@ export component Memo inherits Rectangle {
         }
     }
     if root.text=="":Label{
-        x:11px;y:9px;width:parent.width - 22px;height:parent.height - 18px;
+        x:11px;y:9px;width:scroll.width;height:parent.height - 18px;
         text:root.placeholder-text;wrap:word-wrap;vertical-alignment:top;font-size:13px;color:Studio.muted;
+    }
+    if !root.read-only: Pill {
+        x:parent.width - 37px; y:4px; width:32px; height:min(32px,parent.height - 6px);
+        icon-only:true; quiet:true; glyph:"\u{e720}"; label:"语音输入";
+        disabled:!root.enabled || Studio.recording!=0;
+        clicked=>{
+            Studio.voice-ticket += 1;
+            root.ticket = Studio.voice-ticket;
+            Studio.record("start",root.ticket);
+        }
     }
 }

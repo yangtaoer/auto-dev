@@ -135,6 +135,7 @@ class ReleaseBoundary(unittest.TestCase):
             self.assertFalse(bundle.include(forbidden), forbidden)
         self.assertTrue(repo.credentials(b"-----BEGIN " + b"PRIVATE KEY-----"))
         self.assertTrue(repo.credentials(b"TFS_PAT=" + b"x" * 45))
+        self.assertTrue(repo.credentials(b"sk-ws-" + b"demo." * 12))
         self.assertFalse(repo.credentials(b"TFS_PAT=example"))
         self.assertFalse(
             repo.credentials(b"SMTP_PASSWORD=replace-with-163-authorization-code")

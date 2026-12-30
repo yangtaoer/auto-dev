@@ -69,11 +69,12 @@ pub fn bind(ui: &Desk, actor: std::rc::Rc<std::cell::Cell<crate::companion::Body
             return;
         };
         let studio = ui.global::<Studio>();
-        let (action, text) =
+        let (action, text, cue) =
             crate::companion::greeting(studio.get_action(), &mut rand::thread_rng());
         let tap = studio.get_taps().wrapping_add(1);
         studio.set_taps(tap);
         studio.set_saying(text.into());
+        ui.invoke_tool(format!("greet-{cue}").into());
         if studio.get_moving() {
             studio.invoke_perform(action);
         }

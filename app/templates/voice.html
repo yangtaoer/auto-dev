@@ -1,0 +1,49 @@
+<dialog id="voice-panel" aria-labelledby="voice-title">
+  <div class="voice-head">
+    <div><h2 id="voice-title">语音与提醒</h2><p>阿里云千问 3.1 · <span id="voice-current">正在读取音色…</span></p></div>
+    <button type="button" id="voice-close" aria-label="关闭语音设置">×</button>
+  </div>
+  <label class="voice-row">
+    <span>中文语音播报<small>小橙子的回应和任务状态，仅在此浏览器生效</small></span>
+    <input type="checkbox" role="switch" id="voice-enabled">
+  </label>
+  <label class="voice-row">
+    <span>夜间静音<small>22:00 至次日 08:00 暂停自动播报</small></span>
+    <input type="checkbox" role="switch" id="voice-quiet">
+  </label>
+  <label class="voice-row" for="voice-volume">提醒音量
+    <input type="range" id="voice-volume" min="0" max="100" step="5">
+    <output for="voice-volume" id="voice-percent"></output>
+  </label>
+  {% if user.role == "admin" and allowed(user, "models") %}
+  <fieldset id="voice-admin">
+    <legend>平台音色</legend>
+    <p>先试听，再应用到所有用户的网页和 Windows 客户端。</p>
+    <div id="voice-choices"></div>
+  </fieldset>
+  {% endif %}
+  <div class="voice-actions">
+    <button type="button" id="voice-preview" disabled>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 8v4m4-9v14m4-12v10m4-12v14m4-9v4"/></svg>
+      <span>试听音色</span>
+    </button>
+    {% if user.role == "admin" and allowed(user, "models") %}
+    <button type="button" id="voice-save" disabled>应用到两端</button>
+    {% endif %}
+  </div>
+  <p id="voice-status" role="status"></p>
+</dialog>
+<dialog id="dictation" aria-labelledby="dictation-title">
+  <h2 id="dictation-title">语音输入</h2>
+  <p id="dictation-info" role="status"></p>
+  <progress id="dictation-time" max="120" value="0" aria-label="录音进度"></progress>
+  <p id="dictation-note">点击「转文字」后，录音会发送至阿里云千问 3.1。识别结果只填入草稿，可编辑后再发送。</p>
+  <textarea id="dictation-recovery" aria-label="识别结果" readonly hidden></textarea>
+  <footer>
+    <button id="dictation-cancel" type="button">取消</button>
+    <button id="dictation-stop" type="button" disabled>停止录音</button>
+    <button id="dictation-submit" type="button" disabled>转文字</button>
+  </footer>
+</dialog>
+<script defer src="/static/voice.js?v={{ app_version }}"></script>
+<script defer src="/static/dictation.js?v={{ app_version }}"></script>

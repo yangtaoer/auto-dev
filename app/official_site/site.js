@@ -1,6 +1,6 @@
-import { brandMotion, scrollTrack } from "./motion.js?v=124";
-import { createDeliveryStory } from "./story.js?v=124";
-import { createAssembly } from "./architecture-scene.js?v=124";
+import { brandMotion, scrollTrack } from "./motion.js?v=125";
+import { createDeliveryStory } from "./story.js?v=125";
+import { createAssembly } from "./architecture-scene.js?v=125";
 
 const byId = (id) => document.getElementById(id);
 const asset = (file) => window.officialAsset?.(file + ".webp") || "./assets/" + file + ".webp";

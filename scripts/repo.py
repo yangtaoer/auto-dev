@@ -197,7 +197,7 @@ def credentials(data: bytes) -> bool:
     return bool(
         re.search(
             rb"-----BEGIN (?:RSA |OPENSSH |EC |DSA |ENCRYPTED )?PRIVATE KEY-----|"
-            rb"(?:^|[^a-zA-Z0-9])(?:gh[pousr]_[\w]{32,}|github_pat_[\w]{50,}|AKIA[0-9A-Z]{16}|sk-[a-zA-Z0-9_-]{36,})\b|"
+            rb"(?:^|[^a-zA-Z0-9])(?:gh[pousr]_[\w]{32,}|github_pat_[\w]{50,}|AKIA[0-9A-Z]{16}|sk-[a-zA-Z0-9_.-]{36,})(?![a-zA-Z0-9_.-])|"
             rb"(?im:^\s*(?:TFS_PAT|OPENAI_API_KEY|ALIYUN_ACCESS_KEY_SECRET|AUTODEV_RUNNER_TOKEN|SMTP_PASSWORD)\s*=\s*['\"]?(?!replace-with-(?:a-random-token|163-authorization-code)\s*$)[A-Za-z0-9_+/=-]{20,}['\"]?\s*$)",
             data,
         )

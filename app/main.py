@@ -74,7 +74,7 @@ from .services.delivery_sql import JOINT_SQL_BUNDLE_NAME, delivery_script_proble
 from .services.blocker_summary import summarize_blocker
 from .services import task_execution, task_start_mail
 from .services.tfs import TfsClient, recoverable_preflight_failure
-from .services import official_assets, windows_distribution
+from .services import official_assets, windows_distribution, voice
 from .services import business_logic_diagrams, project_learning, model_settings, release_coordination, stage_recovery, task_controls, task_workbench, request_followups, ui_preferences, ui_media
 from .services.system_release_catalog import PackageTarget, ReleaseTarget, TargetKey
 
@@ -96,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.124",
+    version="1.0-Beta.125",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -119,7 +119,7 @@ async def measure_read(request: Request, call_next):
     started = time.perf_counter()
     response = await call_next(request)
     path = request.url.path
-    if path.startswith(("/api/mobile/", "/api/desktop/")) or path in {"/", "/login", "/requirements", "/project-qa"}:
+    if path.startswith(("/api/mobile/", "/api/desktop/", "/api/voice", "/api/admin/voice-settings")) or path in {"/", "/login", "/requirements", "/project-qa"}:
         response.headers["Cache-Control"] = "no-store"
     if path.startswith("/official/"):
         if path in {"/official/", "/official/index.html", "/official/releases.json"}:
@@ -430,6 +430,92 @@ def runner_record_online(runner: dict | None, *, now: datetime | None = None) ->
         return (checked_at - last_seen).total_seconds() <= 90
     except (TypeError, ValueError):
         return False
+
+
+class VoiceSettingsInput(BaseModel, extra="forbid"):
+    voice: str = Field(min_length=1, max_length=24)
+
+
+class VoicePlayback(BaseModel, extra="forbid"):
+    cue: str = Field(min_length=1, max_length=32)
+    voice: str | None = Field(default=None, max_length=24)
+
+
+@app.get("/api/voice")
+def voice_info(_: Annotated[dict, Depends(current_user)]) -> dict:
+    return voice.describe()
+
+
+@app.get("/api/admin/voice-settings")
+def voice_settings(_: Annotated[dict, Depends(admin_user)]) -> dict:
+    return voice.describe(admin=True)
+
+
+@app.put("/api/admin/voice-settings")
+def save_voice(payload: VoiceSettingsInput, user: Annotated[dict, Depends(admin_user)]) -> dict:
+    if payload.voice not in voice.VOICES:
+        raise HTTPException(422, "请选择列表中的音色")
+    try:
+        voice.save(payload.voice, user["id"])
+    except voice.Unavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+    return voice.describe(admin=True)
+
+
+@app.post("/api/voice/play")
+def play_voice(payload: VoicePlayback, user: Annotated[dict, Depends(current_user)]) -> Response:
+    if payload.cue not in voice.PROMPTS:
+        raise HTTPException(422, "未知的语音提示")
+    if payload.voice is not None:
+        if user["role"] != "admin" or payload.cue != "preview":
+            raise HTTPException(403, "仅管理员试听时可以指定音色")
+        access.require(user, "models")
+        if payload.voice not in voice.VOICES:
+            raise HTTPException(422, "请选择列表中的音色")
+    if payload.cue != "preview" and not payload.cue.startswith("greet-"):
+        access.require(user, "dashboard")
+    try:
+        data = voice.audio(payload.cue, payload.voice or voice.current())
+    except voice.Unavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+    return Response(content=data, media_type="audio/wav", headers={"X-Content-Type-Options": "nosniff"})
+
+
+class VoiceReading(BaseModel, extra="forbid"):
+    text: str = Field(min_length=1, max_length=50)
+
+
+@app.post("/api/voice/read")
+def read_response(payload: VoiceReading, user: Annotated[dict, Depends(current_user)]) -> Response:
+    if not any(access.allowed(user, feature) for feature in ("project-qa", "requirements", "tasks")):
+        raise HTTPException(403, "当前账号未开放对话朗读")
+    try:
+        data = voice.read_aloud(user["id"], payload.text)
+    except voice.Unavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+    return Response(content=data, media_type="audio/wav", headers={"X-Content-Type-Options":"nosniff"})
+
+
+@app.post("/api/voice/transcribe")
+async def transcribe_voice(request: Request, user: Annotated[dict, Depends(current_user)]) -> dict:
+    if not any(access.allowed(user, feature) for feature in (
+        "project-qa", "requirements", "tasks", "submit", "daily", "workshop", "skills",
+    )):
+        raise HTTPException(403, "当前账号未开放语音输入")
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "audio/wav":
+        raise HTTPException(415, "仅支持 WAV 录音")
+    # Bound the stream before decoding. No multipart spool files or recording history.
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > voice.MAX_INPUT:
+            raise HTTPException(413, "每段录音最长 120 秒")
+        data.extend(chunk)
+    try:
+        return {"text": await run_in_threadpool(voice.transcribe, user["id"], bytes(data))}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except voice.Unavailable as exc:
+        raise HTTPException(503, str(exc)) from None
 
 
 class ModelSettingsInput(BaseModel):

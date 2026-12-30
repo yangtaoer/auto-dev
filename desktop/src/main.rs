@@ -7,6 +7,7 @@ mod cards;
 mod companion;
 mod conversation;
 mod daily;
+mod dictation;
 mod motion;
 mod navigation;
 mod pickers;
@@ -23,7 +24,7 @@ mod view;
 mod workshop;
 
 slint::include_modules!();
-use alerts::{Role, Speaker, Watch};
+use alerts::{Role, Watch};
 use api::{Api, Error};
 use serde_json::Value;
 use slint::{ComponentHandle, Model};
@@ -74,6 +75,12 @@ enum Action {
     Composed(Id, u64, conversation::Response),
     Preference(Id, String, i32),
     SoundResult(Id, bool),
+    VoiceReady(Id, u64, bool, Reply<Vec<u8>>),
+    VoicePlayed(Id, u64, bool, bool),
+    Record(Id, String, i32),
+    Transcript(Id, i32, u64, Reply<String>),
+    ReadAloud(Id, String),
+    ReadDone(Id, u64, Reply<()>),
     Pick(Id, i32, bool),
     Filter(Id),
     Submit(Id),
@@ -198,6 +205,14 @@ impl Surface {
         // Winit creates the Win32 handle only after the first event-loop resume.
         static NEXT_ID: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(1);
         let id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let sender = tx.clone();
+        ui.global::<Studio>().on_record(move |command, ticket| {
+            let _ = sender.send(Action::Record(id, command.to_string(), ticket));
+        });
+        let sender = tx.clone();
+        ui.global::<Studio>().on_read_aloud(move |text| {
+            let _ = sender.send(Action::ReadAloud(id, text.to_string()));
+        });
         let sender = tx.clone();
         ui.window().on_close_requested(move || {
             let _ = sender.send(Action::Close(id));
@@ -480,7 +495,10 @@ struct App {
     pulse_at: Instant,
     probing: bool,
     downloads: Vec<Download>,
-    speaker: Speaker,
+    voice_request: Option<tokio::task::AbortHandle>,
+    voice_serial: u64,
+    dictation: Option<dictation::Session>,
+    reading: Option<Id>,
     watch: Watch,
     notice: Option<String>,
     placement: PathBuf,
@@ -573,7 +591,8 @@ impl App {
         self.api = Api::new();
         self.notice = None;
         self.watch = Watch::default();
-        self.speaker = Speaker::default();
+        self.cancel_recording();
+        self.cancel_voice();
         self.prefs = Preferences::default();
         self.skin = Default::default();
         self.paint_theme();
@@ -625,6 +644,12 @@ impl App {
         );
     }
     fn go(&mut self, id: Id, mut page: Page) {
+        if self.reading == Some(id) {
+            self.cancel_voice();
+        }
+        if self.dictation.as_ref().is_some_and(|d| d.owner == id) {
+            self.cancel_recording();
+        }
         let Some(session) = self.session.as_ref() else {
             return;
         };
@@ -1082,6 +1107,7 @@ impl App {
                 w_message(&mut self.windows, id, "开始下载，可在下载中心查看进度。");
                 self.render_downloads();
             }
+            Cmd::PreviewVoice(voice) => self.speak(id, "preview".into(), Some(voice)),
             Cmd::Preview(path, name, image) => {
                 let seq = w.seq;
                 let api = self.api.clone();
@@ -1185,6 +1211,9 @@ impl App {
         }
         if self.store.save_prefs(&session.scope(), &prefs) {
             self.prefs = prefs;
+            if matches!(key, "quiet" | "voice" | "volume") {
+                self.cancel_voice();
+            }
         } else {
             w.message("保存失败，请检查本机存储空间和权限。");
         }
@@ -1306,6 +1335,171 @@ impl App {
                 w.render(downloads(&self.downloads))
             }
         }
+    }
+    fn cancel_recording(&mut self) {
+        if let Some(recording) = self.dictation.take()
+            && let Some(w) = self.windows.get(&recording.owner)
+        {
+            w.ui.global::<Studio>().set_recording(0);
+        }
+    }
+    fn record(&mut self, id: Id, command: &str, ticket: i32) {
+        if self.session.is_none() || !self.windows.contains_key(&id) {
+            return;
+        }
+        if command == "start" {
+            if self.offline || self.dictation.is_some() {
+                return w_message(
+                    &mut self.windows,
+                    id,
+                    "请检查网络，并先结束其他窗口中的录音。",
+                );
+            }
+            self.cancel_voice();
+            let capture = match dictation::Capture::open() {
+                Ok(capture) => capture,
+                Err(e) => return w_message(&mut self.windows, id, e),
+            };
+            self.dictation = Some(dictation::Session {
+                owner: id,
+                ticket,
+                capture: Some(capture),
+                audio: None,
+                request: None,
+            });
+            let studio = self.windows[&id].ui.global::<Studio>();
+            studio.set_seconds(0);
+            studio.set_transcript("".into());
+            studio.set_recording(1);
+            return;
+        }
+        let Some(d) = self
+            .dictation
+            .as_mut()
+            .filter(|d| d.owner == id && d.ticket == ticket)
+        else {
+            return;
+        };
+        if command == "cancel" {
+            return self.cancel_recording();
+        }
+        if d.request.is_some() {
+            return;
+        }
+        if let Some(capture) = d.capture.take() {
+            match capture.finish() {
+                Ok(data) => d.audio = Some(data),
+                Err(e) => {
+                    self.cancel_recording();
+                    return w_message(&mut self.windows, id, e);
+                }
+            }
+        }
+        let studio = self.windows[&id].ui.global::<Studio>();
+        if command == "submit"
+            && let Some(audio) = d.audio.take()
+        {
+            studio.set_recording(3);
+            let api = self.api.clone();
+            let epoch = self.epoch;
+            let tx = self.tx.clone();
+            d.request = Some(
+                self.runtime
+                    .spawn(async move {
+                        let _ = tx.send(Action::Transcript(
+                            id,
+                            ticket,
+                            epoch,
+                            api.transcribe(audio).await,
+                        ));
+                    })
+                    .abort_handle(),
+            );
+        } else {
+            studio.set_recording(2);
+        }
+    }
+    fn read_aloud(&mut self, id: Id, text: String) {
+        if self.session.is_none() || !self.windows.contains_key(&id) || self.dictation.is_some() {
+            return;
+        }
+        let same = self.reading == Some(id)
+            && self.windows[&id].ui.global::<Studio>().get_reading() == text.as_str();
+        self.cancel_voice();
+        if same {
+            return;
+        }
+        let volume = self.prefs.volume;
+        if volume == 0 {
+            return w_message(&mut self.windows, id, "请先在桌面设置中调高提醒音量。");
+        }
+        let parts = alerts::passages(&text);
+        if parts.is_empty() {
+            return w_message(&mut self.windows, id, "没有可朗读的正文。");
+        }
+        self.windows[&id]
+            .ui
+            .global::<Studio>()
+            .set_reading(text.into());
+        self.reading = Some(id);
+        let serial = self.voice_serial;
+        let api = self.api.clone();
+        self.voice_request = Some(self.spawn(
+            async move {
+                for part in parts {
+                    let data = api
+                        .audio("/api/voice/read", serde_json::json!({"text":part}))
+                        .await?;
+                    if !tokio::task::spawn_blocking(move || alerts::voice(data, volume))
+                        .await
+                        .unwrap_or(false)
+                    {
+                        return Err(Error::Message("请检查音频设备。".into()));
+                    }
+                }
+                Ok(())
+            },
+            move |result| Action::ReadDone(id, serial, result),
+        ));
+    }
+    fn cancel_voice(&mut self) {
+        self.voice_serial = self.voice_serial.wrapping_add(1);
+        if let Some(handle) = self.voice_request.take() {
+            handle.abort();
+        }
+        if let Some(id) = self.reading.take()
+            && let Some(w) = self.windows.get(&id)
+        {
+            w.ui.global::<Studio>().set_reading("".into());
+        }
+        alerts::silence();
+    }
+    fn voice_enabled(&self) -> bool {
+        use chrono::Timelike;
+        self.prefs.voice && self.prefs.audible(chrono::Local::now().hour())
+    }
+    fn speak(&mut self, id: Id, cue: String, voice: Option<String>) {
+        let preview = cue == "preview";
+        if self.session.is_none()
+            || self.dictation.is_some()
+            || (!preview && (!self.voice_enabled() || self.reading.is_some()))
+        {
+            return;
+        }
+        if self.prefs.volume == 0 {
+            return w_message(&mut self.windows, id, "提醒音量为零，请先调高音量。");
+        }
+        if preview {
+            w_message(&mut self.windows, id, "正在准备千问语音…");
+        }
+        self.cancel_voice();
+        let serial = self.voice_serial;
+        let api = self.api.clone();
+        self.voice_request = Some(
+            self.spawn(async move { api.voice(&cue, voice).await }, move |r| {
+                Action::VoiceReady(id, serial, preview, r)
+            }),
+        );
     }
     fn tool(&mut self, id: Id, key: &str) {
         let Some(w) = self.windows.get_mut(&id) else {
@@ -1433,13 +1627,8 @@ impl App {
                     let _ = tx.send(Action::SoundResult(id, alerts::chime(volume)));
                 });
             }
-            "preview" => match self
-                .speaker
-                .say("中文语音已就绪，任务有进展时会提醒你。", self.prefs.volume)
-            {
-                Ok(_) => w.message("已请求系统播放中文语音。"),
-                Err(_) => w.message("请在 Windows 语言设置中安装简体中文语音包。"),
-            },
+            "preview" => self.speak(id, key.into(), None),
+            _ if key.starts_with("greet-") => self.speak(id, key.into(), None),
             "detach" => {
                 let page = w.page().clone();
                 if page.path == "local:watch" {
@@ -1487,6 +1676,17 @@ impl App {
         }
     }
     fn tick(&mut self) {
+        if let Some(d) = &self.dictation
+            && let Some(rec) = &d.capture
+        {
+            let seconds = rec.start.elapsed().as_secs();
+            if let Some(w) = self.windows.get(&d.owner) {
+                w.ui.global::<Studio>().set_seconds(seconds as i32);
+            }
+            if seconds >= dictation::LIMIT {
+                self.record(d.owner, "stop", d.ticket);
+            }
+        }
         if self.updater.tick(&self.runtime) {
             if let Some(tray) = &self.tray {
                 tray.set_update(self.updater.target());
@@ -1497,7 +1697,8 @@ impl App {
         }
         let frame_time = Instant::now();
         for (&id, w) in &mut self.windows {
-            w.clock.advance(&w.ui, frame_time, self.prefs.motion(), &self.runtime);
+            w.clock
+                .advance(&w.ui, frame_time, self.prefs.motion(), &self.runtime);
             if !w.hooked
                 && let Some(hwnd) = shell::handle(w.ui.window())
             {
@@ -1699,16 +1900,10 @@ impl App {
             use chrono::Timelike;
             let audible = self.prefs.audible(chrono::Local::now().hour());
             let volume = self.prefs.volume;
-            if audible && self.prefs.sound {
+            if audible && self.prefs.sound && self.dictation.is_none() && self.reading.is_none() {
                 self.runtime.spawn_blocking(move || alerts::chime(volume));
             }
-            if audible && self.prefs.voice && self.speaker.say(&notice.text, volume).is_err() {
-                w_message(
-                    &mut self.windows,
-                    self.main,
-                    "未找到中文语音，请在 Windows 中安装简体中文语音包。",
-                )
-            }
+            self.speak(self.main, notice.cue, None);
         }
         if style_changed || (changed && self.skin.sample.is_none()) {
             self.dress(None);
@@ -1757,7 +1952,49 @@ impl App {
         let _ = slint::quit_event_loop();
     }
     fn handle(&mut self, event: Action) {
+        if let Some(d) = &self.dictation {
+            match &event {
+                Action::Close(id) if *id == d.owner => self.cancel_recording(),
+                Action::Key(_, "cancel") => return self.cancel_recording(),
+                Action::Submit(_)
+                | Action::Compose(..)
+                | Action::Navigate(..)
+                | Action::Pick(..)
+                | Action::Tool(..)
+                | Action::Key(..)
+                | Action::Settings
+                | Action::Updates => return,
+                _ => {}
+            }
+        }
         match event {
+            Action::Record(id, cmd, ticket) => self.record(id, &cmd, ticket),
+            Action::Transcript(id, ticket, epoch, result)
+                if epoch == self.epoch
+                    && self.dictation.as_ref().is_some_and(|d| {
+                        d.owner == id && d.ticket == ticket && d.request.is_some()
+                    }) =>
+            {
+                self.cancel_recording();
+                match result {
+                    Ok(text) => {
+                        if let Some(w) = self.windows.get(&id) {
+                            let studio = w.ui.global::<Studio>();
+                            studio.set_transcript(text.into());
+                            studio.set_completed_ticket(ticket);
+                        }
+                    }
+                    Err(Error::Unauthorized) => self.clear("登录已失效，请重新登录。"),
+                    Err(e) => w_message(&mut self.windows, id, e.text()),
+                }
+            }
+            Action::ReadAloud(id, text) => self.read_aloud(id, text),
+            Action::ReadDone(id, serial, result) if serial == self.voice_serial => {
+                self.cancel_voice();
+                if let Err(e) = result {
+                    w_message(&mut self.windows, id, e.text());
+                }
+            }
             Action::Art(epoch, serial, assets) => {
                 if epoch == self.epoch && self.skin.serial == serial {
                     let images = assets.images();
@@ -2151,6 +2388,36 @@ impl App {
             }
             Action::Tool(id, key) => self.tool(id, &key),
             Action::Preference(id, key, value) => self.preference(id, &key, value),
+            Action::VoiceReady(id, serial, preview, result) if serial == self.voice_serial => {
+                self.voice_request = None;
+                if !self.windows.contains_key(&id) || (!preview && !self.voice_enabled()) {
+                    return;
+                }
+                match result {
+                    Ok(bytes) => {
+                        let volume = self.prefs.volume;
+                        let tx = self.tx.clone();
+                        self.runtime.spawn_blocking(move || {
+                            let ok = alerts::voice(bytes, volume);
+                            let _ = tx.send(Action::VoicePlayed(id, serial, preview, ok));
+                        });
+                    }
+                    Err(Error::Unauthorized) => self.clear("登录已失效，请重新登录。"),
+                    Err(err) if preview => w_message(&mut self.windows, id, &err.text()),
+                    Err(_) => {} // Keep the task notification visible on a provider outage.
+                }
+            }
+            Action::VoicePlayed(id, serial, true, ok) if serial == self.voice_serial => {
+                w_message(
+                    &mut self.windows,
+                    id,
+                    if ok {
+                        "千问语音试听完成。"
+                    } else {
+                        "无法播放语音，请检查音频设备。"
+                    },
+                );
+            }
             Action::SoundResult(id, ok) => {
                 if let Some(w) = self.windows.get_mut(&id) {
                     w.message(if ok {
@@ -2330,7 +2597,10 @@ fn run() -> Result<(), String> {
         pulse_at: Instant::now(),
         probing: false,
         downloads: vec![],
-        speaker: Speaker::default(),
+        voice_request: None,
+        voice_serial: 0,
+        dictation: None,
+        reading: None,
         watch: Watch::default(),
         notice: None,
         placement,

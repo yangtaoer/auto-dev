@@ -23,6 +23,7 @@
   <script defer src="/static/rail.js?v={{ app_version }}"></script>
   {% endif %}
   <link rel="stylesheet" href="/static/permissions.css?v={{ app_version }}">
+  {% if not mobile_workspace %}<link rel="stylesheet" href="/static/voice.css?v={{ app_version }}">{% endif %}
 </head>
 <body class="mint-ui qa-workspace story{% if mobile_workspace %} qa-mobile{% endif %}">
   {% macro icon(name) -%}<svg class="qa-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#{{name}}"/></svg>{%- endmacro %}
@@ -47,7 +48,7 @@
         </div>
         {% include 'workspace-statistics.html' %}
         <div class="qa-top-controls">
-          {% if not mobile_workspace %}{% include 'desktop-download.html' %}{% endif %}
+          {% if not mobile_workspace %}{% include 'desktop-download.html' %}{% include 'voice-button.html' %}{% endif %}
           <span id="saved" role="status"></span>
           {% if user.role == 'admin' and allowed(user,'story-review') %}
           <button class="qa-control qa-review-toggle" type="button" id="qa-review-toggle" aria-expanded="false" aria-controls="qa-review">
@@ -238,5 +239,6 @@
   <script defer src="/static/mobile-update.js?v={{app_version}}"></script>
   {% endif %}
   <script defer src="/static/permissions.js?v={{ app_version }}"></script>
+  {% if not mobile_workspace %}{% include 'voice.html' %}{% endif %}
 </body>
 </html>

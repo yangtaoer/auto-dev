@@ -1,0 +1,117 @@
+/* Use the active workspace palette on both assistant pages and the dashboard. */
+#voice-open, #voice-panel button, #voice-manage {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  border:1px solid var(--skin-line); border-radius:var(--skin-radius);
+  background:var(--skin-surface); color:var(--skin-ink); padding:8px 14px;
+  font:inherit; font-size:14px; font-weight:600; line-height:1.4; cursor:pointer;
+}
+#voice-open {width:34px; height:34px; padding:0; flex:none; color:var(--skin-muted)}
+#voice-open svg, #voice-preview svg {
+  width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+}
+#voice-open[data-active=true] {background:var(--skin-success-soft); color:var(--skin-success)}
+#voice-open[data-active=true] .voice-off, #voice-open:not([data-active=true]) .voice-on {display:none}
+#voice-panel button:hover:not(:disabled), #voice-open:hover, #voice-manage:hover {border-color:var(--skin-success)}
+#voice-panel button:disabled {opacity:.55; cursor:default}
+#voice-panel :focus-visible, #voice-open:focus-visible, #voice-manage:focus-visible {
+  outline:2px solid var(--skin-success); outline-offset:3px;
+}
+.voice-shortcut {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  width:100%; max-width:1120px; margin:16px 0; padding:16px 20px; box-sizing:border-box;
+  background:var(--skin-surface); border-radius:var(--skin-radius); border:1px solid var(--skin-line);
+}
+.voice-shortcut span {display:inline-block; margin:3px 16px; font-size:13px; color:var(--skin-muted)}
+#voice-manage {color:var(--skin-success); white-space:nowrap}
+#voice-panel {
+  width:min(480px, 100vw - 28px); max-height:calc(100dvh - 34px); overflow:auto; margin:auto;
+  padding:24px; border:1px solid var(--skin-line); border-radius:calc(var(--skin-radius) + 8px);
+  background:var(--skin-surface); color:var(--skin-ink); box-sizing:border-box;
+  font-size:14px; line-height:1.55; box-shadow:0 20px 76px #101a2533;
+}
+#voice-panel::backdrop {background:#0c1a2666; backdrop-filter:blur(4px)}
+#voice-panel h2 {font-size:22px; line-height:1.3; margin:0; color:var(--skin-ink)}
+#voice-panel p, #voice-panel small {display:block; font-size:12px; font-weight:400; color:var(--skin-muted); margin:3px 0 0}
+#voice-panel #voice-current {color:var(--skin-success); font-weight:600}
+#voice-panel .voice-head, #voice-panel .voice-row, #voice-panel .voice-actions {
+  display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0;
+}
+#voice-panel .voice-head {padding-bottom:15px; align-items:flex-start}
+#voice-panel #voice-close {width:32px; height:32px; padding:0; border-color:transparent; background:var(--skin-surface-alt); font-size:20px}
+#voice-panel .voice-row {padding:13px 0; border-top:1px solid var(--skin-line); font-weight:600; cursor:pointer}
+#voice-panel input[type=checkbox] {
+  margin:0; padding:0; appearance:none; width:40px; height:23px; flex:none; min-height:0;
+  border:0; border-radius:14px; background:color-mix(in srgb, var(--skin-muted) 64%, transparent); cursor:pointer;
+}
+#voice-panel input[type=checkbox]::before {content:""; display:block; width:17px; height:17px; background:white; border-radius:50%; margin:3px}
+#voice-panel input[type=checkbox]:checked {background:var(--skin-success)}
+#voice-panel input[type=checkbox]:checked::before {transform:translateX(17px)}
+#voice-panel #voice-volume {flex:1; min-width:0; width:90px; height:20px; padding:0; accent-color:var(--skin-success); cursor:pointer}
+#voice-percent {min-width:42px; text-align:right; font-variant-numeric:tabular-nums}
+#voice-admin {margin:7px 0 0; padding:0; border:0; min-width:0}
+#voice-admin legend {padding:0; font-size:16px; font-weight:700}
+#voice-choices {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px}
+#voice-choices label {
+  display:grid; grid-template-columns:1fr auto; align-items:center; cursor:pointer;
+  padding:10px 12px; border-radius:var(--skin-radius); border:1px solid var(--skin-line); color:var(--skin-ink);
+}
+#voice-choices label:has(:checked) {border-color:var(--skin-success); background:var(--skin-success-soft)}
+#voice-choices label input {grid-area:1/2/3/3; width:16px; height:16px; margin:0; padding:0; accent-color:var(--skin-success)}
+#voice-panel .voice-actions {justify-content:flex-end; margin-top:18px; gap:10px}
+#voice-panel #voice-save {background:var(--skin-button,var(--skin-success)); border-color:transparent; color:var(--skin-button-ink,white)}
+#voice-panel #voice-preview {color:var(--skin-success)}
+#voice-panel #voice-status {min-height:18px; margin-top:10px; text-align:right}
+#voice-panel #voice-status[data-error=true] {color:var(--skin-danger)}
+@media(max-width:470px) {
+  #voice-panel {padding:16px}
+  #voice-choices label {padding:8px}
+  #voice-panel .voice-row {gap:8px}
+  .voice-shortcut span {display:block; margin:3px 0}
+}
+@media(max-width:1190px) {
+  .mint-workspace .top-actions .desktop-download span {position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden}
+}
+
+.mint-ui button.voice-mic, .mint-ui button.voice-read, #dictation footer button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; flex:none; cursor:pointer;
+  color:var(--skin-success); border-radius:var(--skin-radius); background:var(--skin-success-soft);
+  border:1px solid transparent; white-space:nowrap; font:600 13px/1.45 "Microsoft YaHei UI",sans-serif;
+  padding:7px 10px; box-shadow:none; min-height:34px;
+}
+.mint-ui button.voice-mic svg {width:17px; height:17px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round}
+.mint-ui button.voice-mic:hover, .mint-ui button.voice-read:hover {border-color:currentColor}
+.mint-ui button.voice-mic:disabled, #dictation button:disabled {cursor:default; opacity:.48}
+.mint-ui button.voice-read {font-size:12px; padding:3px 9px; min-height:25px; margin:2px 0}
+.mint-ui button.voice-floating {position:fixed; z-index:8000; width:32px; height:32px; min-height:0; padding:0}
+.mint-ui button.voice-floating span {display:none}
+.mint-ui textarea:focus:not([readonly]):not(#query):not(#qa-question) {padding-right:44px}
+#dictation {
+  width:min(440px, 100vw - 26px); box-sizing:border-box; padding:24px; margin:auto;
+  border:1px solid var(--skin-line); border-radius:calc(var(--skin-radius) + 7px);
+  background:var(--skin-surface); color:var(--skin-ink); box-shadow:0 18px 80px #101a2533;
+}
+#dictation::backdrop {background:#0c1a2666; backdrop-filter:blur(4px)}
+#dictation h2 {font-size:21px; margin:0 0 12px}
+#dictation p {font-size:13px; line-height:1.7; margin:7px 0; color:var(--skin-muted)}
+#dictation #dictation-info {font-size:15px; font-weight:600; color:var(--skin-success)}
+#dictation #dictation-info[data-error=true] {color:var(--skin-danger)}
+#dictation-time {width:100%; height:7px; accent-color:var(--skin-success)}
+#dictation footer {display:flex; justify-content:flex-end; margin-top:20px; gap:8px}
+#dictation footer button {min-width:68px; min-height:36px}
+#dictation #dictation-submit {background:var(--skin-success); color:var(--skin-button-ink,white)}
+#dictation #dictation-cancel {background:transparent; color:var(--skin-ink)}
+#dictation-recovery {display:block; width:100%; min-height:110px}
+#dictation-recovery[hidden] {display:none}
+@media (max-width:1350px) {
+  .mint-ui .voice-mic span {display:none}
+  .mint-ui button.voice-mic {padding-inline:7px}
+}
+@media (max-width:490px) {
+  .story #sendForm .bar {flex-wrap:wrap}
+  .qa-workspace .qa-compose-actions {gap:4px}
+  .qa-workspace .qa-compose-actions .qa-control {padding-inline:6px}
+}
+@media (max-width:380px) {
+  #dictation {padding:16px}
+  #dictation footer {flex-wrap:wrap}
+}

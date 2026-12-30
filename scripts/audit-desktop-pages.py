@@ -53,6 +53,7 @@ SCREENS = {
     "统计看板": "analytics",
     "账号管理": "users",
     "研发设置": "models",
+    "语音音色": "voice-settings",
     "个人 PAT": "pat",
     "实时输出": "watch",
     "下载中心": "downloads",
@@ -284,6 +285,7 @@ def review(ui, role, password, ids, db, captured):
         from app import main
 
         preview("model-options", main.model_settings.current()["model"])
+        visit("voice-settings", "语音音色", "于小云")
         visit("admin-stories", "需求助手", "审阅对话")
         visit("story-review", "审阅对话", "管理员只读审阅")
         preview("story-filter", "筛选")
@@ -587,6 +589,9 @@ def browser_audit(creds, ids, db, out, main):
         shot("user-edit", "#user-modal")
         tap("#user-modal .modal-close")
         nav("models", "models", "#model-settings-form")
+        tap("#voice-manage")
+        shot("voice-settings", "#voice-choices input:checked")
+        tap("#voice-close")
 
     def review_list(path, key):
         go(path)

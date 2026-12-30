@@ -109,6 +109,57 @@ impl Api {
         }
         decode(response, false).await
     }
+    pub async fn transcribe(&self, data: Vec<u8>) -> Result<String> {
+        let response = self
+            .request(Method::POST, "/api/voice/transcribe")?
+            .header(header::CONTENT_TYPE, "audio/wav")
+            .body(data)
+            .timeout(Duration::from_secs(95))
+            .send()
+            .await
+            .map_err(|_| Error::Offline)?;
+        let result = decode(response, false).await?;
+        result["text"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| Error::Message("没有识别到语音，请重试。".into()))
+    }
+    pub async fn voice(&self, cue: &str, voice: Option<String>) -> Result<Vec<u8>> {
+        self.audio("/api/voice/play", json!({"cue":cue,"voice":voice}))
+            .await
+    }
+    pub async fn audio(&self, path: &str, body: Value) -> Result<Vec<u8>> {
+        let mut response = self
+            .request(Method::POST, path)?
+            .json(&body)
+            .timeout(Duration::from_secs(18))
+            .send()
+            .await
+            .map_err(|_| Error::Offline)?;
+        let invalid = || Error::Message("语音数据异常，请稍后再试。".into());
+        if !response.status().is_success() {
+            decode(response, false).await?;
+            return Err(invalid());
+        }
+        if response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            != Some("audio/wav")
+        {
+            return Err(invalid());
+        }
+        let mut buffer = Vec::new();
+        while let Some(bytes) = response.chunk().await.map_err(|_| Error::Offline)? {
+            if buffer.len() + bytes.len() > 1_048_576 {
+                return Err(invalid());
+            }
+            buffer.extend_from_slice(&bytes);
+        }
+        Ok(buffer)
+    }
+
     pub async fn send(
         &self,
         method: Method,

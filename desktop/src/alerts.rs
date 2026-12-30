@@ -1,15 +1,5 @@
 use serde::Deserialize;
 use std::collections::HashMap;
-use windows::{
-    Win32::{
-        Media::Speech::{
-            ISpeechVoice, SVSFIsNotXML, SVSFPurgeBeforeSpeak, SVSFlagsAsync, SpVoice,
-            SpeechVoiceSpeakFlags,
-        },
-        System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
-    },
-    core::{BSTR, Result},
-};
 
 #[derive(Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -47,6 +37,7 @@ fn description(status: &str) -> Option<&'static str> {
 pub struct Notice {
     pub status: String,
     pub text: String,
+    pub cue: String,
     pub task: String,
 }
 
@@ -88,6 +79,11 @@ impl Watch {
             })?
             .clone();
         Some(Notice {
+            cue: if changes.len() > 1 {
+                "batch".into()
+            } else {
+                status.clone()
+            },
             status,
             text,
             task: task.clone(),
@@ -95,26 +91,65 @@ impl Watch {
     }
 }
 
-// SAPI runs on the main window's COM apartment. Never pass arbitrary page text or SSML to it.
-#[derive(Default)]
-pub struct Speaker(Option<ISpeechVoice>);
+// PlaySoundW takes a pointer without a length. Only hand it our server's
+// canonical mono 24 kHz PCM format, with both sizes checked against the buffer.
+fn scale_voice(wav: &mut [u8], volume: u8) -> bool {
+    let n = wav.len();
+    if !(46..=1_048_576).contains(&n)
+        || !n.is_multiple_of(2)
+        || &wav[..4] != b"RIFF"
+        || wav[4..8] != ((n - 8) as u32).to_le_bytes()
+        || &wav[8..40] != b"WAVEfmt \x10\0\0\0\x01\0\x01\0\xc0\x5d\0\0\x80\xbb\0\0\x02\0\x10\0data"
+        || wav[40..44] != ((n - 44) as u32).to_le_bytes()
+    {
+        return false;
+    }
+    for sample in wav[44..].as_chunks_mut::<2>().0 {
+        let value = i32::from(i16::from_le_bytes(*sample)) * i32::from(volume.min(100)) / 100;
+        *sample = (value as i16).to_le_bytes();
+    }
+    true
+}
 
-impl Speaker {
-    pub fn say(&mut self, text: &str, volume: u8) -> Result<()> {
-        unsafe {
-            if self.0.is_none() {
-                let voice: ISpeechVoice = CoCreateInstance(&SpVoice, None, CLSCTX_INPROC_SERVER)?;
-                let voices = voice.GetVoices(&BSTR::from("Language=804"), &BSTR::default())?;
-                voice.putref_Voice(&voices.Item(0)?)?;
-                self.0 = Some(voice);
+pub fn voice(mut wav: Vec<u8>, volume: u8) -> bool {
+    scale_voice(&mut wav, volume) && play(&wav)
+}
+pub fn silence() {
+    unsafe {
+        windows_sys::Win32::Media::Audio::PlaySoundW(std::ptr::null(), std::ptr::null_mut(), 0);
+    }
+}
+
+pub fn passages(text: &str) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut part = String::new();
+    let mut code = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("~~~") || line.trim_start().starts_with("\x60\x60\x60") {
+            code = !code;
+            continue;
+        }
+        if code {
+            continue;
+        }
+        for ch in line.trim().chars().chain(['\n']) {
+            if "*#\x60".contains(ch) {
+                continue;
             }
-            self.0.as_ref().unwrap().SetVolume(volume.min(100).into())?;
-            let flags =
-                SpeechVoiceSpeakFlags(SVSFlagsAsync.0 | SVSFPurgeBeforeSpeak.0 | SVSFIsNotXML.0);
-            self.0.as_ref().unwrap().Speak(&BSTR::from(text), flags)?;
-            Ok(())
+            part.push(ch);
+            let n = part.chars().count();
+            if n >= 50 || (n >= 24 && "，。？！；\n".contains(ch)) {
+                if !part.trim().is_empty() {
+                    result.push(part.trim().to_owned());
+                }
+                part.clear();
+            }
         }
     }
+    if !part.trim().is_empty() {
+        result.push(part.trim().to_owned());
+    }
+    result
 }
 
 // A short damped notification sound. Scale only our own PCM samples, never the mixer.
@@ -145,8 +180,11 @@ fn tone(volume: u8) -> Vec<u8> {
 }
 
 pub fn chime(volume: u8) -> bool {
+    play(&tone(volume))
+}
+
+fn play(data: &[u8]) -> bool {
     use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_MEMORY, SND_NODEFAULT, SND_SYNC};
-    let data = tone(volume);
     // Synchronous only on the audio worker. Keep the entire buffer alive during playback.
     unsafe {
         PlaySoundW(
@@ -160,6 +198,39 @@ pub fn chime(volume: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reading_splits_unicode_and_skips_code() {
+        let parts = passages(&format!(
+            "## 测试\n~~~\nprivate\n~~~\n{}",
+            "语音".repeat(70)
+        ));
+        assert!(parts.iter().all(|s| s.chars().count() <= 50));
+        assert_eq!(
+            parts.join("").replace('\n', ""),
+            format!("测试{}", "语音".repeat(70))
+        );
+    }
+    #[test]
+    fn cloud_audio_validates_lengths_and_scales_only_samples() {
+        let mut data = tone(80);
+        let original = data.clone();
+        assert!(scale_voice(&mut data, 50));
+        assert_eq!(&data[..44], &original[..44]);
+        for (a, b) in data[44..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip(original[44..].as_chunks::<2>().0)
+        {
+            assert_eq!(i16::from_le_bytes(*a), i16::from_le_bytes(*b) / 2);
+        }
+        assert!(!scale_voice(&mut data[..42], 50));
+        for i in [0, 4, 20, 22, 24, 34, 36, 40] {
+            let mut bad = original.clone();
+            bad[i] ^= 1;
+            assert!(!scale_voice(&mut bad, 50));
+        }
+    }
     #[test]
     fn tone_scales_in_app_only() {
         let pcm = |v| {
@@ -220,6 +291,7 @@ mod tests {
             .update(1, Role::Pm, tasks(&["delivered", "failed"]))
             .unwrap();
         assert_eq!(n.status, "failed");
+        assert_eq!(n.cue, "batch");
     }
     #[test]
     fn no_free_text_as_speech() {

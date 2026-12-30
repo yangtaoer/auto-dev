@@ -259,6 +259,17 @@ def test(root, exe, out):
 
     assert main.settings.data_dir == root / "db"
     calls = []
+    # The loopback fixture must never charge a provider or use a developer's API key.
+    if args.preview_voice:
+        import io
+        import wave
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as sample:
+            sample.setparams((1, 2, 24000, 0, "NONE", ""))
+            sample.writeframes(bytes(24000))
+        main.voice._key = lambda: "fixture"
+        main.voice._synthesize = lambda *_: buf.getvalue()
 
     @main.app.middleware("http")
     async def verify_native_api(request, call_next):
@@ -540,7 +551,8 @@ def test(root, exe, out):
                 ui.click("试听提示音")
                 ui.expect("已播放任务提示音")
                 ui.click("试听中文语音")
-                ui.expect("已请求系统播放中文语音")
+                ui.expect("千问语音试听完成")
+                assert "/api/voice/play" in calls
             ui.toggle("任务提示音")
             win.PostMessageW(ctypes.c_void_p(ui.handle), 16, 0, 0)
             wait(lambda: not win.IsWindowVisible(ctypes.c_void_p(ui.handle)))

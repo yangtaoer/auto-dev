@@ -449,6 +449,7 @@ pub enum Cmd {
     Download(String, String),
     Copy(String),
     Preview(String, String, bool),
+    PreviewVoice(String),
     Website(String),
     CancelDownload(usize),
     Folder(std::path::PathBuf),

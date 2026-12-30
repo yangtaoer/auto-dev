@@ -77,6 +77,7 @@ PREFIX = {
     "/api/admin/analytics": "analytics",
     "/api/admin/project-experiences": "experiences",
     "/api/admin/model-settings": "models",
+    "/api/admin/voice-settings": "models",
     "/api/users": "users",
     "/api/admin/roles": "users",
     "/api/projects": "projects",

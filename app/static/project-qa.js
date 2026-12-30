@@ -727,6 +727,7 @@
     }
     content.append(header);
     if (turn.answer) content.append(markdown(turn));
+    if (!target.readOnly && !busy && turn.answer) window.autoDevVoice?.addReader?.(header, turn.answer);
     content.append(...turn.assets.map(asset => resultCard(target, asset)));
     if (turn.status === 'failed' || turn.status === 'stopped') {
       const recovery = element('div', 'qa-recovery');

@@ -325,6 +325,7 @@ pub fn models() -> Page {
             ),
         );
         p.empty = "暂未收到执行器上报的可用模型。".into();
+        p.btn("语音音色", Cmd::Page(voice_settings()));
         for m in arr(v, "models") {
             let name = s(m, "model");
             let opts = arr(m, "efforts")
@@ -370,6 +371,52 @@ pub fn models() -> Page {
             );
         }
         p
+    })
+}
+fn voice_settings() -> Page {
+    let path = "/api/admin/voice-settings";
+    Page::new("语音音色", path, move |v, _| {
+        let active = s(v, "voice");
+        let mut panel = Panel::new(
+            "语音音色",
+            format!(
+                "千问 3.1   ·   当前音色 {}   ·   点击下方音色试听，保存后网页与桌面端同步生效",
+                s(v, "label")
+            ),
+        );
+        if v["configured"] == true {
+            panel.btn(
+                "设置全局音色",
+                form(
+                    "设置全局音色",
+                    "用于小橙子互动和任务提醒。每位用户可单独开关播报。",
+                    "应用到两端",
+                    vec![select(
+                        "voice",
+                        "千问 3.1 音色",
+                        options(arr(v, "voices"), "id", "label"),
+                        &active,
+                    )],
+                    move |a| Ok(save(Method::PUT, path, json!({"voice":a.string("voice")}))),
+                ),
+            );
+        } else {
+            panel.block("语音服务未配置", "请先在服务端配置阿里云百炼密钥。");
+        }
+        for entry in arr(v, "voices") {
+            let key = s(entry, "id");
+            let action = if key == active {
+                "当前 · 试听"
+            } else {
+                "试听"
+            };
+            panel.item(
+                row(s(entry, "label"), s(entry, "style"))
+                    .badge(action, if key == active { 1 } else { 0 }),
+                Cmd::PreviewVoice(key),
+            );
+        }
+        panel
     })
 }
 pub fn experiences() -> Page {

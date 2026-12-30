@@ -594,6 +594,7 @@
       const active=i===draft.messages.length-1;
       const reply=node('p',m.text);
       el.append(reply);
+      if (!mobile && m.text) window.autoDevVoice?.addReader?.(el, m.text);
       if(active)answer=reply;
       if(active&&draft.sources?.length){
         const details=node('details',null,'sources');

@@ -17,6 +17,7 @@ if [ ! -f .env.backend ]; then
 fi
 
 mkdir -p secrets data/app backups
+[ -e secrets/qwen_voice ] || touch secrets/qwen_voice
 
 random_secret() {
   if command -v openssl >/dev/null 2>&1; then

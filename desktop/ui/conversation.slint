@@ -59,6 +59,11 @@ component Turn inherits Rectangle {
                 Label { text: root.entry.title; font-size: 12px; font-weight: 700; horizontal-stretch: 1;
                     color: root.warn ? Studio.kit.warning : root.me ? Studio.ink : Studio.green; }
                 if root.entry.answer>=0: Pill {label:"回答此项"; quiet:true; clicked=>{ root.reply-to(root.entry.answer); } }
+                if root.entry.kind=="assistant" && root.entry.body!="": Pill {
+                    label:Studio.reading==root.entry.body ? "停止朗读" : "千问朗读";
+                    quiet:true;glyph:"\u{e767}";height:25px;
+                    clicked=>{Studio.read-aloud(root.entry.body);}
+                }
                 Pill { icon-only: true; quiet: true; label: "复制消息"; glyph: "\u{e8c8}"; height: 25px;
                     clicked => { root.copy(); } }
             }

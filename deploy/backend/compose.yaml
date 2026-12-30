@@ -23,7 +23,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/cloud/Dockerfile
-    image: autodev-backend:1.0-Beta.124
+    image: autodev-backend:1.0-Beta.125
     restart: unless-stopped
     depends_on:
       permissions:
@@ -34,11 +34,13 @@ services:
       AUTODEV_SECRET_KEY_FILE: /run/secrets/autodev_secret_key
       BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/bootstrap_admin_password
       AUTODEV_RUNNER_TOKEN_FILE: /run/secrets/runner_token
+      DASHSCOPE_API_KEY_FILE: /run/secrets/qwen_voice
       AUTODEV_REDIS_URL: "${AUTODEV_REDIS_URL-redis://cache:6379/0}"
     secrets:
       - autodev_secret_key
       - bootstrap_admin_password
       - runner_token
+      - qwen_voice
     ports:
       - "${AUTODEV_BIND_ADDRESS:-0.0.0.0}:${AUTODEV_BACKEND_PORT:-28765}:8765"
     volumes:
@@ -62,3 +64,5 @@ secrets:
     file: ./secrets/bootstrap_admin_password.txt
   runner_token:
     file: ./secrets/runner_token.txt
+  qwen_voice:
+    file: ./secrets/qwen_voice

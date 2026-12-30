@@ -6,7 +6,7 @@ use slint::{ComponentHandle, SharedString};
 use std::{cell::Cell, collections::VecDeque, f32::consts::TAU, rc::Rc};
 
 // Match the five gestures in the exhibit. Never imply a task changed state.
-pub fn greeting(last_action: i32, rng: &mut impl Rng) -> (i32, &'static str) {
+pub fn greeting(last_action: i32, rng: &mut impl Rng) -> (i32, &'static str, usize) {
     let lines = [
         [
             "转个圈，换个思路！",
@@ -22,7 +22,9 @@ pub fn greeting(last_action: i32, rng: &mut impl Rng) -> (i32, &'static str) {
     if action == last_action {
         action = action % 5 + 1;
     }
-    (action, lines[(action - 1) as usize][rng.gen_range(0..3)])
+    let index = rng.gen_range(0..3);
+    let group = (action - 1) as usize;
+    (action, lines[group][index], group * 3 + index)
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -804,7 +806,7 @@ mod tests {
     #[test]
     fn taps_never_repeat_the_last_action_or_line() {
         let mut rng = StdRng::seed_from_u64(7);
-        let mut last = (0, "");
+        let mut last = (0, "", 0);
         let mut seen = std::collections::HashSet::new();
         for _ in 0..150 {
             let next = greeting(last.0, &mut rng);

@@ -19,4 +19,4 @@ deploy/cloud/secrets/*.txt
 deploy/backend/data
 deploy/backend/backups
 deploy/backend/.env.backend
-deploy/backend/secrets/*.txt
+deploy/backend/secrets/

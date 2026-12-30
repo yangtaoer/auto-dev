@@ -126,7 +126,7 @@ export component DesktopSettings inherits Rectangle {
                 note: "任务状态有变化时播放轻提示音";
                 change(v) => { root.edit("sound", v); } }
             OptionSwitch { label: "中文语音播报"; active: root.options.voice; reduced: root.options.reduce;
-                note: "只播报任务状态，不朗读需求正文";
+                note: "千问 3.1 · 小橙子互动和任务状态";
                 change(v) => { root.edit("voice", v); } }
             OptionSwitch { label: "夜间静音"; active: root.options.quiet; reduced: root.options.reduce;
                 note: "22:00 至次日 08:00 暂停提示音和语音";

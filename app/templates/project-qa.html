@@ -21,6 +21,7 @@
   <script defer src="/static/rail.js?v={{ app_version }}"></script>
   {% endif %}
   <link rel="stylesheet" href="/static/permissions.css?v={{ app_version }}">
+  {% if not mobile_workspace %}<link rel="stylesheet" href="/static/voice.css?v={{ app_version }}">{% endif %}
 </head>
 <body class="mint-ui qa-workspace{% if mobile_workspace %} qa-mobile{% endif %}">
   <svg class="qa-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -64,7 +65,7 @@
         </div>
         {% include 'workspace-statistics.html' %}
         <div class="qa-top-controls">
-          {% if not mobile_workspace %}{% include 'desktop-download.html' %}{% endif %}
+          {% if not mobile_workspace %}{% include 'desktop-download.html' %}{% include 'voice-button.html' %}{% endif %}
           {% if user.role == 'admin' and allowed(user,'qa-review') %}
           <button class="qa-control qa-review-toggle" type="button" id="qa-review-toggle" aria-expanded="false" aria-controls="qa-review">
             {{ icon('user') }} <span id="qa-review-toggle-label">问答审阅</span>
@@ -159,5 +160,6 @@
   <script defer src="/static/project-qa.js?v={{ app_version }}"></script>
   {% if mobile_workspace %}<script defer src="/static/mobile-update.js?v={{ app_version }}"></script>{% endif %}
   <script defer src="/static/permissions.js?v={{ app_version }}"></script>
+  {% if not mobile_workspace %}{% include 'voice.html' %}{% endif %}
 </body>
 </html>

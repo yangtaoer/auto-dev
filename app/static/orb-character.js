@@ -423,7 +423,9 @@
         const options = replies.map((_, i) => i + 1).filter(i => i !== this.tapCycle);
         this.tapCycle = options[Math.floor(Math.random() * options.length)];
         const lines = replies[this.tapCycle - 1];
-        this._showWhisper(lines[Math.floor(Math.random() * lines.length)]);
+        const index = Math.floor(Math.random() * lines.length);
+        this._showWhisper(lines[index]);
+        global.autoDevVoice?.greet((this.tapCycle - 1) * 3 + index);
         if (!this.reducedMotion && !this.scene?.react('tap',this.tapCycle)) {
           const fallback = this.root.querySelector('.stage-sprite');
           const turn = this.tapCycle % 2 ? -6 : 6;
