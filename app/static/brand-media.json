@@ -1,4 +1,21 @@
 {
-  "login": {"src": "/static/media/login-delivery-line.mp4", "poster": "/static/media/login-delivery-line-poster.jpg", "layout": "delivery-line"},
-  "sidebar": {"src": "", "poster": ""}
+  "login": {
+    "layout": "split",
+    "clips": [
+      {
+        "id": "seasons",
+        "sha256": "ec3c3e5e7a1c4fdda2536b0da1ba6af9189595fecbc157bbe691fd42b237ffc1",
+        "bytes": 8679563
+      },
+      {
+        "id": "surf",
+        "sha256": "dc8d9e83c9ca7c276cc88d5e92928610d08dacf8b3120fdb9f2f3878873f455c",
+        "bytes": 7719075
+      }
+    ]
+  },
+  "sidebar": {
+    "src": "",
+    "poster": ""
+  }
 }

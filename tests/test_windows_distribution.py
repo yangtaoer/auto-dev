@@ -145,11 +145,14 @@ class WindowsDistributionTests(unittest.TestCase):
     def test_login_picture_is_confined_to_the_animation(self):
         ui = (ROOT / "desktop/ui/login.slint").read_text("utf8")
         self.assertNotRegex(ui, r"AI\s*生成")
-        self.assertIn("source-clip-width: root.film-ready ? 942 : 1256", ui)
-        self.assertIn(
-            "crop=1256:1080:0:0", (ROOT / "desktop/encode-motion.ps1").read_text("utf8")
-        )
-        self.assertIn(
-            "clip-path: inset(0 34.584% 0 0)",
-            (ROOT / "app/static/login-polish.css").read_text("utf8"),
-        )
+        self.assertIn("image-fit: cover", ui)
+        self.assertNotIn("source-clip-", ui)
+        self.assertNotIn("Drift", ui)
+        pack = (ROOT / "desktop/encode-motion.ps1").read_text("utf8")
+        self.assertIn("login-seasons.jpg", pack)
+        self.assertNotIn(".mp4", pack)
+        css = (ROOT / "app/static/login-polish.css").read_text("utf8")
+        self.assertIn("grid-area: 1 / 1", css)
+        self.assertIn("object-fit: cover", css)
+        self.assertIn("object-position: center", css)
+        self.assertNotIn("clip-path: inset", css)

@@ -38,7 +38,7 @@ class BrandInterfaceTests(unittest.TestCase):
                                     encoding='utf-8', timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_login_reuses_delivery_film_and_sidebar_stays_reserved(self):
+    def test_login_chooses_oss_film_and_sidebar_stays_reserved(self):
         config = json.loads((ROOT / 'app/static/brand-media.json').read_text('utf-8'))
         for template, slot in [('login.html', 'login'), ('index.html', 'sidebar')]:
             html = (ROOT / 'app/templates' / template).read_text('utf-8')
@@ -48,22 +48,21 @@ class BrandInterfaceTests(unittest.TestCase):
             if slot == 'login':
                 self.assertIn('login_media.src', videos[0]['src'])
                 self.assertIn('login_media.poster', videos[0]['poster'])
-                self.assertEqual(videos[0]['preload'], 'auto')
+                self.assertEqual(videos[0]['preload'], 'none')
             else:
                 self.assertFalse(videos[0].get('src'))
                 self.assertFalse(videos[0].get('poster'))
             self.assertIn('muted', videos[0])
             self.assertIn('playsinline', videos[0])
         self.assertEqual(config['sidebar'], {'src': '', 'poster': ''})
-        self.assertEqual(config['login']['layout'], 'delivery-line')
-        self.assertEqual(config['login']['src'], '/static/media/login-delivery-line.mp4')
-        for key in ['src', 'poster']:
-            self.assertTrue((ROOT / 'app' / config['login'][key].lstrip('/')).is_file())
+        self.assertEqual(config['login']['layout'], 'split')
+        self.assertEqual({c['id'] for c in config['login']['clips']}, {'seasons', 'surf'})
+        for clip in config['login']['clips']:
+            self.assertRegex(clip['sha256'], r'^[0-9a-f]{64}$')
+            self.assertGreater(clip['bytes'], 0)
+            self.assertTrue((ROOT / f"app/static/citrus/login-{clip['id']}.jpg").is_file())
         script = (ROOT / 'app/static/brand-media.js').read_text('utf-8')
-        self.assertIn("shell.dataset.loginLayout === 'delivery-line'", script)
-        self.assertIn("!!video.getAttribute('src') && !stage?.classList.contains('film-failed') && !motion.matches", script)
-        self.assertIn("video.getAttribute('src') !== mediaURL(media.src)", script)
-        self.assertLess(script.index('\n  sync();'), script.index("fetch('/static/brand-media.json'"))
+        self.assertIn("workers.register('/login-film-sw.js', {scope:'/login'})", script)
         self.assertIn("video.addEventListener('error'", script)
         login = (ROOT / 'app/templates/login.html').read_text('utf-8')
         self.assertIn('data-film-fallback', login)
@@ -107,20 +106,26 @@ class BrandInterfaceTests(unittest.TestCase):
                     super().__init__(); self.elements = []; self.feed(text)
                 def handle_starttag(self, tag, attrs):
                     self.elements.append((tag, dict(attrs)))
+            from unittest.mock import patch
             from app.services import ui_media
-            expected = main.login_brand_media()
-            assert expected['src'] == ui_media.url('/static/media/login-delivery-line.mp4'), expected
-            assert expected['poster'] == ui_media.url('/static/media/login-delivery-line-poster.jpg'), expected
-            assert expected['layout'] == 'delivery-line', expected
             with TestClient(main.app) as client:
-                response = client.get('/login')
-            assert response.status_code == 200, response.text
+                worker = client.get('/login-film-sw.js')
+                assert worker.headers['Service-Worker-Allowed'] == '/login'
+                assert worker.headers['Cache-Control'] == 'no-cache'
+                assert worker.headers['content-type'].startswith('application/javascript')
+                with patch.object(main.secrets, 'choice', side_effect=lambda items:items[-1]):
+                    expected = main.login_brand_media()
+                    response = client.get('/login')
+                assert response.status_code == 200 and response.headers['cache-control']=='no-store'
+                assert expected['src'].startswith(ui_media.bundle()['origin']+'/autodev-static/v1/login/surf.')
+                assert expected['poster'].startswith('/static/citrus/login-surf.jpg')
+                assert client.get(expected['poster']).status_code == 200
             elements = Elements(response.text).elements
             video = next(attrs for tag, attrs in elements if tag == 'video')
             shell = next(attrs for tag, attrs in elements if attrs.get('class') == 'login-shell')
-            assert video['src'] == expected['src'], video
+            assert video['src'] == expected['src'] and '?' not in video['src'], video
             assert video['poster'] == expected['poster'], video
-            assert video['preload'] == 'auto', video
+            assert video['preload'] == 'none' and 'loop' in video and 'muted' in video, video
             assert 'hidden' not in video, video
             assert shell['data-login-layout'] == expected['layout'], shell
         ''')
@@ -134,27 +139,22 @@ class BrandInterfaceTests(unittest.TestCase):
             import app.main as main
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                media_dir = root / 'app/static/media'
+                media_dir = root / 'app/static/citrus'
                 media_dir.mkdir(parents=True)
                 config_file = root / 'app/static/brand-media.json'
-                (media_dir / 'film.mp4').write_bytes(b'test film')
-                (media_dir / 'poster.jpg').write_bytes(b'test poster')
-                valid = {'src': '/static/media/film.mp4', 'poster': '/static/media/poster.jpg',
-                         'layout': 'delivery-line'}
+                (media_dir / 'login-surf.jpg').write_bytes(b'test poster')
+                valid = {'id': 'surf', 'sha256': 'a' * 64, 'bytes': 42}
                 with patch('app.main.ROOT', root):
                     assert not main.login_brand_media()['src']
-                    for raw in ('{', '[]', 'null', '{"login": []}'):
+                    for raw in ('{', '[]', 'null', '{"login": []}', '{"login": {"clips":0}}'):
                         config_file.write_text(raw, encoding='utf-8')
                         assert not main.login_brand_media()['src'], raw
-                    config_file.write_text(json.dumps({'login': valid}), encoding='utf-8')
-                    assert main.login_brand_media() == valid
-                    for field in ('src', 'poster'):
-                        for unsafe in ('https://example.com/film.mp4', '/static/media/../film.mp4',
-                                       '/static/media/%2e%2e/film.mp4', '/static/brand/favicon.ico',
-                                       '/static/media/missing.mp4', '/static/media/', 123, None):
-                            config_file.write_text(json.dumps({'login': {**valid, field: unsafe}}), encoding='utf-8')
-                            result = main.login_brand_media()
-                            assert not result[field], (field, unsafe, result)
+                    for clip in [None, {}, {'src':'https://example.com/film.mp4'},
+                                 {**valid,'id':'../surf'}, {**valid,'id':'seasons'},
+                                 {**valid,'sha256':None}, {**valid,'sha256':'../unsafe'}, valid]:
+                        config_file.write_text(json.dumps({'login':{'layout':'split','clips':[clip]}}))
+                        result = main.login_brand_media()
+                        assert bool(result['src']) == (clip==valid), (clip,result)
         ''')
 
     def test_theme_precedes_page_refinements_and_character_engine_precedes_scene(self):

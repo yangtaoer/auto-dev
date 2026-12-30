@@ -158,7 +158,7 @@ impl Surface {
         placement: &std::path::Path,
     ) -> Result<(Id, Self), String> {
         let ui = Desk::new().map_err(|e| e.to_string())?;
-        let clock = motion::Clock::default();
+        let clock = motion::Clock::new(placement.with_file_name("LoginFilms"));
         stage::bind(&ui, clock.actor.body.clone());
         pickers::bind(&ui);
         ui.global::<Studio>().on_writing(|text, prefix, elapsed| {
@@ -1497,7 +1497,7 @@ impl App {
         }
         let frame_time = Instant::now();
         for (&id, w) in &mut self.windows {
-            w.clock.advance(&w.ui, frame_time, self.prefs.motion());
+            w.clock.advance(&w.ui, frame_time, self.prefs.motion(), &self.runtime);
             if !w.hooked
                 && let Some(hwnd) = shell::handle(w.ui.window())
             {

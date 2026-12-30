@@ -2683,7 +2683,7 @@ else:
     def test_login_reuses_configured_film_without_exposing_demo_accounts(self) -> None:
         login_template = Path("app/templates/login.html").read_text(encoding="utf-8")
         self.assertIn('class="login-film-video"', login_template)
-        for attribute in ("muted", "loop", "playsinline", 'preload="auto"'):
+        for attribute in ("muted", "loop", "playsinline", 'preload="none"'):
             self.assertIn(attribute, login_template)
         self.assertIn('src="{{ login_media.src }}"', login_template)
         self.assertIn('poster="{{ login_media.poster }}"', login_template)
@@ -2692,11 +2692,10 @@ else:
         media_script = Path("app/static/brand-media.js").read_text(encoding="utf-8")
         self.assertIn("prefers-reduced-motion: reduce", media_script)
         self.assertIn("connection?.saveData", media_script)
-        self.assertEqual(json.loads(Path("app/static/brand-media.json").read_text(encoding="utf-8")),
-                         {"login": {"src": "/static/media/login-delivery-line.mp4",
-                                    "poster": "/static/media/login-delivery-line-poster.jpg",
-                                    "layout": "delivery-line"},
-                          "sidebar": {"src": "", "poster": ""}})
+        media = json.loads(Path("app/static/brand-media.json").read_text(encoding="utf-8"))
+        self.assertEqual(media["login"]["layout"], "split")
+        self.assertEqual(len(media["login"]["clips"]), 2)
+        self.assertEqual(media["sidebar"], {"src": "", "poster": ""})
         self.assertNotIn("demo-credential", login_template)
         self.assertNotIn("login-entry-heading", login_template)
         self.assertIn("进入工作台", login_template)
@@ -2715,15 +2714,10 @@ else:
         self.assertIn("left: calc(66.667% - 8px)", editorial_styles)
         self.assertIn("left: calc(100% - 12px)", editorial_styles)
 
-        media_root = Path("app/static/media")
-        for name in (
-            "login-delivery-line.webm",
-            "login-delivery-line.mp4",
-            "login-delivery-line-poster.jpg",
-        ):
-            asset = media_root / name
-            self.assertTrue(asset.is_file(), name)
-            self.assertGreater(asset.stat().st_size, 50_000, name)
+        for clip in media["login"]["clips"]:
+            self.assertTrue(Path(f"app/static/citrus/login-{clip['id']}.jpg").is_file())
+        self.assertFalse(list(Path("app/static/media").glob("login-*.mp4")))
+        self.assertFalse(list(Path("app/static/media").glob("login-*.webm")))
 
     def test_pipeline_step_keeps_first_start_and_exposes_duration(self) -> None:
         project_id = self.create_project("test-step-timing", "local_package")

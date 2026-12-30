@@ -1,11 +1,10 @@
-import {Drift, TravelingLight} from "effects.slint";
+import {TravelingLight} from "effects.slint";
 import { Label, Symbol, Studio, Pill, Input, Tick, BrandMark } from "design.slint";
 
 export component Login inherits Rectangle {
     in property <image> film;
     in property <bool> film-ready;
-    in property <float> clock;
-    in property <bool> play-motion;
+    in property <bool> surf;
     in property <string> version;
     in property <bool> busy;
     in property <string> message;
@@ -17,24 +16,12 @@ export component Login inherits Rectangle {
         x: 0; width: root.width; height: root.height;
         Rectangle {
             clip: true;
-            background: #9f4327;
+            background: #e7eee1;
             Image {
-                source: root.film-ready ? root.film : @image-url("delivery-line.jpg");
-                source-clip-width: root.film-ready ? 942 : 1256; source-clip-height: root.film-ready ? 810 : 1080;
+                source: root.film-ready ? root.film : root.surf ?
+                    @image-url("../../app/static/citrus/login-surf.jpg") :
+                    @image-url("../../app/static/citrus/login-seasons.jpg");
                 width: parent.width; height: parent.height; image-fit: cover;
-            }
-            Rectangle { background: @linear-gradient(180deg, #441c0c0f 0%, #260e0300 56%, #36170b80 100%); }
-            if root.visible && root.play-motion:Drift{count:11;seed:14;bright:true;opacity:0.62;pigment:#fffaca;}
-            HorizontalLayout {
-                x: 34px; width: parent.width - 68px; y: parent.height - 57px; height: 20px;
-                alignment: start; spacing: 12px;
-                for caption[i] in ["需求", "研发", "构建", "交付"]: HorizontalLayout {
-                    spacing: 12px;
-                    if i != 0: Rectangle { y: 10px; height: 1px; width: root.width > 1050px ? 46px : 22px; background: #ffffff8c;
-                        TravelingLight{height:2px;tint:white;seed:i;rate:0.51;}
-                    }
-                    Label { text: caption; font-size: 13px; color: white; font-weight: 600; }
-                }
             }
         }
         Rectangle {

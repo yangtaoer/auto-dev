@@ -367,9 +367,9 @@ html{background:var(--skin-surface-alt,#f4f4ec)}
 .mint-ui .login-panel-logo strong{font:800 clamp(35px,3.6vw,54px)/1 Bahnschrift,var(--sans);letter-spacing:-.065em;color:var(--skin-ink,#082c30);white-space:nowrap;max-width:none}
 .mint-ui .login-panel-logo strong span{color:inherit}
 .login-panel-tagline{display:none;margin:15px 0 0;padding-top:20px;border-top:1px solid var(--skin-line,#dce5d6);font:600 clamp(19px,1.5vw,28px)/1.45 var(--display);color:var(--skin-muted,#395851);letter-spacing:.03em}
-.mint-ui .login-shell[data-login-layout=delivery-line]{grid-template-columns:minmax(0,1.85fr) minmax(380px,1fr)}
-.mint-ui .login-shell[data-login-layout=delivery-line] .login-panel-tagline{display:block}
-.mint-ui .login-shell[data-login-layout=delivery-line] .login-panel-brand{margin-bottom:clamp(28px,5vh,54px)}
+.mint-ui .login-shell[data-login-layout=split]{grid-template-columns:minmax(0,1.85fr) minmax(380px,1fr)}
+.mint-ui .login-shell[data-login-layout=split] .login-panel-tagline{display:block}
+.mint-ui .login-shell[data-login-layout=split] .login-panel-brand{margin-bottom:clamp(28px,5vh,54px)}
 .mint-ui .login-panel .form-stack{display:grid;gap:25px;padding:0;margin:0;border:0}
 .mint-ui .login-panel .form-stack label{display:grid;gap:10px}
 .mint-ui .login-panel .form-stack label>span{font-size:15px;color:var(--skin-ink,#163b40);font-weight:600}
@@ -762,6 +762,6 @@ html{background:var(--skin-surface-alt,#f4f4ec)}
 /* The existing film contains its own character. Keep that stage unobstructed and
    retain an opaque form even during authentication; fallback artwork is restored
    by brand-media when the film cannot play or reduced motion is enabled. */
-@media(max-width:1050px){.mint-ui .login-shell[data-login-layout=delivery-line]{grid-template-columns:minmax(0,1.45fr) minmax(340px,1fr)}}
-@media(max-width:650px){.mint-ui .login-shell[data-login-layout=delivery-line]{grid-template-columns:1fr}.login-panel-tagline{font-size:22px}}
-@media(max-height:670px){.mint-ui .login-shell[data-login-layout=delivery-line] .login-panel-brand{margin-bottom:24px}.login-panel-tagline{margin-top:6px;padding-top:12px;font-size:19px}}
+@media(max-width:1050px){.mint-ui .login-shell[data-login-layout=split]{grid-template-columns:minmax(0,1.45fr) minmax(340px,1fr)}}
+@media(max-width:650px){.mint-ui .login-shell[data-login-layout=split]{grid-template-columns:1fr}.login-panel-tagline{font-size:22px}}
+@media(max-height:670px){.mint-ui .login-shell[data-login-layout=split] .login-panel-brand{margin-bottom:24px}.login-panel-tagline{margin-top:6px;padding-top:12px;font-size:19px}}

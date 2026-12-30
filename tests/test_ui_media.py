@@ -33,7 +33,7 @@ from app.services import ui_media
         self.check('''
         manifest=json.loads(ui_media.MANIFEST.read_text('utf-8'))
         bundle=ui_media.bundle()
-        assert len(bundle['assets'])==len(manifest['assets'])==31
+        assert len(bundle['assets'])==len(manifest['assets'])==28
         for source,entry in manifest['assets'].items():
             assert ui_media.is_media_path(source)
             assert entry['source_sha256']==hashlib.sha256((ui_media.ROOT/'app'/source.lstrip('/')).read_bytes()).hexdigest()
@@ -76,7 +76,8 @@ from app.services import ui_media
         with patch.object(ui_media,'settings',replace(ui_media.settings,ui_media_enabled=False)):
             ui_media.bundle.cache_clear()
             assert ui_media.bundle()=={'origin':'','assets':{}}
-            assert ui_media.url('/static/media/login-delivery-line.mp4')=='/static/media/login-delivery-line.mp4'
+            from app.main import login_brand_media
+            assert not login_brand_media()['src'] and login_brand_media()['poster']
         ''')
 
     def test_login_and_home_first_response_use_oss_without_client_local_reset(self):
@@ -88,11 +89,18 @@ from app.services import ui_media
         class Elements(HTMLParser):
             def __init__(self,text):super().__init__();self.elements=[];self.feed(text)
             def handle_starttag(self,tag,attrs):self.elements.append((tag,dict(attrs)))
-        media=login_brand_media();assert media['src'].startswith(ui_media.bundle()['origin'])
         with TestClient(app) as client:
-            page=client.get('/login');assert page.status_code==200
-            video=next(attrs for tag,attrs in Elements(page.text).elements if tag=='video')
-            assert video['src']==media['src'] and video['poster']==media['poster']
+            def draw(choices):
+                return choices[next(order)]
+            order=iter([0,1,1,0])
+            with patch('app.main.secrets.choice',side_effect=draw) as select:
+                for name in ['seasons','surf','surf','seasons']:
+                    page=client.get('/login');assert page.status_code==200
+                    video=next(attrs for tag,attrs in Elements(page.text).elements if tag=='video')
+                    assert video['src'].startswith(ui_media.bundle()['origin']+'/autodev-static/v1/login/'+name+'.')
+                    assert video['poster'].startswith('/static/citrus/login-'+name+'.jpg')
+                    assert page.text.count('.mp4') == 1
+                assert select.call_count==4
             assert 'rel="preconnect"' in page.text and 'AutoDevMedia' not in page.text
             assert 'window.__MEDIA_ASSETS__=' in page.text and '/static/media-assets.js' in page.text
             assert 'AccessKeyId' not in page.text and 'Signature=' not in page.text

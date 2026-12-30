@@ -96,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.122",
+    version="1.0-Beta.123",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -882,27 +882,37 @@ def request_deep_link(request: Request) -> str:
 
 
 def login_brand_media() -> dict[str, str]:
-    """Put the configured local film in the first response, without a layout flash."""
+    """Pick once per no-store login document. Only the poster ships with the app."""
     empty = {"src": "", "poster": "", "layout": ""}
     try:
         config = json.loads((ROOT / "app/static/brand-media.json").read_text(encoding="utf-8"))
-        media = config.get("login", {})
-        if not isinstance(media, dict):
+        media = config["login"]
+        clips = media["clips"]
+        if media.get("layout") != "split" or not isinstance(clips, list):
             return empty
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, KeyError, TypeError):
         return empty
 
-    def local_file(value: Any) -> str:
-        if not isinstance(value, str) or not re.fullmatch(r"/static/media/[\w./-]+", value) or ".." in value:
-            return ""
-        path = ROOT / "app" / value.lstrip("/")
-        return ui_media.url(value) if path.is_file() else ""
+    choices = []
+    origin = ui_media.bundle()["origin"]
+    for clip in clips:
+        if not isinstance(clip, dict) or clip.get("id") not in ("seasons", "surf"):
+            continue
+        name, digest = clip["id"], clip.get("sha256")
+        poster = f"/static/citrus/login-{name}.jpg"
+        if (not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                or not (ROOT / "app" / poster.lstrip("/")).is_file()):
+            continue
+        # Stable, unsigned OSS keys let the browser reuse cached byte ranges.
+        src = f"{origin}/autodev-static/v1/login/{name}.{digest[:20]}.mp4" if origin else ""
+        choices.append({"src": src, "poster": f"{poster}?v={settings.runner_version}", "layout": "split"})
+    return secrets.choice(choices) if choices else empty
 
-    return {
-        "src": local_file(media.get("src")),
-        "poster": local_file(media.get("poster")),
-        "layout": "delivery-line" if media.get("layout") == "delivery-line" else "",
-    }
+
+@app.get("/login-film-sw.js", include_in_schema=False)
+def login_film_worker():
+    return FileResponse(ROOT / "app/static/login-film-sw.js", media_type="application/javascript",
+                        headers={"Service-Worker-Allowed": "/login", "Cache-Control": "no-cache"})
 
 
 @app.get("/login", response_class=HTMLResponse)

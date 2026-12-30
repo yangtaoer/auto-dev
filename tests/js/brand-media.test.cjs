@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const FILM = '/static/media/login-delivery-line.mp4';
-const POSTER = '/static/media/login-delivery-line-poster.jpg';
+const FILM = '/static/media/fixture.mp4';
+const POSTER = '/static/media/fixture-poster.jpg';
 const script = new vm.Script(fs.readFileSync(path.join(__dirname, '../../app/static/brand-media.js'), 'utf8'), {
   filename: 'brand-media.js',
 });
@@ -40,12 +40,14 @@ function classList() {
   };
 }
 
-function mediaHarness({src = FILM, poster = POSTER, fallbackHidden = true, loginLayout = 'delivery-line',
+function mediaHarness({src = FILM, poster = POSTER, fallbackHidden = true, loginLayout = 'delivery-line', serviceWorker, small = false,
   readyState = 0, hidden = false, reduced = false, saveData = false, rejectPlay = false, withVideo = true, assets = {}, earlyError = false} = {}) {
   const document = new EventTarget();
   document.hidden = hidden;
   const motion = new EventTarget();
   motion.matches = reduced;
+  const narrow = new EventTarget();
+  narrow.matches = small;
   const connection = new EventTarget();
   connection.saveData = saveData;
   const window = new EventTarget();
@@ -78,12 +80,13 @@ function mediaHarness({src = FILM, poster = POSTER, fallbackHidden = true, login
   const fetchCalls = [];
   script.runInNewContext({
     __MEDIA_ASSETS__: {assets}, AutoDevMedia: {url:source=>assets[source]||source,fail:source=>delete assets[source]},
-    document, navigator: {connection}, matchMedia: () => motion,
+    document, navigator: {connection, serviceWorker}, setTimeout,
+    matchMedia: query => query.includes('max-width') ? narrow : motion,
     fetch(url, options) { fetchCalls.push({url, options}); return response; },
     addEventListener: window.addEventListener.bind(window),
   });
   return {
-    video, stage, fallback, shell, document, motion, connection, window, fetchCalls,
+    video, stage, fallback, shell, document, motion, narrow, connection, window, fetchCalls,
     async resolveConfig(config = {login: {src: FILM, poster: POSTER, layout: 'delivery-line'}}) {
       resolveFetch({ok: true, json: () => Promise.resolve(config)});
       await flush();
@@ -91,6 +94,31 @@ function mediaHarness({src = FILM, poster = POSTER, fallbackHidden = true, login
     async rejectConfig() { rejectFetch(new Error('Configuration unavailable')); await flush(); },
   };
 }
+
+test('split login plays just the server pick, keeps the poster on failure, and never tries the server for bytes', async () => {
+  const src = 'https://example.oss-cn-chengdu.aliyuncs.com/autodev-static/v1/login/surf.hash.mp4';
+  const {video, stage, fallback, fetchCalls, narrow} = mediaHarness({
+    loginLayout:'split', src, assets:{[FILM]:src}, small:true
+  });
+  assert.equal(video.playCalls, 0);
+  narrow.matches = false;
+  narrow.dispatch('change');
+  assert.equal(video.playing, true);
+  video.dispatch('loadeddata');
+  video.dispatch('error');
+  assert.equal(stage.classList.contains('film-failed'), true);
+  assert.equal(fallback.hidden, true);
+  assert.deepEqual(video.sourceWrites, []);
+  assert.deepEqual(fetchCalls, []);
+});
+
+test('denied worker registration still plays the selected video directly', async () => {
+  const serviceWorker = {register: async () => { throw Error('storage disabled'); }};
+  const {video} = mediaHarness({loginLayout:'split', serviceWorker});
+  await flush();
+  assert.equal(video.playing, true);
+  assert.deepEqual(video.sourceWrites, []);
+});
 
 test('SSR film hides the fallback before loadeddata and an unchanged config does not restart it', async () => {
   const {video, stage, fallback, resolveConfig} = mediaHarness({fallbackHidden: false});
