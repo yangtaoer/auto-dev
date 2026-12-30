@@ -10,13 +10,13 @@ export component Miniature inherits Rectangle {
     in property <float> offset;
     private property <bool> live:!still && Studio.has-atlas && Studio.moving && root.scene==Studio.scene;
     private property <int> frame:mod(floor((clock+offset)*20),48);
-    private property <bool> realtime:Studio.expanded && Studio.ready && !still && scene==Studio.subject;
+    private property <bool> realtime:Studio.ready && !still && scene==Studio.subject;
     if root.realtime:Image{
         width:parent.width;height:parent.height;
         source:Studio.model;image-fit:contain;
     }
     if !root.realtime:Image {
-        source:root.live ? Studio.atlas : @image-url("miniatures.webp");
+        source:root.live ? Studio.atlas : @image-url("../../app/static/desktop-scenes/miniatures.webp");
         source-clip-x:(root.live ? mod(root.frame,8) : mod(root.scene,5))*264;
         source-clip-y:(root.live ? floor(root.frame/8) : floor(root.scene/5))*240;
         source-clip-width:264;source-clip-height:240;
@@ -43,8 +43,7 @@ export component Sweep inherits Rectangle {
     }
 }
 
-// The rail is a single, transparent actor. Keep the same silhouette during
-// GL initialization, in the theme studio and on software-only displays.
+// Gallery, theatre and rail share the same 3D exhibit and 8-by-6 fallback atlas.
 export component Companion inherits Rectangle {
     in property <string> label;
     callback activate();
@@ -58,23 +57,17 @@ export component Companion inherits Rectangle {
             return reject;
         }
     }
-    private property <bool> live: Studio.ready && !Studio.expanded;
-    private property <length> span: min(root.width,root.height);
+    private property <float> tap:!Studio.ready && Studio.moving ? clamp(Studio.age/1.5,0,1) : 1;
     clip:true;
-    if !root.live && Studio.moving: Image {
-        property <int> index:mod(floor(Studio.time*24),144);
-        source:@image-url("companion.webp");
-        source-clip-x:mod(index,12)*220; source-clip-y:floor(index/12)*200;
-        source-clip-width:220;source-clip-height:200;
-        width:root.span*1.03; height:self.width; image-fit:contain;
-    }
-    if root.live || !Studio.moving: Image {
-        source: root.live ? Studio.model : @image-url("../../app/static/citrus/rest.webp");
-        image-fit:contain;
-        width:root.span*(root.live ? 1.03 : 0.82);
-        height:self.width;
-        x:(root.width - self.width)/2;
-        y:(root.height - self.height)/2;
+    Miniature {
+        clock:Studio.time;
+        scene:Studio.scene;
+        width:min(parent.width,parent.height*1.1);
+        height:min(parent.height,self.width);
+        x:(parent.width - self.width)/2;
+        y:(parent.height - self.height)/2 - 0.055*parent.height*sin(root.tap*180deg);
+        transform-rotation: (mod(Studio.action,2)==0 ? 5deg : -5deg)*sin(360deg*root.tap);
+        transform-scale: 1+0.055*sin(180deg*root.tap);
     }
     hit:=TouchArea{
         mouse-cursor:pointer;

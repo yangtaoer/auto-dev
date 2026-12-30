@@ -64,6 +64,7 @@
         </div>
         {% include 'workspace-statistics.html' %}
         <div class="qa-top-controls">
+          {% if not mobile_workspace %}{% include 'desktop-download.html' %}{% endif %}
           {% if user.role == 'admin' and allowed(user,'qa-review') %}
           <button class="qa-control qa-review-toggle" type="button" id="qa-review-toggle" aria-expanded="false" aria-controls="qa-review">
             {{ icon('user') }} <span id="qa-review-toggle-label">问答审阅</span>

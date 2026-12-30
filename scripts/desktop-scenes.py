@@ -90,7 +90,7 @@ def pack(directory):
             }
         encode(
             work / "cover-%02d.png",
-            ROOT / "desktop/ui/miniatures.webp",
+            FOLDER / "miniatures.webp",
             "format=rgba,scale=264:240:flags=lanczos,tile=5x2:color=black@0",
         )
     MANIFEST.write_text(

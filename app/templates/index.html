@@ -65,17 +65,18 @@
         {% if allowed(user,'users') %}<button class="nav-item" data-view="users"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#user"/></svg><span>账号管理</span></button>{% endif %}
         {% if allowed(user,'models') %}<button class="nav-item" data-view="models"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg><span>研发设置</span></button>{% endif %}{% endif %}
         {% if allowed(user,'workshop') %}<button class="nav-item" data-view="workshop"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg><span>创意工坊</span></button>{% endif %}
-        {% if user.role == 'admin' %}</div></details>{% endif %}
         {% if allowed(user,'skills') %}{% if not phone_view %}<button class="nav-item" data-view="skills"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#skill"/></svg><span>技能共享</span></button>{% endif %}{% endif %}
+        {% if user.role == 'admin' %}</div></details>{% endif %}
       </nav>
       <div class="sidebar-character-stage" data-scene="editorial">
-        <button type="button" class="citrus-trigger" id="orb-activity-console" aria-expanded="false"
-                aria-controls="sidebar-task-popover" aria-haspopup="dialog" aria-label="橘皮小精灵">
-          <span id="sidebar-orb-character" class="autodev-orb orange-host">
-            <span class="orange-standin" aria-hidden="true"><span class="orange-avatar"></span></span>
-            <canvas class="autodev-orb-canvas" aria-hidden="true" hidden></canvas>
-            <svg class="autodev-orb-fallback" aria-hidden="true" hidden></svg>
-          </span>
+        <button id="sidebar-orb-character" type="button" class="citrus-trigger autodev-orb orange-host" aria-label="和橘皮小精灵互动">
+          <span class="orange-standin" aria-hidden="true"><span class="stage-sprite"></span></span>
+          <canvas class="autodev-orb-canvas" aria-hidden="true" hidden></canvas>
+          <svg class="autodev-orb-fallback" aria-hidden="true" hidden></svg>
+        </button>
+        <button type="button" class="citrus-tasks" id="orb-activity-console" aria-expanded="false"
+                aria-controls="sidebar-task-popover" aria-haspopup="dialog" aria-label="查看进行中的任务" hidden>
+          <span id="orb-task-count"></span>
           <span class="sr-only" id="orb-task-index"></span>
           <span class="sr-only" id="orb-current-task"></span>
           <span class="sr-only" id="orb-current-output"></span>
@@ -105,6 +106,7 @@
       <header class="topbar">
         {% include 'workspace-statistics.html' %}
         <div class="top-actions">
+          {% if not phone_view %}{% include 'desktop-download.html' %}{% endif %}
           <span class="platform-version" title="当前平台版本">V{{ app_version }}</span>
           <div class="project-guide" id="project-guide"{% if not allowed(user,'projects') %} hidden data-no-access{% endif %} tabindex="0" aria-label="悬浮查看支持项目和别名">
             <div class="project-guide-trigger"><svg class="ui-icon" aria-hidden="true"><use href="/static/editorial-icons.svg#cube"></use></svg><span>支持项目</span><b id="project-guide-count">—</b></div>
@@ -369,11 +371,11 @@
       environment: 'light',
       mode: 'manual',
       ambient: false,
-      solo: true,
+      platform: true,
       followPointer: true,
       sizePx: 180,
       state: 'curious',
-      interactive: false,
+      interactive: true,
     });
     window.sidebarCharacter = sidebarCharacter;
     const sidebarCompact = window.matchMedia('(max-width: 900px)');

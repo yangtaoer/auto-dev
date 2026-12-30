@@ -40,6 +40,20 @@ class Permissions(unittest.TestCase):
                 admin=check(root.post("/api/auth/login",json=dict(username="admin",password="admin-fixture-136")))["user"]
                 key=dict(username="pm",password="pm-fixture-136")
                 manager=check(pm.post("/api/auth/login",json=key))["user"]
+                for client,grouped in ((root,True),(pm,False)):
+                    for path in ('/', '/requirements', '/project-qa'):
+                        body=client.get(path).text
+                        nav=body.split('aria-label="工作台">',1)[1].split('</nav>',1)[0]
+                        assert nav.count('<span>技能共享</span>')==1
+                        if grouped:
+                            assert nav.count('<details')==3
+                            group=nav.split('<summary>平台管理</summary>',1)[1].split('</details>',1)[0]
+                            assert '<span>技能共享</span>' in group
+                        else:
+                            assert '<details' not in nav and '<summary' not in nav
+                        assert 'class="desktop-download" href="/official/#download"' in body
+                assert 'id="download"' in root.get('/official/').text
+                assert 'id="client-windows"' in root.get('/official/').text
                 check(phone.post("/api/mobile/login",json=key))
                 check(pc.post("/api/desktop/login",json=dict(**key,remember=True)))
                 summary=check(pc.get("/api/desktop/pulse"))["summary"]

@@ -63,6 +63,30 @@ fn detach(studio: &Studio<'_>) {
     studio.set_landscape(Image::default());
 }
 pub fn bind(ui: &Desk, actor: std::rc::Rc<std::cell::Cell<crate::companion::Body>>) {
+    let tap_window = ui.as_weak();
+    ui.global::<Studio>().on_greet(move || {
+        let Some(ui) = tap_window.upgrade() else {
+            return;
+        };
+        let studio = ui.global::<Studio>();
+        let (action, text) =
+            crate::companion::greeting(studio.get_action(), &mut rand::thread_rng());
+        let tap = studio.get_taps().wrapping_add(1);
+        studio.set_taps(tap);
+        studio.set_saying(text.into());
+        if studio.get_moving() {
+            studio.invoke_perform(action);
+        }
+        let handle = ui.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(2800), move || {
+            if let Some(ui) = handle.upgrade() {
+                let s = ui.global::<Studio>();
+                if s.get_taps() == tap {
+                    s.set_saying("".into());
+                }
+            }
+        });
+    });
     let handle = ui.as_weak();
     let mut renderer: Option<gpu::Renderer> = None;
     let mut meter = Meter::default();
@@ -121,19 +145,15 @@ pub fn bind(ui: &Desk, actor: std::rc::Rc<std::cell::Cell<crate::companion::Body
                             Default::default()
                         }
                     }),
-                    scene: if s.get_expanded() {
-                        s.get_subject().clamp(0, 9)
-                    } else {
-                        0
-                    },
+                    scene: s.get_subject().clamp(0, 9),
                     active: ui.get_stage_active(),
-                    yaw: s.get_yaw(),
-                    pitch: s.get_pitch(),
+                    yaw: if s.get_expanded() { s.get_yaw() } else { 0. },
+                    pitch: if s.get_expanded() { s.get_pitch() } else { 0. },
                     gaze: if moving { s.get_gaze() } else { 0. },
                     tilt: if moving { s.get_tilt() } else { 0. },
                     action: s.get_action(),
                     age: if moving { s.get_age().min(9.) } else { 9. },
-                    zoom: s.get_zoom(),
+                    zoom: if s.get_expanded() { s.get_zoom() } else { 0. },
                     wide: ui.get_stage_width(),
                 };
                 if !r.draw(frame) {

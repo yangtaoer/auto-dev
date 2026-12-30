@@ -412,6 +412,26 @@
 
     _onInteract() {
       if (this.manualPaused) return;
+      if (this.options?.platform) {
+        const replies = [
+          ['转个圈，换个思路！', '猜猜我能转几圈？', '叶子要被我转飞啦！'],
+          ['跟我一起摇摆吧！', '左一步，右一步～', '今天的节奏刚刚好！'],
+          ['起飞，看看远处！', '跳一下，松松肩。', '我能碰到小飞船吗？'],
+          ['嗨，今天也见面啦！', '等你来打招呼呢。', '击个掌，搭档！'],
+          ['让我也瞧一瞧。', '你发现什么新点子啦？', '咦，是谁在叫我？'],
+        ];
+        const options = replies.map((_, i) => i + 1).filter(i => i !== this.tapCycle);
+        this.tapCycle = options[Math.floor(Math.random() * options.length)];
+        const lines = replies[this.tapCycle - 1];
+        this._showWhisper(lines[Math.floor(Math.random() * lines.length)]);
+        if (!this.reducedMotion && !this.scene?.react('tap',this.tapCycle)) {
+          const fallback = this.root.querySelector('.stage-sprite');
+          const turn = this.tapCycle % 2 ? -6 : 6;
+          fallback?.animate?.([{transform:'none'}, {transform:`translateY(-6%) rotate(${turn}deg)`},
+            {transform:'none'}], {duration:520, easing:'ease-in-out'});
+        }
+        return;
+      }
       const reactions = [
         ['playful', () => this.motionDriver?.bounceOnce()],
         ['happy', () => this.motionDriver?.spinOnce(.72)],
@@ -455,7 +475,7 @@
     _markReaction(name, duration = 900) {
       if (this.reactionClassTimer) clearTimeout(this.reactionClassTimer);
       this.root.dataset.reaction = name;
-      if (!this.options.solo && !this.reducedMotion && global.AutoDevOrbMotion) {
+      if (!this.options.platform && !this.reducedMotion && global.AutoDevOrbMotion) {
         const gesture = {tap: ['leafchase', 'slalom', 'tumble'][this.tapCycle % 3], dispatch: 'slalom', progress: 'nod', success: 'tumble', blocked: 'inspect'}[name] || 'tilt';
         this.motionClip = global.AutoDevOrbMotion.clip(gesture, performance.now(), Math.random() < .5 ? -1 : 1);
         this.root.dataset.gesture = gesture;
@@ -502,7 +522,6 @@
     }
 
     _showWhisper(message) {
-      if (this.options.solo) return;
       let whisper = this.whisper;
       if (!whisper) {
         whisper = document.createElement('span');
@@ -728,7 +747,7 @@
       const caption = activityConsole?.querySelector('.orb-presence b');
       if (activityConsole) activityConsole.dataset.state = state;
       if (caption) caption.textContent = label;
-      if (this.options.interactive) this.root.setAttribute('aria-label', `AutoDev 动态角色，当前状态：${label}。按回车可互动。`);
+      if (this.options.interactive) this.root.setAttribute('aria-label', `橘皮小精灵，${label}。按回车互动。`);
       this._schedule();
       this.scene?.invalidate();
     }

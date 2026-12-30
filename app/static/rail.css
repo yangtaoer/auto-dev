@@ -28,6 +28,14 @@ body.mint-workspace.rail-small .sidebar nav .nav-item:is(:hover,.active),.chat-r
 body.rail-small .sidebar nav .nav-item svg,.chat-rail .nav-symbol{width:21px;height:21px;display:block!important;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .chat-rail{display:flex;flex-direction:column;align-items:center;padding:15px 8px;background:var(--skin-surface-alt);border-right:1px solid var(--skin-line);gap:18px;position:fixed;inset:0 auto 0 0;z-index:6;width:68px;box-sizing:border-box}
 .chat-rail nav{overflow:auto;scrollbar-width:thin}
+.chat-rail .sidebar-nav-group {width:100%;color:var(--skin-ink)}
+.chat-rail .sidebar-nav-group:not(:has(.nav-item)),.rail-small .chat-rail summary{display:none}
+.chat-rail .sidebar-nav-group > div {display:grid;gap:4px}
+.chat-rail summary {display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;
+  padding:9px 13px;font-size:12px;color:var(--skin-muted);font-weight:600}
+.chat-rail summary::after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(-45deg)}
+.chat-rail details[open] summary::after {transform:rotate(45deg)}
+.rail-small .chat-rail .sidebar-nav-group > div {justify-content:center}
 .chat-rail ~ .qa-shell {margin-left:68px;width:calc(100% - 68px)}
 body:not(.rail-small) .chat-rail {width:184px}
 body:not(.rail-small) .chat-rail ~ .qa-shell {margin-left:184px;width:calc(100% - 184px)}

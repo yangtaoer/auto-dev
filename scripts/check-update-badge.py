@@ -44,20 +44,25 @@ def check(exe, out, folder):
         media_sha256=hashlib.sha256(film).hexdigest(),
     )
     path = folder / "sample.json"
-    path.write_text(json.dumps(meta), encoding="utf-8")
-    meta["signature"] = subprocess.check_output(
-        [
-            "pwsh.exe",
-            "-NoProfile",
-            "-NonInteractive",
-            "-File",
-            str(ROOT / "desktop/sign-update.ps1"),
-            "-Manifest",
-            str(path),
-            "-Fixture",
-        ],
-        encoding="utf-8",
-    ).strip()
+    def sign(info):
+        path.write_text(json.dumps(info), encoding="utf-8")
+        info["signature"] = subprocess.check_output(
+            [
+                "pwsh.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-File",
+                str(ROOT / "desktop/sign-update.ps1"),
+                "-Manifest",
+                str(path),
+                "-Fixture",
+            ],
+            encoding="utf-8",
+        ).strip()
+
+    current = dict(meta, version=version)
+    sign(current)
+    sign(meta)
     password = uuid4().hex
     os.environ.update(
         AUTODEV_DATA_DIR=str(folder / "db"),
@@ -83,6 +88,8 @@ def check(exe, out, folder):
     ]
     events = []
     hold = threading.Event()
+    published = threading.Event()
+    checked = threading.Event()
     scenario = "corrupt"
 
     @main.app.middleware("http")
@@ -93,8 +100,11 @@ def check(exe, out, folder):
         if p in (mirror, original, "/api/desktop/update"):
             assert not any(req.headers.get(k) for k in ("cookie", "authorization"))
         if p == "/api/desktop/update":
+            assert "no-cache" in req.headers.get("cache-control", "")
+            available = published.is_set()
+            checked.set()
             return Response(
-                json.dumps({"update": meta, "windows_oss": True}),
+                json.dumps({"update": meta if available else current, "windows_oss": True}),
                 media_type="application/json",
             )
         if p not in (mirror, original):
@@ -127,7 +137,11 @@ def check(exe, out, folder):
             appdata = folder / scenario
             appdata.mkdir()
             with suite["launch"](appdata, exe, out) as ui:
-                ui.expect("可升级至 " + target)
+                if scenario == "corrupt":
+                    assert checked.wait(10)
+                    assert not ui.has("可升级至")
+                else:
+                    ui.expect("可升级至 " + target)
                 assert not ui.has("AI 生成")
                 if scenario == "mirror":
                     ui.shot("login-offer")
@@ -135,6 +149,12 @@ def check(exe, out, folder):
                 ui.enter(1, password)
                 ui.click("进入工作台")
                 ui.expect("系统问答")
+                if scenario == "corrupt":
+                    # Publish only after the workspace is open. No restart or manual check.
+                    assert not ui.has("可升级至")
+                    published.set()
+                    wait(lambda: ui.has("可升级至 " + target), timeout=55)
+                    assert not events, "checking for a release must not start a download"
                 ui.expect("可升级至 " + target)
                 if scenario == "mirror":
                     ui.shot("toolbar")

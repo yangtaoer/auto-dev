@@ -407,6 +407,7 @@ def review(ui, role, password, ids, db, captured):
     ui.click("任务总览")
     visit("support", "支持项目", "已启用项目")
     visit("support-project", ids["project"])
+    ui.click("个人账户")
     visit("logout", "退出登录", "取消")
     ui.press_last("取消")
 

@@ -6,16 +6,16 @@ use std::{f32::consts::TAU, io::Read};
 
 pub const BONES: usize = 18;
 const MODELS: [&[u8]; 10] = [
-    include_bytes!("../../stage/mint-garden.meshz"),
-    include_bytes!("../../stage/moon-courtyard.meshz"),
-    include_bytes!("../../stage/sky-atelier.meshz"),
-    include_bytes!("../../stage/autumn-court.meshz"),
-    include_bytes!("../../stage/paper-workshop.meshz"),
-    include_bytes!("../../stage/deep-ocean.meshz"),
-    include_bytes!("../../stage/orbital-station.meshz"),
-    include_bytes!("../../stage/porcelain-studio.meshz"),
-    include_bytes!("../../stage/pixel-arcade.meshz"),
-    include_bytes!("../../stage/ink-gallery.meshz"),
+    include_bytes!("../../../app/static/desktop-scenes/models/mint-garden.meshz"),
+    include_bytes!("../../../app/static/desktop-scenes/models/moon-courtyard.meshz"),
+    include_bytes!("../../../app/static/desktop-scenes/models/sky-atelier.meshz"),
+    include_bytes!("../../../app/static/desktop-scenes/models/autumn-court.meshz"),
+    include_bytes!("../../../app/static/desktop-scenes/models/paper-workshop.meshz"),
+    include_bytes!("../../../app/static/desktop-scenes/models/deep-ocean.meshz"),
+    include_bytes!("../../../app/static/desktop-scenes/models/orbital-station.meshz"),
+    include_bytes!("../../../app/static/desktop-scenes/models/porcelain-studio.meshz"),
+    include_bytes!("../../../app/static/desktop-scenes/models/pixel-arcade.meshz"),
+    include_bytes!("../../../app/static/desktop-scenes/models/ink-gallery.meshz"),
 ];
 // All ten workshops and the sidebar use the same Citrus mesh. The workshop
 // files also contain the former actor, which must never enter a draw buffer.
@@ -63,14 +63,12 @@ fn count(p: &mut &[u8], max: usize) -> Option<usize> {
 }
 
 impl Model {
-    pub fn load(scene: i32, solo: bool) -> Option<Self> {
+    pub fn load(scene: i32) -> Option<Self> {
         let mut model = Self {
             vertices: Vec::new(),
             indices: Vec::new(),
         };
-        if !solo {
-            model.append(MODELS.get(scene as usize)?, false)?;
-        }
+        model.append(MODELS.get(scene as usize)?, false)?;
         model.append(CITRUS, true)?;
         Some(model)
     }
@@ -176,34 +174,8 @@ fn smooth(v: f32) -> f32 {
     s * s * (3. - 2. * s)
 }
 impl Frame {
-    /// Single character for the rail. Use its own close-up camera and
-    /// independent body channels, without loading the display turntable.
-    fn companion(self, b: crate::companion::Body) -> Pose {
-        let mut joints = [Mat4::IDENTITY; BONES];
-        // A small turn follows the pointer. Keep both feet planted and the
-        // silhouette clear of the navigation, even at maximum jump height.
-        let turn = at(
-            vec3(0., -0.13, 1.405),
-            Mat4::from_rotation_z(b.eyes * 0.16) * Mat4::from_rotation_x(b.nod * 0.18),
-        );
-        let lift = sample(&mut joints, b.cue, b.progress, self.t, turn);
-        let height = 1.65 + 0.46 * lift;
-        let eye = vec3(0., -8.1, height + 0.43);
-        let view = Mat4::orthographic_rh_gl(-1.48, 1.48, -1.48, 1.48, 1., 26.)
-            * Mat4::look_at_rh(eye, vec3(0., -0.13, height), Vec3::Z);
-        Pose {
-            joints: joints.map(|m| m.to_cols_array()),
-            eye,
-            view,
-            energy: lift,
-            jump: lift,
-        }
-    }
-
+    // Rails and full previews share the complete rig and its prop choreography.
     pub fn pose(self) -> Pose {
-        if let Some(actor) = self.actor {
-            return self.companion(actor);
-        }
         let Self {
             t,
             active,
@@ -216,6 +188,8 @@ impl Frame {
             zoom,
             ..
         } = self;
+        let gaze = self.actor.map_or(gaze, |a| a.eyes * 0.53);
+        let tilt = self.actor.map_or(tilt, |a| -a.nod);
         let energy = smooth(age * 7.) * (1. - smooth((age - 1.35) * 1.35));
         let spin = if action == 1 {
             smooth((age - 0.12) / 1.28) * TAU
@@ -249,7 +223,20 @@ impl Frame {
         // The exhibit retains its themed turntable, jump and props. Only the
         // character joints use the new pivot locations and expression clips.
         let cycle = t.rem_euclid(8.5);
-        if cycle < 6. {
+        let reaction = if action == 4 && age < 2.5 {
+            Some((1, age / 2.5))
+        } else if action == 5 && age < 3. {
+            Some((2, age / 3.))
+        } else if age < 3. {
+            None
+        } else {
+            self.actor
+                .filter(|a| a.cue != 0)
+                .map(|a| (a.cue, a.progress))
+        };
+        if let Some((cue, phase)) = reaction {
+            sample(&mut j, cue, phase, t, body);
+        } else if cycle < 6. {
             sample(&mut j, 0, 0., cycle, body);
         } else {
             sample(&mut j, 1, (cycle - 6.) / 2.5, t, body);
@@ -275,6 +262,20 @@ impl Frame {
         }
         j[15] = rz(-t * 0.49 + spin);
         j[16] = j[8] * at(vec3(1.29, -0.1, 1.81), rz(t * 1.84) * rx(0.3 * wave(1.46)));
+        if self.actor.is_some() {
+            // Match the desktop preview sheet framing; leave room for the
+            // flying courier and the character's highest jump.
+            let eye = vec3(0.60 * wave(1.05), -9.4, 4.4);
+            let view = Mat4::orthographic_rh_gl(-2.04, 2.04, -2.04, 2.04, 1., 26.)
+                * Mat4::look_at_rh(eye, vec3(0., 0., 1.41 + energy * 0.12), Vec3::Z);
+            return Pose {
+                joints: j.map(|m| m.to_cols_array()),
+                eye,
+                view,
+                energy,
+                jump,
+            };
+        }
         let angle = yaw + 0.235 * wave(0.71) - 0.31 * fly * step;
         let elevation = (0.30 + pitch + 0.04 * wave(1.19) + fly * 0.15).clamp(-0.045, 1.08);
         let target = vec3(0., 0., 1.34 + 0.146 * energy);
@@ -302,7 +303,7 @@ mod tests {
     #[test]
     fn every_embedded_scene_is_a_complete_articulated_model() {
         for n in 0..10 {
-            let m = Model::load(n, false).unwrap();
+            let m = Model::load(n).unwrap();
             let mut present = [false; BONES];
             for v in &m.vertices {
                 assert!(v.iter().all(|c| c.is_finite()));
@@ -318,32 +319,43 @@ mod tests {
                 assert!(present[i], "scene {n} joint {i}");
             }
         }
-        assert!(Model::load(10, false).is_none());
+        assert!(Model::load(10).is_none());
     }
 
     #[test]
-    fn rail_uses_only_character_geometry() {
-        let model = Model::load(0, true).unwrap();
-        assert!(
-            model
-                .vertices
-                .iter()
-                .all(|v| matches!(v[12] as u8, 1..=6 | 10 | 11 | 17))
-        );
-        assert!(model.vertices.iter().any(|v| v[13] > 0.));
-        assert!(
-            model
-                .indices
-                .iter()
-                .all(|n| (*n as usize) < model.vertices.len())
-        );
+    fn rail_and_preview_use_the_same_moving_platform() {
+        for scene in 0..10 {
+            let preview = Frame {
+                scene,
+                t: 1.7,
+                age: 9.,
+                ..Default::default()
+            };
+            let rail = Frame {
+                actor: Some(Default::default()),
+                ..preview
+            };
+            assert_eq!(rail.pose().joints, preview.pose().joints);
+            let model = Model::load(scene).unwrap();
+            assert!(model.vertices.iter().any(|v| v[12] == 7.));
+            assert!(
+                model
+                    .indices
+                    .iter()
+                    .all(|&n| (n as usize) < model.vertices.len())
+            );
+        }
     }
     #[test]
     fn citrus_replaces_all_old_character_joints_and_loops() {
-        let actor = Model::load(0, true).unwrap();
+        let mut actor = Model {
+            vertices: vec![],
+            indices: vec![],
+        };
+        actor.append(CITRUS, true).unwrap();
         assert!(actor.vertices.iter().all(|v| v[13] >= 2.));
         for id in 0..10 {
-            let scene = Model::load(id, false).unwrap();
+            let scene = Model::load(id).unwrap();
             let selected: Vec<_> = scene
                 .vertices
                 .into_iter()

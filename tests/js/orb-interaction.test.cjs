@@ -80,3 +80,26 @@ test('repeated running-state polling does not reset animation timing or render s
   orb.setRunning(false);
   assert.equal(invalidations(), 2);
 });
+
+test('the mascot answers each press, never repeating the last gesture or phrase', () => {
+  const {orb} = character();
+  orb.options = {platform:true};
+  let priorAction=0, priorText='', actions=0, replies=0;
+  orb.scene.react=(event, action)=>{
+    assert.equal(event,'tap');
+    assert.ok(action>=1 && action<=5 && action!==priorAction);
+    priorAction=action; actions++;
+    return true;
+  };
+  orb._showWhisper=text=>{
+    assert.ok(text && text!==priorText);
+    priorText=text; replies++;
+  };
+  for(let n=0;n<20;n++) orb._onInteract();
+  orb.reducedMotion=true;
+  orb._onInteract();
+  assert.equal(actions,20);
+  assert.equal(replies,21);
+  assert.equal(orb.state,'working');
+  assert.equal(orb.gardenSuccessToken,7);
+});

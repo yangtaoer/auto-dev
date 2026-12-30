@@ -1,6 +1,6 @@
 const USER = window.__USER__;
 const phoneView = document.body.dataset.phoneView;
-const state = { projects: [], projectGuideSignature:'', users: [], notificationUsers:[], analytics:null, dashboard: {active:[],recent:[],counts:{},runners:[],stats:{}}, recentFilters:{keyword:'',project_key:'',status:''}, records:{items:[],page:1,pageSize:10,total:0,totalPages:1,filters:{keyword:'',task_type:'',project_key:'',status:'',requester_id:'',date_from:'',date_to:''}}, selectedRequest:null, selectedTerminal:false, selectedIntake:null, routingGeneration:0, continuationDrafts:new Map(), orbExperience:{initialized:false,runs:new Map(),pending:[],detailSteps:new Map(),activitySignature:'',activityIndex:0,activityTimer:null}, live:{requestId:null,watcherId:null,cursor:0,generation:0,timer:null} };
+const state = { projects: [], projectGuideSignature:'', users: [], notificationUsers:[], analytics:null, dashboard: {active:[],recent:[],counts:{},runners:[],stats:{}}, recentFilters:{keyword:'',project_key:'',status:''}, records:{items:[],page:1,pageSize:10,total:0,totalPages:1,filters:{keyword:'',task_type:'',project_key:'',status:'',requester_id:'',date_from:'',date_to:''}}, selectedRequest:null, selectedTerminal:false, selectedIntake:null, routingGeneration:0, continuationDrafts:new Map(), orbExperience:{initialized:false,runs:new Map(),pending:[],detailSteps:new Map(),activitySignature:'',activityIndex:0}, live:{requestId:null,watcherId:null,cursor:0,generation:0,timer:null} };
 const MODE = {
   routing:['自动识别中','正在读取 TFS 需求并识别项目与交付策略。'],
   local_package:['本地打包交付','提交到最新目标分支后构建，交付业务系统包；SQL 和必要配置有变更时自动随附。'],
@@ -323,8 +323,9 @@ const ORB_RUNNING_STATUSES=new Set(['routing','validating','developing','submitt
 function renderSidebarOrbActivity(activeRuns){
   const panel=document.querySelector('#orb-activity-console'),task=document.querySelector('#orb-current-task'),output=document.querySelector('#orb-current-output'),counter=document.querySelector('#orb-task-index');if(!panel||!task||!output||!counter)return;
   const runs=(activeRuns||[]).filter(Boolean),experience=state.orbExperience,signature=runs.map(activeRunKey).join('|');
-  panel.setAttribute('aria-label',runs.length ? '橘皮小精灵，查看进行中的任务（'+runs.length+'）' : '橘皮小精灵，打个招呼');
-  panel.setAttribute('aria-haspopup',runs.length ? 'dialog' : 'false');
+  panel.hidden=!runs.length;
+  panel.setAttribute('aria-label','查看进行中的任务（'+runs.length+'）');
+  panel.querySelector('#orb-task-count').textContent='任务 '+runs.length;
   const expanded=panel.getAttribute('aria-expanded')==='true';
   if(signature!==experience.activitySignature){experience.activitySignature=signature;experience.activityIndex=0}else if(runs.length>1&&!expanded&&!panel.matches(':hover,:focus-within'))experience.activityIndex=(experience.activityIndex+1)%runs.length;
   if(expanded&&runs.length)renderSidebarTaskList();
@@ -1383,10 +1384,7 @@ function closeModals(){document.querySelectorAll('.modal-backdrop').forEach(x=>x
 
 document.querySelectorAll('.nav-item[data-view]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.view));
 document.querySelectorAll('[data-view-link]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.viewLink));
-document.querySelector('#orb-activity-console').addEventListener('click',()=>{
-  if(state.dashboard.active.length) toggleSidebarTasks();
-  else window.sidebarCharacter?.scene?.react('tap');
-});
+document.querySelector('#orb-activity-console').addEventListener('click',toggleSidebarTasks);
 document.querySelector('#close-sidebar-tasks').addEventListener('click',()=>closeSidebarTasks());
 document.querySelector('#sidebar-task-popover').addEventListener('keydown',event=>{
   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeSidebarTasks();return}

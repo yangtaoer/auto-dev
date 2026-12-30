@@ -32,17 +32,18 @@ def main():
                 await AutoDevOrbScene.prepare();
                 document.body.innerHTML='<div class="sidebar-character-stage"><div id="orange" style="width:220px;height:200px"></div></div>';
                 const scene = new AutoDevOrbScene({
-                    root:document.querySelector('#orange'), options:{solo:true},
+                    root:document.querySelector('#orange'), options:{platform:true},
                     pointer:{targetX:0,targetY:0,near:false},setVisible(){},state:'idle'
                 });
+                await scene.platformReady;
+                if(!scene.platform.joints)throw new Error('No platform loaded');
                 cancelAnimationFrame(scene.frame);
                 const sheet=document.createElement('canvas');
                 sheet.width=12*220; sheet.height=12*200;
                 const context=sheet.getContext('2d');
                 // Six-second Idle loop at 24 fps, without a separate habitat.
                 for(let i=0;i<144;i++){
-                    scene.companion.mixer.setTime(i/24);
-                    scene.present();
+                    scene.platform.draw(i ? 1000/24 : 0);
                     context.drawImage(scene.canvas,(i%12)*220,Math.floor(i/12)*200,220,200);
                 }
                 scene.destroy();

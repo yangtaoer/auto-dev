@@ -1,7 +1,16 @@
-import {AppearanceSession,DEFAULT_APPEARANCE,normalizeAppearance,selectedTheme} from './theme-core.js?v=1.0-Beta.123';
+import {AppearanceSession,DEFAULT_APPEARANCE,normalizeAppearance,selectedTheme,platformFor} from './theme-core.js?v=1.0-Beta.124';
 
 const root=document.documentElement,trigger=document.getElementById('open-appearance');
 const authenticated=Boolean(window.__USER__?.id);
+function showPlatform(theme) {
+  const stage = document.querySelector('#sidebar-orb-character .stage-sprite');
+  if (stage) stage.style.cssText = platformFor(theme).style;
+}
+function miniature(theme) {
+  const {key, style} = platformFor(theme);
+  return `<span class="stage-sprite" aria-hidden="true" data-platform="${key}" style="${style}"></span>`;
+}
+showPlatform(window.__THEME__);
 let dialog,session,themes=[],returnFocus=null,appliedTokenKeys=[],backgroundProbe=null;
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function apply(appearance,theme){
@@ -21,6 +30,7 @@ function apply(appearance,theme){
   }
   appliedTokenKeys=Object.keys(theme.tokens);
   window.__THEME__=theme;
+  showPlatform(theme);
   const name=document.getElementById('appearance-current-name');if(name)name.textContent=theme.name;
   const edition=document.getElementById('sidebar-theme-name');if(edition)edition.textContent=theme.name;
   const creator=document.getElementById('sidebar-theme-author');if(creator){creator.hidden=!(theme.is_custom&&theme.is_public);creator.textContent=creator.hidden?'':'由 '+(theme.author||'平台用户')+' 创作';}
@@ -59,7 +69,7 @@ function installGalleryTabs(){
 }
 function makeDialog(){
   dialog=document.createElement('dialog');dialog.className='appearance-dialog';dialog.setAttribute('aria-labelledby','appearance-title');
-  dialog.innerHTML=`<form method="dialog" class="appearance-form"><header><div><p class="appearance-kicker">YOUR WORKSPACE / PERSONAL APPEARANCE</p><h2 id="appearance-title">让工作台，像你喜欢的样子。</h2><p>${authenticated?'选择后绑定当前账号，换浏览器登录也会保留。':'登录页选择仅保存在当前浏览器，登录后恢复账号主题。'}</p></div><button type="button" class="appearance-close" data-appearance-cancel aria-label="关闭外观设置">×</button></header><div class="appearance-scroll"><div class="appearance-gallery">${themes.map(t=>`<button type="button" class="theme-choice" data-theme-choice="${escape(t.id)}" aria-pressed="false"><span class="theme-preview"><img src="${escape(window.AutoDevMedia?.url(t.preview)||t.preview)}" data-media-source="${escape(t.preview)}" alt="${escape(t.name)}工作台设计" loading="lazy" decoding="async" width="1672" height="940"><span class="theme-check" aria-hidden="true">✓</span></span><span class="theme-choice-copy"><b>${escape(t.name)}</b><span>${escape(t.subtitle)}</span>${t.is_custom?`<span class="theme-creator">由 ${escape(t.author||'平台用户')} 创作</span>`:''}<i class="theme-swatches" aria-hidden="true">${['skin-sidebar','skin-bg','skin-ink','skin-accent'].map(k=>`<i style="background:${escape(t.tokens[k])}"></i>`).join('')}</i></span></button>`).join('')}</div><div class="appearance-options">${[
+  dialog.innerHTML=`<form method="dialog" class="appearance-form"><header><div><p class="appearance-kicker">YOUR WORKSPACE / PERSONAL APPEARANCE</p><h2 id="appearance-title">让工作台，像你喜欢的样子。</h2><p>${authenticated?'选择后绑定当前账号，换浏览器登录也会保留。':'登录页选择仅保存在当前浏览器，登录后恢复账号主题。'}</p></div><button type="button" class="appearance-close" data-appearance-cancel aria-label="关闭外观设置">×</button></header><div class="appearance-scroll"><div class="appearance-gallery">${themes.map(t=>`<button type="button" class="theme-choice" data-theme-choice="${escape(t.id)}" aria-pressed="false"><span class="theme-preview"><img src="${escape(window.AutoDevMedia?.url(t.preview)||t.preview)}" data-media-source="${escape(t.preview)}" alt="${escape(t.name)}工作台设计" loading="lazy" decoding="async" width="1672" height="940">${miniature(t)}<span class="theme-check" aria-hidden="true">✓</span></span><span class="theme-choice-copy"><b>${escape(t.name)}</b><span>${escape(t.subtitle)}</span>${t.is_custom?`<span class="theme-creator">由 ${escape(t.author||'平台用户')} 创作</span>`:''}<i class="theme-swatches" aria-hidden="true">${['skin-sidebar','skin-bg','skin-ink','skin-accent'].map(k=>`<i style="background:${escape(t.tokens[k])}"></i>`).join('')}</i></span></button>`).join('')}</div><div class="appearance-options">${[
     ['font_size','文字大小',[['normal','标准'],['large','稍大']]],
     ['density','信息密度',[['compact','紧凑'],['comfortable','舒适']]],
     ['motion','环境动效',[['full','生动'],['reduced','轻柔'],['static','静止']]],
@@ -101,7 +111,7 @@ if(trigger){
       rememberHint(value.theme_id);return value;
     }});
     apply(session.saved,selectedTheme(session.saved.theme_id,themes));trigger.addEventListener('click',open);
-    window.AutoDevAppearance={open,refresh:loadThemes,restore:()=>apply(session.saved,selectedTheme(session.saved.theme_id,themes)),
+    window.AutoDevAppearance={open,miniature,refresh:loadThemes,restore:()=>apply(session.saved,selectedTheme(session.saved.theme_id,themes)),
       previewTheme:theme=>{apply({...session.saved,theme_id:theme.id},theme);if(authenticated)request('/api/workshop/usage/preview',{method:'POST',body:JSON.stringify({theme_id:theme.id})}).catch(()=>{});},
       useTheme:async id=>{await loadThemes();const theme=selectedTheme(id,themes);if(theme.id!==id||theme.trial)throw new Error('这个版本尚未确认上线，请先在工坊完成确认');
         const saved=(await request('/api/me/appearance',{method:'PUT',body:JSON.stringify({...session.saved,theme_id:id})})).appearance;

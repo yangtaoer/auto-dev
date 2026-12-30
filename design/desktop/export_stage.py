@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import studio_scenes as art
 
 ROOT = Path(__file__).resolve().parents[2]
-FOLDER = ROOT / "desktop" / "stage"
+FOLDER = ROOT / "app/static/desktop-scenes/models"
 JOINTS = {
     "02 / Orange": 1,
     "Mitten pivot": 2,
@@ -296,7 +296,7 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path)
     parser.add_argument("--only")
     opt = parser.parse_args()
-    FOLDER.mkdir(exist_ok=True)
+    FOLDER.mkdir(parents=True,exist_ok=True)
     for theme in art.CAT:
         if opt.only and theme["id"] != opt.only:
             continue

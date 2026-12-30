@@ -40,13 +40,13 @@ export component Topbar inherits Rectangle {
     }
     release:=Rectangle{
         x:(root.stacked ? system.x : actions.x) - self.width - 5px; y:system.y;
-        width:root.width<660px ? 80px : 102px;height:36px;
+        width:root.update-version!="" ? 104px : root.width<660px ? 80px : 102px;height:36px;
         if root.update-version=="":Label {
             text:"V"+root.version;font-size:root.width<660px ? 10px : 12px;
             horizontal-alignment:center;color:Studio.muted;
         }
         if root.update-version!="":UpdateBadge{
-            target:root.update-version;percent:root.update-percent;compact:true;open=>{root.tool("updates");}
+            target:root.update-version;percent:root.update-percent;open=>{root.tool("updates");}
         }
     }
     actions:=HorizontalLayout {

@@ -5,6 +5,26 @@ use rand::{Rng, SeedableRng, rngs::StdRng, seq::SliceRandom};
 use slint::{ComponentHandle, SharedString};
 use std::{cell::Cell, collections::VecDeque, f32::consts::TAU, rc::Rc};
 
+// Match the five gestures in the exhibit. Never imply a task changed state.
+pub fn greeting(last_action: i32, rng: &mut impl Rng) -> (i32, &'static str) {
+    let lines = [
+        [
+            "转个圈，换个思路！",
+            "猜猜我能转几圈？",
+            "叶子要被我转飞啦！",
+        ],
+        ["跟我一起摇摆吧！", "左一步，右一步～", "今天的节奏刚刚好！"],
+        ["起飞，看看远处！", "跳一下，松松肩。", "我能碰到小飞船吗？"],
+        ["嗨，今天也见面啦！", "等你来打招呼呢。", "击个掌，搭档！"],
+        ["让我也瞧一瞧。", "你发现什么新点子啦？", "咦，是谁在叫我？"],
+    ];
+    let mut action = rng.gen_range(1..=5);
+    if action == last_action {
+        action = action % 5 + 1;
+    }
+    (action, lines[(action - 1) as usize][rng.gen_range(0..3)])
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Body {
     pub cue: u8,
@@ -781,6 +801,21 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn taps_never_repeat_the_last_action_or_line() {
+        let mut rng = StdRng::seed_from_u64(7);
+        let mut last = (0, "");
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..150 {
+            let next = greeting(last.0, &mut rng);
+            assert_ne!(last.0, next.0);
+            assert_ne!(last.1, next.1);
+            seen.insert(next.0);
+            last = next;
+        }
+        assert_eq!(seen.len(), 5);
+    }
+
     #[test]
     fn full_bag_then_reshuffle_not_a_short_loop() {
         let run = |seed| {

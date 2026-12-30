@@ -146,7 +146,10 @@
       } finally { clearTimeout(timer); }
     });
   </script>
-  <button class="appearance-trigger login-appearance-trigger" id="open-appearance" type="button" aria-label="选择登录页主题"><span aria-hidden="true">◐</span><span id="appearance-current-name">{{ appearance_theme.name|default('薄荷花园') }}</span></button>
+  <div class="login-appearance-trigger">
+    {% include 'desktop-download.html' %}
+    <button class="appearance-trigger" id="open-appearance" type="button" aria-label="选择登录页主题"><span aria-hidden="true">◐</span><span id="appearance-current-name">{{ appearance_theme.name|default('薄荷花园') }}</span></button>
+  </div>
   <script>window.__APPEARANCE__={{ appearance|tojson }};window.__THEME__={{ appearance_theme|default({})|tojson }};</script>
   <script type="module" src="/static/appearance-ui.js?v={{ app_version }}"></script>
   <script type="module" src="/static/orb-scene.js?v={{ app_version }}"></script>

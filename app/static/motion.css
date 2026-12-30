@@ -390,28 +390,26 @@ html[data-effects="static"] .loading-bone::after { display: none; }
   .qa-constellation { height: 78px; }
 }
 
-/* The rail has one hit target and a single visible silhouette. */
-.mint-workspace .sidebar-character-stage .citrus-trigger {
-  position:relative; display:grid; place-items:center; align-self:center;
-  width:min(100%,194px); height:min(100%,194px); flex:0 1 194px;
-  min-height:0; min-width:0; padding:0; margin:0; border:0; background:none;
-  box-shadow:none; cursor:pointer; pointer-events:auto; color:inherit; overflow:hidden;
-}
-.mint-workspace .sidebar-character-stage .citrus-trigger:focus-visible {
-  outline:2px solid var(--skin-success); outline-offset:-3px; border-radius:12px;
-}
+/* The animated exhibition and the task picker have separate keyboard targets. */
 .mint-workspace .sidebar-character-stage #sidebar-orb-character {
-  position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none;
-  background:none; filter:none; box-shadow:none; transform:none; animation:none;
+  position:relative;display:grid;place-items:center;align-self:center;
+  width:min(100%,222px);height:min(100%,216px);flex:0 1 216px;
+  min-height:0;min-width:0;max-height:100%;padding:0;margin:0;border:0;background:none;
+  filter:none;box-shadow:none;cursor:pointer;pointer-events:auto;transform:none;animation:none;
+}
+.mint-workspace .sidebar-character-stage .citrus-tasks {
+  position:absolute;z-index:6;right:14px;bottom:min(100% - 26px,190px);
+  border-radius:var(--skin-radius,12px);padding:3px 9px;font-size:11px;
+  font-weight:600;letter-spacing:0;line-height:1.5;cursor:pointer;pointer-events:auto;
+  border:1px solid var(--skin-line);color:var(--skin-success);background:var(--skin-surface);
+}
+.citrus-tasks:hover{filter:brightness(.96)}
+.mint-workspace .sidebar-character-stage button:focus-visible {
+  outline:2px solid var(--skin-success);outline-offset:-3px;border-radius:12px;
 }
 #sidebar-orb-character .orange-standin {background:none}
 #sidebar-orb-character .orange-standin::before {display:none}
-#sidebar-orb-character .orange-standin .orange-avatar {
-  top:0; width:min(83cqw,83cqh); animation:none;
-}
-#sidebar-orb-character .orange-avatar::before {
-  background: url("citrus/rest.webp") center/contain no-repeat; animation:none;
-}
+#sidebar-orb-character .stage-sprite {width:min(100cqw,110cqh)}
 #sidebar-orb-character.is-scene .orange-standin {display:none}
 #sidebar-orb-character.is-scene .autodev-orb-scene {animation:none}
 .story .little-orange .orange-avatar::before {background:url("citrus/rest.webp") center/contain no-repeat}

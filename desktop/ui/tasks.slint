@@ -72,7 +72,7 @@ component Ticket inherits Rectangle {
         clip: true; border-radius:Studio.curve(16px);
         x: 1px; y: 1px; width: root.width - 2px; height: root.height - 2px;
         Rectangle {
-            y: 0; height: 89px;
+            y: 0; height: 89px; clip: true;
             background: root.paused ? @linear-gradient(105deg,Studio.soft,Studio.kit.warning-soft) :
                 @linear-gradient(105deg,Studio.mint,Studio.mint);
             if !Studio.linear:Image {width:parent.width;height:parent.height;source:@image-url("dots.svg");image-fit:cover;opacity:0.55;}
@@ -98,14 +98,18 @@ component Ticket inherits Rectangle {
             }
             if !root.paused:Sweep{clock:root.clock;seed:root.item.slot;}
             Rectangle { background: @linear-gradient(90deg, Studio.ink.transparentize(0.91), #ffffff00); }
-            VerticalLayout {
-                x:16px;width:parent.width - (root.tight ? 87px : 112px); spacing: 8px; alignment: center;
-                HorizontalLayout { height: 19px; spacing: 8px; alignment: start;
-                    Label { text: root.item.ticket; font-family: Studio.kit.numbers; color: Studio.ink; font-size: 14px; font-weight: 600; }
+            Rectangle {
+                x:16px; y:10px; width:parent.width - (root.tight ? 98px : 118px); height:69px; clip:true;
+                HorizontalLayout { y:0; height: 19px; spacing: 8px; alignment: start;
+                    Label { text: root.item.ticket; max-width:parent.width*0.48; font-family: Studio.kit.numbers; color: Studio.ink; font-size: 14px; font-weight: 600; }
                     Rectangle { width: 1px; height: 11px; y: 4px; background: Studio.muted; }
                     Label {text:root.item.project;color:Studio.ink;font-size:12px;horizontal-stretch:1;}
                 }
-                Label { text: root.item.subject; font-weight: 700; font-size: 17px; wrap: word-wrap; max-height: 44px; }
+                Label {
+                    y:24px; width:parent.width; height:45px;
+                    text:root.item.subject; font-weight:700; font-size:17px;
+                    wrap:word-wrap; overflow:elide; vertical-alignment:top;
+                }
             }
             StatusArt {width: root.tight ? 68px : 88px;height:self.width;x:parent.width - self.width - 6px;
                 y:88px - self.height;seed:root.item.slot; engaged:hit.has-hover; waiting:root.paused; }
@@ -164,11 +168,11 @@ export component ActiveBoard inherits Rectangle {
     in property <float> clock;
     in property <[RowData]> cards;
     callback pick(int);
-    private property <int> capacity:self.width>=1480px ? 4 : self.width>=1136px ? 3 : self.width>=712px ? 2 : 1;
-    private property <int> cols:root.cards.length>1 ? min(root.cards.length,capacity) : capacity;
     private property <length> gap:14px;
-    private property <length> cw:(self.width - (cols - 1)*gap)/cols;
-    private property <length> ch:(root.cw<410px ? 278px : 266px)+Studio.space*2;
+    // The same 392px track as the web board. Empty tracks stay empty.
+    private property <length> cw:min(self.width,392px);
+    private property <int> cols:max(1,floor((self.width+gap)/(392px+gap)));
+    private property <length> ch:278px+Studio.space*2;
     height: ceil(cards.length / cols) * (ch + gap);
     for task[i] in cards: Ticket {
         item: task; clock:root.clock;

@@ -19,6 +19,9 @@ use std::{
 };
 
 const MAX_BYTES: u64 = 128 * 1024 * 1024;
+const CHECK_INTERVAL: Duration = Duration::from_secs(30);
+const MIN_RETRY: Duration = Duration::from_secs(15);
+const MAX_RETRY: Duration = Duration::from_secs(120);
 #[cfg(not(feature = "local-fixture"))]
 const DOMAIN: &str = "AutoDev.Windows.x64.v1";
 #[cfg(feature = "local-fixture")]
@@ -134,8 +137,8 @@ struct Feed {
     #[serde(default)]
     windows_oss: bool,
 }
-pub async fn check() -> Result<Option<Manifest>, String> {
-    let mut response = client()?
+async fn check(http: Client) -> Result<Option<Manifest>, String> {
+    let mut response = http
         .get(format!("{}/api/desktop/update", crate::api::ORIGIN))
         .header(header::CACHE_CONTROL, "no-cache")
         .timeout(Duration::from_secs(20))
@@ -350,8 +353,7 @@ use tokio::{runtime::Runtime, task::AbortHandle};
 enum State {
     Idle,
     Checking,
-    Current,
-    Available(Manifest),
+    Checked,
     Receiving(Manifest, i32, AbortHandle),
     Ready(Ready),
     Failed(String),
@@ -367,8 +369,11 @@ pub struct Center {
     rx: Receiver<Event>,
     serial: u64,
     next: Instant,
+    retry: Duration,
+    checking: bool,
+    http: Option<Client>,
     dirty: bool,
-    target: String,
+    latest: Option<Manifest>,
 }
 impl Center {
     pub fn new(home: &Path) -> Self {
@@ -390,79 +395,130 @@ impl Center {
             rx,
             serial: 0,
             next: Instant::now(),
+            retry: MIN_RETRY,
+            checking: false,
+            http: None,
             state: State::Idle,
             dirty: true,
-            target: String::new(),
+            latest: None,
         }
     }
     pub fn target(&self) -> &str {
-        &self.target
+        match &self.state {
+            State::Receiving(m, ..) => &m.version,
+            _ => self.latest.as_ref().map_or("", |m| m.version.as_str()),
+        }
     }
-    fn probe(&mut self, rt: &Runtime) {
-        self.state = State::Checking;
-        self.dirty = true;
-        self.next = Instant::now() + Duration::from_secs(30 * 60);
+    fn probe(&mut self, rt: &Runtime, manual: bool) {
+        // One updater for all windows, independent of login, tray and animation.
+        // A background request must not replace an actionable button with a spinner.
+        if manual || matches!(self.state, State::Idle) {
+            self.state = State::Checking;
+            self.dirty = true;
+        }
+        if self.checking {
+            return;
+        }
+        self.checking = true;
+        if self.http.is_none() {
+            self.http = client().ok();
+        }
+        let http = self.http.clone();
         let sender = self.tx.clone();
         rt.spawn(async move {
-            let _ = sender.send(Event::Checked(check().await));
+            let result = match http {
+                Some(http) => check(http).await,
+                None => Err("无法初始化更新连接".into()),
+            };
+            let _ = sender.send(Event::Checked(result));
         });
     }
-    pub fn tick(&mut self, rt: &Runtime) -> bool {
-        if Instant::now() >= self.next
-            && !matches!(
-                self.state,
-                State::Checking | State::Receiving(..) | State::Ready(_)
-            )
-        {
-            self.probe(rt)
+    fn checked(&mut self, result: Result<Option<Manifest>, String>, now: Instant) {
+        self.checking = false;
+        let incoming = match result {
+            Ok(offer) => {
+                self.next = now + CHECK_INTERVAL;
+                self.retry = MIN_RETRY;
+                offer
+            }
+            Err(error) => {
+                self.next = now + self.retry;
+                self.retry = (self.retry * 2).min(MAX_RETRY);
+                if matches!(self.state, State::Checking | State::Idle)
+                    || (self.latest.is_none() && matches!(self.state, State::Checked))
+                {
+                    self.state = State::Failed(error);
+                    self.dirty = true;
+                }
+                return;
+            }
+        };
+        if matches!(self.state, State::Receiving(..) | State::Ready(_)) {
+            // Finish the user's transfer against its pinned manifest. A later
+            // version can be offered without cancelling or auto-installing it.
+            if let Some(m) = incoming
+                && version(&m.version) > self.latest.as_ref().and_then(|v| version(&v.version))
+            {
+                self.latest = Some(m);
+                self.dirty = true;
+            }
+            return;
         }
-        while let Ok(event) = self.rx.try_recv() {
+        let changed =
+            incoming.as_ref().map(|m| &m.version) != self.latest.as_ref().map(|m| &m.version);
+        self.latest = incoming;
+        if changed || !matches!(self.state, State::Checked) {
+            self.state = State::Checked;
             self.dirty = true;
+        }
+    }
+    pub fn tick(&mut self, rt: &Runtime) -> bool {
+        let now = Instant::now();
+        while let Ok(event) = self.rx.try_recv() {
             match event {
-                Event::Checked(Ok(Some(m))) => {
-                    self.target = m.version.clone();
-                    self.state = State::Available(m)
-                }
-                Event::Checked(Ok(None)) => {
-                    self.target.clear();
-                    self.state = State::Current;
-                }
-                Event::Checked(Err(e)) => {
-                    // A transient outage must not erase a previously verified offer.
-                    self.next = Instant::now() + Duration::from_secs(5 * 60);
-                    self.state = State::Failed(e)
-                }
+                Event::Checked(result) => self.checked(result, now),
                 Event::Progress(n, p) if n == self.serial => {
                     if let State::Receiving(_, value, _) = &mut self.state {
                         *value = p;
+                        self.dirty = true;
                     }
                 }
                 Event::Staged(n, result) if n == self.serial => {
+                    self.dirty = true;
                     self.state = match result {
                         Ok(ready) => State::Ready(ready),
+                        // The failed request belongs to the previous release.
+                        // A newer verified offer is already actionable.
+                        Err(_)
+                            if matches!(
+                                (&self.state, &self.latest),
+                                (State::Receiving(active, ..), Some(next))
+                                    if version(&next.version) > version(&active.version)
+                            ) =>
+                        {
+                            State::Checked
+                        }
                         Err(e) => State::Failed(e),
                     }
                 }
                 _ => {}
             }
         }
+        if !self.checking && now >= self.next {
+            self.probe(rt, false);
+        }
         std::mem::take(&mut self.dirty)
     }
+    fn download_offer(&self) -> Option<&Manifest> {
+        self.latest.as_ref().filter(|m| match &self.state {
+            State::Checked => true,
+            State::Ready(r) => version(&m.version) > version(&r.version),
+            _ => false,
+        })
+    }
     pub fn paint(&self, ui: &Desk) {
-        let (heading, body, button, percent) = match &self.state {
-            State::Idle | State::Checking => (
-                "正在检查更新".to_owned(),
-                "正在连接 AutoDev 发布服务。".to_owned(),
-                "",
-                -1,
-            ),
-            State::Current => (
-                "已是最新版本".into(),
-                "当前工作台与已发布版本一致。".into(),
-                "重新检查",
-                -1,
-            ),
-            State::Available(m) => (
+        let (heading, body, button, percent) = if let Some(m) = self.download_offer() {
+            (
                 format!("有新版本 {}", m.version),
                 format!(
                     "完整包 {:.1} MB。优先复用已有动画，核验签名和文件后再安装。",
@@ -470,29 +526,44 @@ impl Center {
                 ),
                 "下载更新",
                 -1,
-            ),
-            State::Receiving(m, p, _) => (
-                format!("正在下载   {p}%"),
-                format!("{}    ·    可关闭此窗口继续工作。", m.caption()),
-                "取消下载",
-                *p,
-            ),
-            State::Ready(r) => (
-                format!("{} 已就绪", r.version),
-                format!(
-                    "签名与文件校验通过。{}重启将关闭所有工作台窗口，保留安装位置和登录偏好。",
-                    if r.reused > 0 {
-                        format!("已复用 {:.1} MB 本地动画。", r.reused as f64 / 1_000_000.)
-                    } else {
-                        String::new()
-                    }
+            )
+        } else {
+            match &self.state {
+                State::Idle | State::Checking => (
+                    "正在检查更新".to_owned(),
+                    "正在连接 AutoDev 发布服务。".to_owned(),
+                    "",
+                    -1,
                 ),
-                "重启并安装",
-                100,
-            ),
-            State::Failed(e) => ("暂时无法更新".into(), e.clone(), "重试", -1),
+                State::Checked => (
+                    "已是最新版本".into(),
+                    "当前工作台与已发布版本一致。".into(),
+                    "重新检查",
+                    -1,
+                ),
+                State::Receiving(m, p, _) => (
+                    format!("正在下载   {p}%"),
+                    format!("{}    ·    可关闭此窗口继续工作。", m.caption()),
+                    "取消下载",
+                    *p,
+                ),
+                State::Ready(r) => (
+                    format!("{} 已就绪", r.version),
+                    format!(
+                        "签名与文件校验通过。{}重启将关闭所有工作台窗口，保留安装位置和登录偏好。",
+                        if r.reused > 0 {
+                            format!("已复用 {:.1} MB 本地动画。", r.reused as f64 / 1_000_000.)
+                        } else {
+                            String::new()
+                        }
+                    ),
+                    "重启并安装",
+                    100,
+                ),
+                State::Failed(e) => ("暂时无法更新".into(), e.clone(), "重试", -1),
+            }
         };
-        ui.set_update_version(self.target.as_str().into());
+        ui.set_update_version(self.target().into());
         ui.set_update_heading(heading.into());
         ui.set_update_details(body.into());
         ui.set_update_button(button.into());
@@ -505,29 +576,30 @@ impl Center {
         download_dir: Option<&Path>,
     ) -> Result<bool, String> {
         self.dirty = true;
+        if let Some(m) = self.download_offer().cloned() {
+            let meta = m.clone();
+            let sender = self.tx.clone();
+            let folder = crate::shell::download_dir(download_dir)?;
+            fs::create_dir_all(&folder).map_err(|_| "无法打开更新目录")?;
+            self.serial += 1;
+            let serial = self.serial;
+            let task = rt.spawn(async move {
+                let result = download(meta, folder, |p| {
+                    let _ = sender.send(Event::Progress(serial, p));
+                })
+                .await;
+                let _ = sender.send(Event::Staged(serial, result));
+            });
+            self.state = State::Receiving(m, 0, task.abort_handle());
+            return Ok(false);
+        }
         match &self.state {
-            State::Idle | State::Failed(_) | State::Current => self.probe(rt),
+            State::Idle | State::Failed(_) | State::Checked => self.probe(rt, true),
             State::Checking => {}
-            State::Receiving(m, _, worker) => {
+            State::Receiving(_, _, worker) => {
                 worker.abort();
                 self.serial += 1;
-                self.state = State::Available(m.clone());
-            }
-            State::Available(m) => {
-                let meta = m.clone();
-                let sender = self.tx.clone();
-                let folder = crate::shell::download_dir(download_dir)?;
-                fs::create_dir_all(&folder).map_err(|_| "无法打开更新目录")?;
-                self.serial += 1;
-                let serial = self.serial;
-                let task = rt.spawn(async move {
-                    let result = download(meta, folder, |p| {
-                        let _ = sender.send(Event::Progress(serial, p));
-                    })
-                    .await;
-                    let _ = sender.send(Event::Staged(serial, result));
-                });
-                self.state = State::Receiving(m.clone(), 0, task.abort_handle());
+                self.state = State::Checked;
             }
             State::Ready(_) => {
                 if blocked {
@@ -577,15 +649,112 @@ mod tests {
         center.tx.send(Event::Checked(Ok(Some(meta)))).unwrap();
         assert!(center.tick(&rt));
         assert_eq!(center.target(), "1.2-Beta.3");
+        let offer = center.latest.as_ref().unwrap().clone();
+        center.probe(&rt, false);
+        assert!(center.checking);
+        assert_eq!(center.download_offer().unwrap().version, offer.version);
         center
             .tx
             .send(Event::Checked(Err("offline".into())))
             .unwrap();
-        assert!(center.tick(&rt));
+        assert!(
+            !center.tick(&rt),
+            "no repaint or flicker for a retained offer"
+        );
         assert_eq!(center.target(), "1.2-Beta.3");
+        assert_eq!(center.download_offer().unwrap().sha256, offer.sha256);
         center.tx.send(Event::Checked(Ok(None))).unwrap();
         assert!(center.tick(&rt));
         assert!(center.target().is_empty());
+    }
+
+    #[test]
+    fn polling_runs_after_startup_with_bounded_retries_and_no_overlap() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut center = Center::new(folder.path());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        center.tick(&rt);
+        assert!(center.checking);
+        assert!(!center.tick(&rt));
+        let now = Instant::now();
+        for seconds in [15, 30, 60, 120, 120] {
+            center.checked(Err("offline".into()), now);
+            assert_eq!(center.next, now + Duration::from_secs(seconds));
+        }
+        center.checked(Ok(None), now);
+        assert_eq!(center.next, now + Duration::from_secs(30));
+        assert_eq!(center.retry, MIN_RETRY);
+        center.next = now;
+        center.tick(&rt);
+        assert!(center.checking);
+        assert!(matches!(center.state, State::Checked));
+    }
+
+    #[test]
+    fn checks_do_not_interrupt_a_transfer_or_remove_a_verified_installer() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut center = Center::new(folder.path());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let mut info: Manifest = serde_json::from_value(serde_json::json!({
+            "version":"1.8-Beta.9","bytes":1024,"media_offset":320,"media_bytes":100,
+            "sha256":"a".repeat(64),"media_sha256":"b".repeat(64),"signature":"test"
+        }))
+        .unwrap();
+        let now = Instant::now();
+        center.checked(Ok(Some(info.clone())), now);
+        center.state = State::Receiving(info.clone(), 44, rt.spawn(async {}).abort_handle());
+        center.checked(Ok(None), now);
+        center.checked(Err("timeout".into()), now);
+        assert!(matches!(center.state, State::Receiving(_, 44, _)));
+        assert_eq!(center.target(), "1.8-Beta.9");
+        let path = tempfile::NamedTempFile::new_in(folder.path())
+            .unwrap()
+            .into_temp_path();
+        center.state = State::Ready(Ready {
+            version: info.version.clone(),
+            reused: 100,
+            path,
+            sha256: info.sha256.clone(),
+        });
+        center.checked(Ok(Some(info.clone())), now);
+        assert!(center.download_offer().is_none());
+        info.version = "1.8-Beta.10".into();
+        center.checked(Ok(Some(info)), now);
+        assert_eq!(center.download_offer().unwrap().version, "1.8-Beta.10");
+        assert!(matches!(center.state, State::Ready(_)));
+    }
+
+    #[test]
+    fn newer_offer_survives_a_failed_older_transfer() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut center = Center::new(folder.path());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let mut info: Manifest = serde_json::from_value(serde_json::json!({
+            "version":"1.8-Beta.9","bytes":1024,"media_offset":320,"media_bytes":100,
+            "sha256":"a".repeat(64),"media_sha256":"b".repeat(64),"signature":"test"
+        }))
+        .unwrap();
+        let now = Instant::now();
+        center.checked(Ok(Some(info.clone())), now);
+        center.state = State::Receiving(info.clone(), 44, rt.spawn(async {}).abort_handle());
+        info.version = "1.8-Beta.10".into();
+        center.checked(Ok(Some(info)), now);
+        assert_eq!(center.target(), "1.8-Beta.9");
+        center
+            .tx
+            .send(Event::Staged(center.serial, Err("offline".into())))
+            .unwrap();
+        assert!(center.tick(&rt));
+        assert_eq!(center.download_offer().unwrap().version, "1.8-Beta.10");
     }
 
     #[cfg(not(feature = "local-fixture"))]

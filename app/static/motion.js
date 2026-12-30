@@ -132,7 +132,7 @@
     if (mode !== 'full') return;
     const button = event.target.closest('button, .nav-item, summary, [role="button"], .tabbar a');
     if (!button || button.disabled) return;
-    if (button.id === 'orb-activity-console') return;
+    if (button.id === 'orb-activity-console' || button.id === 'sidebar-orb-character') return;
     play(button, [{scale: '.96'}, {scale: '1.018', offset: .64}, {scale: '1'}],
       {duration: 290, easing: 'cubic-bezier(.2,.6,.3,1)'});
   }, true);

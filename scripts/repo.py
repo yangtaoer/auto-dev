@@ -73,7 +73,7 @@ SLOTS = [
     Slot("deploy/cloud/compose.yaml", r"(?<=image: autodev-cloud:)\d+\.\d+-Beta\.\d+"),
     *(
         Slot(f"app/static/{n}.js", r"(?<=\?v=)\d+\.\d+-Beta\.\d+")
-        for n in ("orb-scene", "appearance-ui")
+        for n in ("orb-scene", "appearance-ui", "citrus-platform")
     ),
     *(
         Slot(f"app/official_site/{n}", r"(?<=\?v=)\d+", "build")

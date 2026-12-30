@@ -31,6 +31,8 @@ export struct ActorCue {
 export global Studio {
     in property <ActorCue> actor;
     in-out property <int> taps;
+    in-out property <string> saying;
+    callback greet();
     in-out property <length> touch-x;
     in-out property <length> touch-y;
     in-out property <float> touch-start:-5;
@@ -81,11 +83,11 @@ export global Studio {
         self.reset-camera();
     }
     public function open-scene(){
-        self.exhibit=self.scene;
+        self.saying="";self.fired=-20;self.exhibit=self.scene;
         self.expanded=true;
     }
     public function close-scene(){
-        self.expanded=false;self.reset-camera();
+        self.expanded=false;self.fired=-20;self.reset-camera();
     }
     in-out property <bool> moving:true;
     out property <int> scene:kit.scene;

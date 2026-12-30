@@ -345,7 +345,7 @@ impl Renderer {
             )?;
             let paint = res.pass(&g, include_str!("model.vert"), include_str!("model.frag"))?;
             // The rail is at most 215 logical pixels tall. Use a smaller
-            // resolve buffer at 2x DPI and only draw the selected actor.
+            // resolve buffer at 2x DPI for the same themed stage.
             let rail = res.target(&g, 448, 448, false, true)?;
             let scene = res.target(&g, 896, 896, false, true)?;
             let panorama = res.target(&g, 1600, 704, false, false)?;
@@ -418,11 +418,8 @@ impl Renderer {
             return true;
         }
         let g = &self.g;
-        let model = if self
-            .last
-            .is_none_or(|last| last.scene != f.scene || last.actor.is_some() != f.actor.is_some())
-        {
-            let Some(m) = Model::load(f.scene, f.actor.is_some()) else {
+        let model = if self.last.is_none_or(|last| last.scene != f.scene) {
+            let Some(m) = Model::load(f.scene) else {
                 return false;
             };
             self.n = m.indices.len() as i32;

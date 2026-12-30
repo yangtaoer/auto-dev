@@ -1,10 +1,11 @@
 /* The orange character and its physically connected miniature garden. */
 import * as THREE from './vendor/three/three.module.js';
-import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.123';
-import {GardenDirector} from './garden-motion.js?v=1.0-Beta.123';
-import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.123';
-import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.123';
-import {OrangeCompanion, HabitatDrift, loadCitrus} from './orange-companion.js?v=1.0-Beta.123';
+import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.124';
+import {GardenDirector} from './garden-motion.js?v=1.0-Beta.124';
+import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.124';
+import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.124';
+import {OrangeCompanion, HabitatDrift, loadCitrus} from './orange-companion.js?v=1.0-Beta.124';
+import {CitrusPlatform} from './citrus-platform.js?v=1.0-Beta.124';
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const instanceSeed = () => {
@@ -76,8 +77,8 @@ export class AutoDevOrbScene extends OrangeStage {
     // Each mounted component grows its own, reproducible motion sequence. It is
     // never tied to wall-clock time or shared with the character on another page.
     this.motionSeed = Number.isFinite(orb.options?.gardenSeed) ? orb.options.gardenSeed : instanceSeed();
-    this.solo = Boolean(orb.options?.solo);
-    this.director = this.solo ? null : new GardenDirector({seed: this.motionSeed});
+    this.isPlatform = Boolean(orb.options?.platform);
+    this.director = this.isPlatform ? null : new GardenDirector({seed: this.motionSeed});
     this.isLogin = Boolean(this.root.closest('.login-character-stage'));
     this.isSidebar = Boolean(this.root.closest('.sidebar-character-stage'));
     this.radius = this.isSidebar ? 1.06 : .83;
@@ -93,7 +94,7 @@ export class AutoDevOrbScene extends OrangeStage {
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.06;
-      this.renderer.shadowMap.enabled = !this.solo;
+      this.renderer.shadowMap.enabled = !this.isPlatform;
       this.renderer.shadowMap.type = THREE.PCFShadowMap;
       // The silhouette and face follow every display frame. Costly shadow maps
       // refresh independently at 30 Hz; contact shadows still move every frame.
@@ -135,16 +136,10 @@ export class AutoDevOrbScene extends OrangeStage {
   pixelRatio() { return Math.min(Math.max(window.devicePixelRatio || 1, 1.75), 2.5); }
 
   buildScene() {
-    this.buildFruit(!this.solo);
-    if (this.solo) {
-      this.camera = new THREE.OrthographicCamera(-1,1,1,-1,.1,30);
-      this.camera.position.set(0,.46,9);
-      this.camera.lookAt(0,.16,0);
-      this.ambientLight.intensity = 1.65;
-      this.keyLight.intensity = 2.25;
-      const fill = new THREE.DirectionalLight(0xfff6eb,1.07);
-      fill.position.set(3.4,.8,3.6);
-      this.scene.add(fill);
+    this.buildFruit(!this.isPlatform);
+    if (this.isPlatform) {
+      this.platform = new CitrusPlatform(this);
+      this.platformReady = this.platform.switchTo(this.theme);
       return;
     }
     this.groundY = this.origin.y - this.radius - .025;
@@ -176,7 +171,12 @@ export class AutoDevOrbScene extends OrangeStage {
   }
 
   setTheme(theme) {
-    if(this.disposed || !theme || this.solo) return;
+    if(this.disposed || !theme) return;
+    if (this.platform) {
+      this.theme = theme;
+      this.platformReady = this.platform.switchTo(theme);
+      return;
+    }
     if(this.theme.id !== theme.id || this.theme.revision_id !== theme.revision_id) {
       this.garden?.destroy();this.scenery?.destroy();
       this.drift.destroy();
@@ -213,10 +213,8 @@ export class AutoDevOrbScene extends OrangeStage {
     this.renderer.setPixelRatio(this.pixelRatio());
     this.renderer.setSize(box.width, box.height, false);
     const aspect = box.width / box.height;
-    if (this.solo) {
-      const span = Math.max(1.62, 1.55/aspect);
-      Object.assign(this.camera,{left:-span*aspect,right:span*aspect,top:span,bottom:-span});
-      this.camera.updateProjectionMatrix();
+    if (this.platform) {
+      this.platform.resize(aspect);
       this.sized = true;
       this.invalidate();
       return;
@@ -229,7 +227,10 @@ export class AutoDevOrbScene extends OrangeStage {
     this.invalidate();
   }
 
-  paused() { return Boolean(this.orb.manualPaused || this.orb.reducedMotion || document.hidden || !this.visible); }
+  paused() {
+    return Boolean(this.orb.manualPaused || this.orb.reducedMotion || document.hidden ||
+      !this.visible || (this.platform && !this.platform.joints));
+  }
   invalidate() {
     if (this.disposed) return;
     if (this.frame) cancelAnimationFrame(this.frame);
@@ -252,13 +253,9 @@ export class AutoDevOrbScene extends OrangeStage {
     if (['blocked', 'error', 'sleeping'].includes(this.orb.state)) return 'quiet';
     return 'idle';
   }
-  react(kind) {
+  react(kind, gesture = 4) {
     if (this.disposed || this.paused()) return false;
-    if (this.solo) {
-      if (kind !== 'tap' || this.orb.appearanceMotion === 'reduced') return false;
-      this.companion.play('Hello');
-      return true;
-    }
+    if (this.platform) return kind === 'tap' && this.platform.play(gesture);
     // The running render loop picks up interaction intent. Restarting it on
     // pointer events would continually zero the elapsed time and freeze motion.
     const themed = this.performance?.react(kind, this.director.clock / 1000);
@@ -268,17 +265,7 @@ export class AutoDevOrbScene extends OrangeStage {
     if (this.disposed || !this.renderer) return;
     const delta = this.sceneLastAt === null ? 0 : clamp(now - this.sceneLastAt, 0, 100);
     this.sceneLastAt = this.paused() ? null : now;
-    if (this.solo) {
-      const strength = this.orb.reducedMotion ? 0 : this.orb.appearanceMotion === 'reduced' ? .16 : 1;
-      const follow = strength && this.orb.pointer.near ? strength : 0;
-      const k = strength ? 1 - Math.exp(-delta / 125) : 1;
-      this.gaze.x += (this.orb.pointer.targetX * follow - this.gaze.x) * k;
-      this.gaze.y += (this.orb.pointer.targetY * follow - this.gaze.y) * k;
-      this.ball.rotation.set(.09*this.gaze.y,.22*this.gaze.x,0);
-      this.companion.animate(null,now/1000,strength,delta);
-      this.present();
-      return;
-    }
+    if (this.platform) return this.platform.draw(delta);
     const frame = this.director.update(delta, {mode: this.mode(), paused: this.paused(),
       reduced: Boolean(this.orb.reducedMotion), successToken: this.orb.gardenSuccessToken || 0});
     this.renderGardenFrame(frame, now, delta);
@@ -369,6 +356,7 @@ export class AutoDevOrbScene extends OrangeStage {
     this.intersection?.disconnect();
     this.canvas?.removeEventListener('webglcontextlost', this.onLost);
     document.removeEventListener?.('autodev:appearance',this.onAppearance);
+    this.platform?.dispose();
     this.garden?.destroy?.();
     this.scenery?.destroy?.();
     this.drift?.destroy();
@@ -387,7 +375,7 @@ if (window.AutoDevOrb) {
     window.AutoDevOrbScene = AutoDevOrbScene;
     window.AutoDevOrb.instances.forEach(orb => orb.attachScene(AutoDevOrbScene));
     const perch = document.querySelector('.login-hop');
-    if (perch) return import('./login-hop.js?v=1.0-Beta.123').then(({mountLoginHop}) => {
+    if (perch) return import('./login-hop.js?v=1.0-Beta.124').then(({mountLoginHop}) => {
       if (perch.isConnected) mountLoginHop(perch, new OrangeStage());
     });
   }).catch(error => console.warn('Using the local Citrus portrait', error));

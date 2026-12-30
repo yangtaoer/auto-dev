@@ -10,7 +10,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 RIG = ROOT / "desktop/src/stage/rig.rs"
-SCENES = ROOT / "desktop/stage"
+SCENES = ROOT / "app/static/desktop-scenes/models"
 THEMES = json.loads((ROOT / "app/static/themes/catalog.json").read_text("utf8"))[
     "themes"
 ]
@@ -20,7 +20,7 @@ class NativeStage(unittest.TestCase):
     def test_scene_ids_are_in_catalogue_order(self):
         ids = [t["id"] for t in THEMES]
         meshes = re.findall(
-            r'include_bytes!\("\.\./\.\./stage/([^/"]+)\.meshz"\)', RIG.read_text("utf8")
+            r'include_bytes!\(\s*"(?:\.\./){3}app/static/desktop-scenes/models/([^/"]+)\.meshz"\s*\)', RIG.read_text("utf8")
         )
         self.assertEqual(meshes, ids)
         self.assertEqual({f.stem for f in SCENES.glob("*.meshz")}, set(ids))
@@ -29,7 +29,7 @@ class NativeStage(unittest.TestCase):
         self.assertEqual(names, [t["name"] for t in THEMES])
 
     def test_shared_citrus_actor_is_separate_from_the_theme_order(self):
-        actor = SCENES / "companions"
+        actor = ROOT / "desktop/stage/companions"
         self.assertEqual(zlib.decompress((actor / "citrus.meshz").read_bytes())[:5], b"AD3D\x01")
         poses = (actor / "citrus.poses").read_bytes()
         self.assertEqual(len(poses), 420 * (9 * 16 + 1) * 4)

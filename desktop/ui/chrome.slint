@@ -1,7 +1,7 @@
 import { Ornament } from "design.slint";
 import { BrandMark, Nav, Stat, Studio, Label, Symbol, Badge, Pill, RowData } from "design.slint";
 import { Volume } from "design.slint";
-import { Petal,Ripple,MetricMark,TravelingLight } from "effects.slint";
+import { Petal,MetricMark,TravelingLight } from "effects.slint";
 import { Companion } from "motion.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -11,18 +11,14 @@ export component Garden inherits Rectangle {
     in property <float> clock;
     callback task(int);
     in property <int> selected;
-    in property <string> account;
-    in property <string> initial;
-    in property <string> role;
-    in property <color> accent;
     in property <length> available;
     callback navigate(int);
-    callback logout();
     callback fold();
     callback hover(string,length);
     in property <bool> compact;
     private property <bool> dense: items.length > 8 || available < 720px;
-    private property <length> artwork: compact ? 53px : clamp(available - (items.length > 8 ? 648px : (dense ? 498px : 565px)),available<610px ? 94px : 135px,255px);
+    private property <length> artwork: compact ? 54px :
+        clamp(available - (items.length > 8 ? 510px : (dense ? 398px : 500px)),105px,min(root.width + 16px,238px));
     background:Studio.kit.rail;
     if Studio.pixel || Studio.linear:Rectangle{x:parent.width - 2px;width:2px;background:Studio.line;}
     if Studio.has-paper:Image {source:Studio.backdrop;width:parent.width;height:parent.height;image-fit:cover;}
@@ -104,14 +100,25 @@ export component Garden inherits Rectangle {
             changed has-tasks => { if !self.has-tasks { task-menu.close(); } }
             changed page => { task-menu.close(); }
             Companion {
-                x:root.compact ? 0px : -7px; width:parent.width+(root.compact ? 0px : 14px);
-                height:min(215px,root.artwork);
-                y:root.artwork - self.height;
-                label:root.activity.length>0 ? "橘皮小精灵，查看进行中的任务" : "橘皮小精灵，打个招呼";
-                activate => {
-                    if root.activity.length>0 {task-menu.show();}
-                    else if Studio.moving {Studio.taps+=1;}
-                }
+                x:root.compact ? -4px : -13px;
+                width:parent.width+(root.compact ? 7px : 26px);
+                height:root.artwork;
+                label:"和橘皮小精灵互动";
+                activate => {Studio.greet();}
+            }
+            if root.activity.length>0: Rectangle {
+                width:root.compact ? 20px : 55px; height:root.compact ? 20px : 24px;
+                x:parent.width - self.width; y:0;
+                border-radius:Studio.curve(12px);border-width:1px;border-color:Studio.line;
+                background:counter-hit.has-hover ? Studio.hover : Studio.paper;
+                accessible-role:button;accessible-label:"查看进行中的任务 "+root.activity.length;
+                accessible-action-default=>{task-menu.show();}
+                Label {text:(root.compact ? "" : "任务 ")+root.activity.length;
+                    font-size:11px;color:Studio.green;font-weight:600;horizontal-alignment:center;}
+                FocusScope {key-pressed(e)=>{
+                    if e.text==Key.Return || e.text==" " {task-menu.show();return accept;}return reject;
+                }}
+                counter-hit:=TouchArea{mouse-cursor:pointer;clicked=>{task-menu.show();}}
             }
             task-menu:=PopupWindow {
                 x:parent.width+6px; y:parent.height - self.height;
@@ -143,30 +150,6 @@ export component Garden inherits Rectangle {
                             }
                         }
                     }
-                }
-            }
-        }
-        if root.compact: Pill {
-            icon-only:true;glyph:"\u{e8ac}";label:"退出登录";height:40px;
-            clicked => {root.logout();}
-        }
-        if !root.compact: Rectangle {
-            height: 61px; border-radius:Studio.curve(14px); background: Studio.paper; border-width: 1px; border-color: Studio.ink.transparentize(0.91);
-            HorizontalLayout {
-                spacing: 8px; padding-left: 11px; padding-right: 8px;
-                Rectangle { width: 32px; height: 32px; y: 14px; background:Studio.kit.primary; border-radius:Studio.curve(16px);
-                    Ripple{width:44px;height:44px;pace:0.33;pigment:Studio.orange;}
-                    Label { text: root.initial; horizontal-alignment: center; font-weight:600;color:Studio.kit.primary-ink; }
-                }
-                VerticalLayout { alignment: center; spacing: 2px;
-                    Label { text: root.account; font-size: 13px; font-weight: 700; }
-                    Label { text: root.role; color: Studio.muted; font-size: 11px; }
-                }
-                Rectangle {
-                    width: 25px; accessible-role: button; accessible-label: "退出登录";
-                    accessible-action-default => { root.logout(); }
-                    Symbol { text: "\u{e8ac}"; color: exit-area.has-hover ? Studio.ember : Studio.muted; }
-                    exit-area := TouchArea { mouse-cursor: pointer; clicked => { root.logout(); } }
                 }
             }
         }

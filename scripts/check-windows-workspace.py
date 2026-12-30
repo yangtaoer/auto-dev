@@ -596,6 +596,7 @@ def test(root, exe, out):
     with server(main.app):
         with launch(root, exe, out) as ui:
             ui.expect("任务总览")
+            ui.click("个人账户")
             ui.click("退出登录")
             ui.press_last("退出登录")
             ui.expect("在此电脑保持登录")

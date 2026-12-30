@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const themes = JSON.parse(fs.readFileSync(path.join(__dirname, '../../app/static/themes/catalog.json'),'utf8')).themes;
 
 let model;
-async function gardenScene({solo = false, seed = 17, cryptoSeed = 4321, theme, width = 204} = {}) {
+async function gardenScene({platform = false, seed = 17, cryptoSeed = 4321, theme, width = 204} = {}) {
   // All three modules use the real Three geometry, materials and transforms.
   // Only browser ownership and the GPU renderer are stubbed for Node.
   const moduleURL = file => pathToFileURL(path.join(__dirname, '../../app/static', file));
@@ -27,6 +27,16 @@ async function gardenScene({solo = false, seed = 17, cryptoSeed = 4321, theme, w
     model = companion.loadCitrus(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
   }
   await model;
+  const {CitrusPlatform:Platform} = await import(moduleURL('citrus-platform.js'));
+  class CitrusPlatform extends Platform {
+    constructor(host) {
+      super(host, async key => {
+        const bytes = fs.readFileSync(moduleURL('desktop-scenes/models/'+key+'.meshz'));
+        const decoded = require('node:zlib').inflateSync(bytes);
+        return decoded.buffer.slice(decoded.byteOffset,decoded.byteOffset+decoded.byteLength);
+      });
+    }
+  }
   const {GardenDirector, sampleGarden, gardenEpisodes, gardenDuration, GARDEN_DURATIONS} = gardenMotion;
   let rendererOptions, canceled = 0, now = 100;
   class Renderer {
@@ -50,14 +60,15 @@ async function gardenScene({solo = false, seed = 17, cryptoSeed = 4321, theme, w
     contains: name => classes.has(name),
   }, closest: selector => selector === '.sidebar-character-stage', append() {},
   getBoundingClientRect: () => ({width, height: 180})};
-  const orb = {root, options: {gardenSeed: seed, solo}, pointer: {targetX: 0, targetY: 0, near: false}, state: 'idle', gardenSuccessToken: 0, setVisible() {}};
+  const orb = {root, options: {gardenSeed: seed, platform}, pointer: {targetX: 0, targetY: 0, near: false}, state: 'idle', gardenSuccessToken: 0, setVisible() {}};
   const Observer = class {observe() {} disconnect() {this.disconnected = true;}};
   const source = fs.readFileSync(path.join(__dirname, '../../app/static/orb-scene.js'), 'utf8')
     .replace(/^import .*$/gm, '').replace('export class AutoDevOrbScene', 'class AutoDevOrbScene');
-  vm.runInNewContext(source+'\nwindow.AutoDevOrbScene=AutoDevOrbScene;', {THREE: {...THREE, WebGLRenderer: Renderer}, AutoDevGarden, GardenDirector, ThemeDiorama, ThemePerformanceDirector, ...companion,
+  vm.runInNewContext(source+'\nwindow.AutoDevOrbScene=AutoDevOrbScene;', {THREE: {...THREE, WebGLRenderer: Renderer}, AutoDevGarden, GardenDirector, ThemeDiorama, ThemePerformanceDirector, CitrusPlatform, ...companion,
     document, window, ResizeObserver: Observer, IntersectionObserver: Observer, performance: {now: () => now},
     requestAnimationFrame: () => 1, cancelAnimationFrame() {canceled++;}});
   const scene = new window.AutoDevOrbScene(orb);
+  await scene.platformReady;
   const drawAfter = ms => { now += ms; scene.draw(now); };
   const tickAfter = ms => { now += ms; scene.tick(now); };
   const advance = ms => { for (let time = 0; time < ms; time += 40) drawAfter(Math.min(40, ms - time)); };
@@ -469,13 +480,13 @@ test('ocean and porcelain ornaments follow the real head surface during squash a
   }
 });
 
-test('Citrus rail keeps a single model and no theme props or particles', async () => {
-  const {scene, orb, root, advance} = await gardenScene({solo:true});
+test('Citrus rail plays on each matching branded platform without replacing its actor', async () => {
+  const {scene, orb, root, advance} = await gardenScene({platform:true});
   const c = scene.companion;
-  assert.equal(scene.scene.children.filter(item => !item.isLight).length,1);
+  assert.ok(scene.platform.group.parent===scene.scene);
   assert.equal(scene.ball.children.length,1);
   assert.equal(scene.drift,undefined);
-  assert.equal(scene.contactShadow,undefined);
+  assert.ok(scene.contactShadow);
   assert.equal(scene.director,null);
   assert.equal(root.dataset.gardenMode,undefined);
   assert.deepEqual(Object.keys(c.actions),['Idle','Hello','Curious','Celebrate']);
@@ -495,14 +506,85 @@ test('Citrus rail keeps a single model and no theme props or particles', async (
   assert.ok(hand.distanceTo(c.sides[1].paw.position)>.05);
   advance(2000);
   assert.equal(c.current.getClip().name,'Idle');
-  for(const theme of themes) scene.setTheme(theme);
-  assert.equal(scene.scene.children.filter(item => !item.isLight).length,1);
+  for(const theme of themes) {
+    scene.setTheme(theme);
+    await scene.platformReady;
+    const j=scene.platform.joints;
+    assert.equal(root.dataset.platform,theme.id);
+    assert.equal(c,scene.companion);
+    assert.equal(scene.ball.children.length,1);
+    assert.equal(j.has(9),theme.scene==='paper');
+    assert.equal(j.has(16),theme.scene==='space');
+    assert.ok(j.get(7).geometry.index.count>0);
+    assert.equal(j.get(13).parent,j.get(12));
+    const start=j.get(12).position.clone();
+    advance(260);
+    assert.ok(j.get(12).position.distanceTo(start)>.001);
+  }
+  scene.setTheme({...themes[8],id:'workshop-a',base_theme_id:themes[8].id});
+  await scene.platformReady;
+  assert.equal(root.dataset.platform,'pixel-arcade');
+  assert.equal(root.dataset.renderer,'three');
+  for(let gesture=1;gesture<=5;gesture++){
+    assert.equal(scene.react('tap',gesture),true);
+    advance(430);
+    assert.equal(scene.platform.gesture,gesture);
+    assert.ok(scene.ball.matrixWorld.elements.every(Number.isFinite));
+  }
   orb.reducedMotion=true;
   scene.invalidate();
   assert.equal(scene.react('tap'),false);
   const atRest=c.sprout.quaternion.clone();
   advance(1000);
   assert.ok(c.sprout.quaternion.equals(atRest));
+  scene.destroy();
+});
+
+test('a slow wallpaper request cannot replace the latest selection, including after teardown', async () => {
+  const {scene,root}=await gardenScene({platform:true});
+  const stage=scene.platform;
+  const original=stage.load;
+  let resolve;
+  stage.load=key=>new Promise(r=>{resolve=r;});
+  scene.setTheme(themes[2]);
+  const slow=scene.platformReady;
+  scene.setTheme({...themes[2],id:'workshop-b',base_theme_id:themes[2].id});
+  assert.ok(scene.platformReady===slow,'public wallpapers with the same base wait for one load');
+  stage.load=original;
+  scene.setTheme(themes[3]);
+  await scene.platformReady;
+  const current=stage.joints;
+  resolve(new ArrayBuffer(0));
+  await slow;
+  assert.ok(stage.joints===current);
+  assert.equal(stage.key,themes[3].id);
+  assert.equal(root.dataset.renderer,'three');
+  stage.load=key=>new Promise(r=>{resolve=r;});
+  scene.setTheme(themes[5]);
+  scene.destroy();
+  resolve(new ArrayBuffer(0));
+  await scene.platformReady;
+  assert.equal(stage.joints,null);
+  assert.ok(stage.group.parent===null);
+});
+
+test('a broken stage keeps its matching sprite until the same wallpaper can load again', async t => {
+  const {scene,root}=await gardenScene({platform:true,width:86});
+  const stage=scene.platform, original=stage.load;
+  const warning=t.mock.method(console,'warn',()=>{});
+  stage.load=async()=>new ArrayBuffer(0);
+  scene.setTheme(themes[2]);
+  await scene.platformReady;
+  assert.equal(warning.mock.callCount(),1);
+  assert.equal(root.dataset.platform,themes[2].id);
+  assert.equal(root.dataset.renderer,'sprite');
+  assert.ok(!root.classList.contains('is-scene'));
+  assert.ok(!stage.joints);
+  stage.load=original;
+  scene.setTheme(themes[2]);
+  await scene.platformReady;
+  assert.equal(root.dataset.renderer,'three');
+  assert.ok(scene.camera.right>=2);
   scene.destroy();
 });
 

@@ -191,14 +191,12 @@ export component Desk inherits Window {
     }
     if root.signed-in && !root.secondary: Garden {
         x: 0; width: root.rail-width; height: root.height; items: root.nav; selected: root.selected;
-        account: root.account; initial: root.initial; role: root.role;
-        available: root.height; accent: root.rail; activity:root.cards; clock:root.clock;
+        available:root.height; activity:root.cards; clock:root.clock;
         compact: root.folded;
         fold => {root.menu-hint="";root.tool("menu");}
         hover(name,y) => {root.menu-hint=name;root.menu-y=y;}
         task(index) => { root.pick(index); }
         navigate(i) => { root.menu-hint="";root.navigate(i); }
-        logout => { root.tool("logout"); }
     }
     VerticalLayout {
         visible: root.signed-in;
@@ -464,9 +462,16 @@ export component Desk inherits Window {
         }
     }
 
+    if root.signed-in && !root.secondary && Studio.saying!="" && !Studio.expanded && !root.update-open && root.dialog-title=="": Rectangle {
+        x:root.rail-width + 3px; y:root.height - (root.folded ? 63px : 139px);
+        height:40px; width:phrase.preferred-width+30px;
+        border-radius:Studio.curve(15px); border-width:1px; border-color:Studio.line;
+        background:Studio.paper;drop-shadow-color:Studio.shadow;drop-shadow-blur:10px;drop-shadow-offset-y:3px;
+        phrase:=Label {text:Studio.saying; font-size:13px; font-weight:600; horizontal-alignment:center;}
+        TouchArea {clicked=>{Studio.saying="";}}
+    }
     if root.new-version && !root.signed-in: UpdateBadge {
         x: parent.width - self.width - 16px; y: 13px;
-        compact: root.height < 670px;
         target: root.update-version; percent:root.update-percent;
         open => { root.tool("updates"); }
     }

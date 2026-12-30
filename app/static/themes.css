@@ -216,3 +216,55 @@ html[data-motion=static] .mint-ui :is(.orb-loading-leaf,.loading-petal,.live-orb
 @media(max-width:560px){.appearance-gallery{grid-template-columns:1fr}.theme-choice-copy{padding:12px 15px}.login-appearance-trigger{right:12px;top:12px}}
 @media(prefers-reduced-motion:reduce){.theme-choice{transition:none}.appearance-dialog::backdrop{backdrop-filter:none}}
 .theme-choice-copy .theme-creator{font-size:11px;color:var(--skin-muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sidebar-theme-edition:has(#sidebar-theme-author:not([hidden])){flex-wrap:wrap;row-gap:2px}#sidebar-theme-author{display:block;flex-basis:100%;text-align:center;font-size:10px;color:var(--skin-muted);overflow:hidden;text-overflow:ellipsis;max-width:180px}#sidebar-theme-author[hidden]{display:none!important}
+
+/* A single, same-origin route keeps existing sessions open during download. */
+a.desktop-download {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;
+  padding:7px 12px;box-sizing:border-box;white-space:nowrap;text-decoration:none;
+  color:var(--skin-success);background:var(--skin-success-soft);font-size:13px;line-height:1.35;
+  font-weight:600;border:1px solid color-mix(in srgb,var(--skin-success) 35%,transparent);
+  border-radius:var(--skin-radius,10px);flex-shrink:0;
+}
+a.desktop-download:hover {border-color:currentColor;filter:brightness(.96)}
+a.desktop-download:focus-visible {outline:2px solid var(--skin-success);outline-offset:3px}
+.desktop-download svg {flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.login-appearance-trigger {display:flex;gap:9px;align-items:center;box-shadow:none}
+@media(min-width:1221px) and (max-width:1450px){
+  .mint-workspace .topbar .top-actions {gap:6px}
+  .mint-workspace .topbar .top-actions .btn {padding-inline:9px; min-width:0}
+  .mint-workspace .topbar .project-guide-trigger {min-width:0;padding-inline:5px}
+  .mint-workspace .topbar .platform-version {font-size:10px;padding-inline:5px}
+}
+@media(max-width:1450px){
+  .mint-workspace .top-actions .desktop-download {padding-inline:8px;font-size:12px}
+}
+@media(max-width:1220px){
+  .mint-workspace .top-actions .platform-version {display:none}
+  .qa-top .desktop-download{padding-inline:8px}
+  .qa-top .desktop-download span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+@media(max-width:650px){
+  .mint-workspace .topbar .top-actions {flex-wrap:wrap}
+  .mint-workspace .topbar .desktop-download {font-size:11px;min-height:35px;padding:6px 8px}
+}
+
+/* The compact gallery poster and the animated 48-frame sheet are shared
+   with the native renderer. Fetch the latter only when it can be seen. */
+.stage-sprite {
+  display:block; width:100%;aspect-ratio:264/240;
+  background:url("desktop-scenes/miniatures.webp") var(--stage-x,0%) var(--stage-y,0%)/500% 200% no-repeat;
+  pointer-events:none;
+}
+:is(.theme-preview,.studio-wallpaper-art) .stage-sprite {
+  position:absolute;right:1%;bottom:2%;width:39%;z-index:1;
+}
+.studio-wallpaper-art .studio-creator-credit {z-index:2;max-width:57%}
+@media(prefers-reduced-motion:no-preference){
+  html[data-motion="full"] :is(.theme-choice:hover,.theme-choice:focus-visible,.studio-wallpaper:hover,.studio-wallpaper:focus-within) .stage-sprite,
+  html[data-motion="full"] #sidebar-orb-character:not(.is-scene,.is-paused) .stage-sprite {
+    background-image:var(--stage-atlas);background-size:800% 600%;
+    animation:stage-cols .4s steps(8,end) infinite,stage-rows 2.4s steps(6,end) infinite;
+  }
+}
+@keyframes stage-cols {from{background-position-x:0%}to{background-position-x:114.285714%}}
+@keyframes stage-rows {from{background-position-y:0%}to{background-position-y:120%}}

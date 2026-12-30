@@ -1,5 +1,15 @@
 /* Small, testable appearance state. The account server is the source of truth. */
 export const DEFAULT_APPEARANCE = Object.freeze({theme_id:'mint-garden',font_size:'normal',density:'compact',motion:'full'});
+// Same order as the Windows exhibit and the 5 × 2 contact sheet. Workshop
+// identifiers are opaque; only a built-in base can choose a local model URL.
+const platforms = ['mint-garden','moon-courtyard','sky-atelier','autumn-court','paper-workshop',
+  'deep-ocean','orbital-station','porcelain-studio','pixel-arcade','ink-gallery'];
+export function platformFor(theme) {
+  const i = Math.max(0,platforms.indexOf(theme?.base_theme_id || theme?.id));
+  const key = platforms[i];
+  return {key, style:'--stage-x:'+(i%5)*25+'%;--stage-y:'+Math.floor(i/5)*100+
+    '%;--stage-atlas:url(/static/desktop-scenes/'+key+'.webp)'};
+}
 const choices={font_size:['normal','large'],density:['compact','comfortable'],motion:['full','reduced','static']};
 export function normalizeAppearance(value={},themes=[]){
   if(!value||typeof value!=='object'||Array.isArray(value))value={};

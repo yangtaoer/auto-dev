@@ -2,19 +2,18 @@ import {TravelingLight, Ripple, Twinkles} from "effects.slint";
 import { Ornament } from "design.slint";
 import { Label, Pill, Symbol, Studio, Orange } from "design.slint";
 
-// Native toolbar control. The icon remains visible when the window is too narrow for its caption.
+// Keep the action readable even in the stacked toolbar and on the login page.
 export component UpdateBadge inherits Rectangle {
     in property <string> target;
     in property <int> percent;
-    in property <bool> compact;
     private property <bool> ready: percent == 100;
     private property <bool> active: percent >= 0 && !ready;
-    private property <string> caption: ready ? "重启升级" : active ? percent + "%" : "可升级";
+    private property <string> caption: ready ? "重启升级" : active ? "下载 " + percent + "%" : "可升级";
     callback open();
-    width: compact ? 36px : 108px;
+    width: 102px;
     height: 35px;
     border-radius:Studio.curve(11px);
-    background: ready ? Studio.mint : hit.has-hover ? Studio.kit.warning-soft : Studio.kit.warning-soft;
+    background: ready ? Studio.mint : hit.has-hover ? Studio.kit.warning-soft.darker(0.04) : Studio.kit.warning-soft;
     border-width: 1px; border-color: keyboard.has-focus ? Studio.green : ready ? Studio.green : Studio.orange;
     accessible-role: button;
     accessible-label: (ready ? "重启升级至 " : active ? "正在下载更新 " + percent + "% " : "可升级至 ") + target;
@@ -27,14 +26,14 @@ export component UpdateBadge inherits Rectangle {
         }
     }
     Path {
-        width: 20px; height: 20px; x: root.compact ? 8px : 12px; y: 8px;
+        width: 18px; height: 18px; x: 10px; y: 8px;
         viewbox-width: 24; viewbox-height: 24; stroke-width: 2px;
         stroke: root.ready ? Studio.green : Studio.kit.warning;
         commands: root.ready ? "M4 12 L10 18 L20 6" :
             "M12 17 V3 M5 10 L12 3 L19 10 M3 16 V20 Q3 21 4 21 H20 Q21 21 21 20 V16";
     }
-    if !root.compact: Label {
-        x: 36px; width: 64px; text: root.caption; font-size: 13px; font-weight: 650;
+    Label {
+        x: 30px; width: parent.width - 38px; text: root.caption; font-size: 13px; font-weight: 650;
         horizontal-alignment: center; color: root.ready ? Studio.green : Studio.kit.warning;
     }
     if root.active: Rectangle {
