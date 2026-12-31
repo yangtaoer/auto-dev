@@ -79,6 +79,7 @@ enum Action {
     VoicePlayed(Id, u64, bool, bool),
     Record(Id, String, i32),
     Transcript(Id, i32, u64, Reply<String>),
+    Hypothesis(Id, i32, u64, String),
     ReadAloud(Id, String),
     ReadDone(Id, u64, Reply<()>),
     Pick(Id, i32, bool),
@@ -1341,6 +1342,7 @@ impl App {
             && let Some(w) = self.windows.get(&recording.owner)
         {
             w.ui.global::<Studio>().set_recording(0);
+            w.ui.global::<Studio>().set_live_text("".into());
         }
     }
     fn record(&mut self, id: Id, command: &str, ticket: i32) {
@@ -1356,20 +1358,35 @@ impl App {
                 );
             }
             self.cancel_voice();
-            let capture = match dictation::Capture::open() {
+            let (frames, rx) = tokio::sync::mpsc::unbounded_channel();
+            let capture = match dictation::Capture::open(frames) {
                 Ok(capture) => capture,
                 Err(e) => return w_message(&mut self.windows, id, e),
             };
+            let tx = self.tx.clone();
+            let api = self.api.clone();
+            let epoch = self.epoch;
+            let request = self
+                .runtime
+                .spawn(async move {
+                    let result = api
+                        .dictate(rx, |text| {
+                            let _ = tx.send(Action::Hypothesis(id, ticket, epoch, text));
+                        })
+                        .await;
+                    let _ = tx.send(Action::Transcript(id, ticket, epoch, result));
+                })
+                .abort_handle();
             self.dictation = Some(dictation::Session {
                 owner: id,
                 ticket,
                 capture: Some(capture),
-                audio: None,
-                request: None,
+                request,
             });
             let studio = self.windows[&id].ui.global::<Studio>();
             studio.set_seconds(0);
             studio.set_transcript("".into());
+            studio.set_live_text("".into());
             studio.set_recording(1);
             return;
         }
@@ -1383,40 +1400,12 @@ impl App {
         if command == "cancel" {
             return self.cancel_recording();
         }
-        if d.request.is_some() {
-            return;
-        }
         if let Some(capture) = d.capture.take() {
-            match capture.finish() {
-                Ok(data) => d.audio = Some(data),
-                Err(e) => {
-                    self.cancel_recording();
-                    return w_message(&mut self.windows, id, e);
-                }
+            if let Err(e) = capture.finish() {
+                self.cancel_recording();
+                return w_message(&mut self.windows, id, e);
             }
-        }
-        let studio = self.windows[&id].ui.global::<Studio>();
-        if command == "submit"
-            && let Some(audio) = d.audio.take()
-        {
-            studio.set_recording(3);
-            let api = self.api.clone();
-            let epoch = self.epoch;
-            let tx = self.tx.clone();
-            d.request = Some(
-                self.runtime
-                    .spawn(async move {
-                        let _ = tx.send(Action::Transcript(
-                            id,
-                            ticket,
-                            epoch,
-                            api.transcribe(audio).await,
-                        ));
-                    })
-                    .abort_handle(),
-            );
-        } else {
-            studio.set_recording(2);
+            self.windows[&id].ui.global::<Studio>().set_recording(3);
         }
     }
     fn read_aloud(&mut self, id: Id, text: String) {
@@ -1490,7 +1479,7 @@ impl App {
             return w_message(&mut self.windows, id, "提醒音量为零，请先调高音量。");
         }
         if preview {
-            w_message(&mut self.windows, id, "正在准备千问语音…");
+            w_message(&mut self.windows, id, "正在准备试听…");
         }
         self.cancel_voice();
         let serial = self.voice_serial;
@@ -1676,15 +1665,21 @@ impl App {
         }
     }
     fn tick(&mut self) {
-        if let Some(d) = &self.dictation
-            && let Some(rec) = &d.capture
+        if let Some(d) = &mut self.dictation
+            && let Some(rec) = &mut d.capture
         {
             let seconds = rec.start.elapsed().as_secs();
             if let Some(w) = self.windows.get(&d.owner) {
                 w.ui.global::<Studio>().set_seconds(seconds as i32);
             }
-            if seconds >= dictation::LIMIT {
-                self.record(d.owner, "stop", d.ticket);
+            let (owner, ticket) = (d.owner, d.ticket);
+            match rec.pump() {
+                Ok(true) => self.record(owner, "submit", ticket),
+                Err(e) => {
+                    self.cancel_recording();
+                    w_message(&mut self.windows, owner, e);
+                }
+                Ok(false) => {}
             }
         }
         if self.updater.tick(&self.runtime) {
@@ -1969,11 +1964,23 @@ impl App {
         }
         match event {
             Action::Record(id, cmd, ticket) => self.record(id, &cmd, ticket),
+            Action::Hypothesis(id, ticket, epoch, text)
+                if epoch == self.epoch
+                    && self
+                        .dictation
+                        .as_ref()
+                        .is_some_and(|d| d.owner == id && d.ticket == ticket) =>
+            {
+                if let Some(w) = self.windows.get(&id) {
+                    w.ui.global::<Studio>().set_live_text(text.into());
+                }
+            }
             Action::Transcript(id, ticket, epoch, result)
                 if epoch == self.epoch
-                    && self.dictation.as_ref().is_some_and(|d| {
-                        d.owner == id && d.ticket == ticket && d.request.is_some()
-                    }) =>
+                    && self
+                        .dictation
+                        .as_ref()
+                        .is_some_and(|d| d.owner == id && d.ticket == ticket) =>
             {
                 self.cancel_recording();
                 match result {
@@ -2412,7 +2419,7 @@ impl App {
                     &mut self.windows,
                     id,
                     if ok {
-                        "千问语音试听完成。"
+                        "语音试听完成。"
                     } else {
                         "无法播放语音，请检查音频设备。"
                     },

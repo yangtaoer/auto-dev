@@ -1,4 +1,4 @@
-import {AppearanceSession,DEFAULT_APPEARANCE,normalizeAppearance,selectedTheme,platformFor} from './theme-core.js?v=1.0-Beta.125';
+import {AppearanceSession,DEFAULT_APPEARANCE,normalizeAppearance,selectedTheme,platformFor} from './theme-core.js?v=1.0-Beta.126';
 
 const root=document.documentElement,trigger=document.getElementById('open-appearance');
 const authenticated=Boolean(window.__USER__?.id);

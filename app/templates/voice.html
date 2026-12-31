@@ -1,6 +1,6 @@
 <dialog id="voice-panel" aria-labelledby="voice-title">
   <div class="voice-head">
-    <div><h2 id="voice-title">语音与提醒</h2><p>阿里云千问 3.1 · <span id="voice-current">正在读取音色…</span></p></div>
+    <div><h2 id="voice-title">语音与提醒</h2><p><span id="voice-current">正在读取音色…</span></p></div>
     <button type="button" id="voice-close" aria-label="关闭语音设置">×</button>
   </div>
   <label class="voice-row">
@@ -34,15 +34,16 @@
   <p id="voice-status" role="status"></p>
 </dialog>
 <dialog id="dictation" aria-labelledby="dictation-title">
-  <h2 id="dictation-title">语音输入</h2>
-  <p id="dictation-info" role="status"></p>
-  <progress id="dictation-time" max="120" value="0" aria-label="录音进度"></progress>
-  <p id="dictation-note">点击「转文字」后，录音会发送至阿里云千问 3.1。识别结果只填入草稿，可编辑后再发送。</p>
+  <div class="dictation-head">
+    <h2 id="dictation-title">语音输入</h2>
+    <time id="dictation-time">0:00</time>
+  </div>
+  <div id="dictation-preview" aria-label="实时文字" role="status"></div>
   <textarea id="dictation-recovery" aria-label="识别结果" readonly hidden></textarea>
   <footer>
+    <p id="dictation-info" role="status"></p>
     <button id="dictation-cancel" type="button">取消</button>
-    <button id="dictation-stop" type="button" disabled>停止录音</button>
-    <button id="dictation-submit" type="button" disabled>转文字</button>
+    <button id="dictation-submit" type="button" disabled>完成</button>
   </footer>
 </dialog>
 <script defer src="/static/voice.js?v={{ app_version }}"></script>

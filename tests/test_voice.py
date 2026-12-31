@@ -38,6 +38,7 @@ class VoiceTests(unittest.TestCase):
             object.__setattr__(settings, key, value)
         self.enterContext(patch.object(voice, "_key", return_value="private-fixture"))
         self.enterContext(patch.object(voice, "_retry_at", {}))
+        self.enterContext(patch.object(voice, "_usage", {}))
         db.init_db()
         self.admin = db.row("SELECT * FROM users WHERE role='admin' LIMIT 1")
         self.pm = db.row("SELECT * FROM users WHERE role='pm' LIMIT 1")
@@ -135,6 +136,8 @@ class VoiceTests(unittest.TestCase):
             self.assertEqual(len(set(positions)), 15)
 
     def test_dictation_accepts_only_bounded_wav_and_returns_the_whole_transcript(self):
+        from app.services import live_voice
+        self.enterContext(patch.object(live_voice, "polish", return_value="第一句。第二句。"))
         path = "/api/voice/transcribe"
         with BytesIO() as buf:
             with wave.open(buf, "wb") as out:

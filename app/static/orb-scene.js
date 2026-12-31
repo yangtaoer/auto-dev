@@ -1,11 +1,11 @@
 /* The orange character and its physically connected miniature garden. */
 import * as THREE from './vendor/three/three.module.js';
-import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.125';
-import {GardenDirector} from './garden-motion.js?v=1.0-Beta.125';
-import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.125';
-import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.125';
-import {OrangeCompanion, HabitatDrift, loadCitrus} from './orange-companion.js?v=1.0-Beta.125';
-import {CitrusPlatform} from './citrus-platform.js?v=1.0-Beta.125';
+import {AutoDevGarden} from './orb-garden.js?v=1.0-Beta.126';
+import {GardenDirector} from './garden-motion.js?v=1.0-Beta.126';
+import {ThemeDiorama} from './theme-scenes.js?v=1.0-Beta.126';
+import {ThemePerformanceDirector} from './theme-choreography.js?v=1.0-Beta.126';
+import {OrangeCompanion, HabitatDrift, loadCitrus} from './orange-companion.js?v=1.0-Beta.126';
+import {CitrusPlatform} from './citrus-platform.js?v=1.0-Beta.126';
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const instanceSeed = () => {
@@ -375,7 +375,7 @@ if (window.AutoDevOrb) {
     window.AutoDevOrbScene = AutoDevOrbScene;
     window.AutoDevOrb.instances.forEach(orb => orb.attachScene(AutoDevOrbScene));
     const perch = document.querySelector('.login-hop');
-    if (perch) return import('./login-hop.js?v=1.0-Beta.125').then(({mountLoginHop}) => {
+    if (perch) return import('./login-hop.js?v=1.0-Beta.126').then(({mountLoginHop}) => {
       if (perch.isConnected) mountLoginHop(perch, new OrangeStage());
     });
   }).catch(error => console.warn('Using the local Citrus portrait', error));

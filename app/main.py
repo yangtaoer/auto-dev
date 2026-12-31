@@ -14,7 +14,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -74,7 +74,7 @@ from .services.delivery_sql import JOINT_SQL_BUNDLE_NAME, delivery_script_proble
 from .services.blocker_summary import summarize_blocker
 from .services import task_execution, task_start_mail
 from .services.tfs import TfsClient, recoverable_preflight_failure
-from .services import official_assets, windows_distribution, voice
+from .services import official_assets, windows_distribution, voice, live_voice
 from .services import business_logic_diagrams, project_learning, model_settings, release_coordination, stage_recovery, task_controls, task_workbench, request_followups, ui_preferences, ui_media
 from .services.system_release_catalog import PackageTarget, ReleaseTarget, TargetKey
 
@@ -96,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.125",
+    version="1.0-Beta.126",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -496,11 +496,33 @@ def read_response(payload: VoiceReading, user: Annotated[dict, Depends(current_u
     return Response(content=data, media_type="audio/wav", headers={"X-Content-Type-Options":"nosniff"})
 
 
+def can_dictate(user: dict) -> bool:
+    return any(access.allowed(user, feature) for feature in (
+        "project-qa", "requirements", "tasks", "submit", "daily", "workshop", "skills",
+    ))
+
+
+@app.websocket("/api/voice/live")
+async def live_dictation(socket: WebSocket):
+    # Browsers include Origin. The native client uses the same session cookie without it.
+    origin = socket.headers.get("origin")
+    host = socket.headers.get("host", "")
+    if origin is not None and origin not in {
+        settings.public_base_url, "https://" + host,
+        *(["http://" + host] if not settings.secure_cookies else []),
+    }:
+        await socket.close(code=1008)
+        return
+    user = await run_in_threadpool(get_session_user, socket.cookies.get(SESSION_COOKIE))
+    if not user or not can_dictate(user):
+        await socket.close(code=1008)
+        return
+    await live_voice.stream(socket, user["id"])
+
+
 @app.post("/api/voice/transcribe")
 async def transcribe_voice(request: Request, user: Annotated[dict, Depends(current_user)]) -> dict:
-    if not any(access.allowed(user, feature) for feature in (
-        "project-qa", "requirements", "tasks", "submit", "daily", "workshop", "skills",
-    )):
+    if not can_dictate(user):
         raise HTTPException(403, "当前账号未开放语音输入")
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "audio/wav":
         raise HTTPException(415, "仅支持 WAV 录音")
@@ -511,7 +533,8 @@ async def transcribe_voice(request: Request, user: Annotated[dict, Depends(curre
             raise HTTPException(413, "每段录音最长 120 秒")
         data.extend(chunk)
     try:
-        return {"text": await run_in_threadpool(voice.transcribe, user["id"], bytes(data))}
+        text = await run_in_threadpool(voice.transcribe, user["id"], bytes(data))
+        return {"text": await live_voice.polish(text, voice._key())}
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
     except voice.Unavailable as exc:

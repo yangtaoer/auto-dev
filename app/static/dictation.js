@@ -10,7 +10,7 @@
     word(20,0x00010001); word(24,rate); word(28,rate*2); word(32,0x00100002);
     ascii(36,'data'); word(40,size*2);
     for (let i=0; i<size; i++) {
-      view.setInt16(44+i*2, Math.round(Math.max(-1,Math.min(1,samples[i]))*32767), true);
+      view.setInt16(44+i*2, samples instanceof Int16Array ? samples[i] : Math.round(Math.max(-1,Math.min(1,samples[i]))*32767), true);
     }
     return data;
   }
@@ -29,151 +29,202 @@
   const el = id => document.getElementById('dictation-' + id);
   const dialog = document.getElementById('dictation');
   if (!dialog || !window.__USER__) return;
+  const worklet = new URL('voice-recorder.js', document.currentScript.src);
+  worklet.search = new URL(document.currentScript.src).search;
   let current;
+  function message(info, fail=false) {
+    el('info').textContent = info;
+    el('info').dataset.error = String(fail);
+  }
+  function preview(text) {
+    const area = el('preview');
+    area.textContent = text;
+    area.scrollTop = area.scrollHeight;
+  }
   function release(job) {
     clearInterval(job.timer);
+    clearTimeout(job.flushTimer);
     job.stream?.getTracks().forEach(track => track.stop());
     job.stream = null;
+    job.node?.disconnect();
+    job.context?.close().catch(() => {});
+    job.context = null;
+  }
+  function closeStream(job) {
+    clearTimeout(job.timeout);
+    if (job.socket) {
+      job.socket.onclose = job.socket.onmessage = job.socket.onopen = null;
+      job.socket.close();
+      job.socket = null;
+    }
   }
   function cancel() {
     const job = current;
     current = null;
     if (job) {
-      if (job.recorder?.state === 'recording') job.recorder.stop();
+      closeStream(job);
       release(job);
       job.abort?.abort();
-      job.chunks.length = 0;
+      job.audio = null;
     }
     el('recovery').value = '';
+    preview('');
     dialog.close();
   }
-  function message(info, fail=false) {
-    el('info').textContent = info;
-    el('info').dataset.error = String(fail);
-  }
-  async function send(job) {
-    if (current !== job || job.abort) return;
+  function failed(job, info) {
+    if (job !== current) return;
+    closeStream(job);
     release(job);
+    message(info, true);
+    if (!el('preview').textContent) preview('未获得文字');
+    el('cancel').textContent = '关闭';
     el('submit').disabled = true;
-    el('stop').disabled = true;
-    message('千问正在识别，文字会填入原输入框…');
-    const abort = job.abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 95000);
-    try {
-      if (!job.wav) {
-        // The recorder container varies by browser. Decode locally, then downmix
-        // and resample offline. Only a bounded mono WAV goes to the server.
-        const decoder = new OfflineAudioContext(1,1,rate);
-        const audio = await decoder.decodeAudioData(await new Blob(job.chunks).arrayBuffer());
-        if (audio.length < rate/2) throw Error('录音太短，请至少说半秒。');
-        const mixer = new OfflineAudioContext(1, Math.min(audio.length,rate*limit),rate);
-        const source = mixer.createBufferSource();
-        source.buffer = audio;
-        source.connect(mixer.destination);
-        source.start();
-        job.wav = wav((await mixer.startRendering()).getChannelData(0));
-        job.chunks.length = 0;
-      }
-      if (current !== job) return;
-      const response = await fetch('/api/voice/transcribe', {
-        method:'POST', body:job.wav, headers:{'Content-Type':'audio/wav'},
-        cache:'no-store', credentials:'same-origin', signal:abort.signal,
-      });
-      const result = await response.json();
-      if (!response.ok || !result.text) throw Error(typeof result.detail === 'string' ? result.detail : '未识别出语音。');
-      if (current !== job) return;
-      const {field,at,before,path} = job;
-      if (path !== location.href || before !== field.value || !insert(field, result.text, at)) {
-        el('recovery').value = result.text;
-        el('recovery').hidden = false;
-        message('原输入框已变化或字数超限，请复制识别结果。');
-        el('cancel').textContent = '关闭';
-        el('recovery').select();
-        return;
-      }
-      cancel();
-      field.focus();
-    } catch(error) {
-      if (current !== job) return;
-      job.abort = null;
-      el('submit').disabled = !job.wav;
-      message(abort.signal.aborted ? '识别超时，请重试。' : error.name === 'Error' ? error.message : '录音处理失败，请检查网络或重新录音。', true);
-    } finally { clearTimeout(timer); }
   }
-  function finish(submit) {
+  function deliver(job, text) {
+    if (current !== job || !job.finished) return;
+    closeStream(job);
+    const {field, at, before, path} = job;
+    if (path !== location.href || before !== field.value || !insert(field, text, at)) {
+      el('preview').hidden = true;
+      el('recovery').hidden = false;
+      el('recovery').value = text;
+      el('cancel').textContent = '关闭';
+      message('草稿有变动或字数超限，请复制文字。');
+      el('recovery').select();
+      return;
+    }
+    cancel();
+    field.focus();
+  }
+  async function fallback(job) {
+    closeStream(job);
+    if (current !== job || !job.finished || job.abort) return;
+    job.abort = new AbortController();
+    const timer = setTimeout(() => job.abort.abort(), 95000);
+    try {
+      const recording = wav(job.audio.subarray(0, job.length));
+      const response = await fetch('/api/voice/transcribe', {
+        method:'POST', body:recording, headers:{'Content-Type':'audio/wav'},
+        cache:'no-store', credentials:'same-origin', signal:job.abort.signal,
+      });
+      if (!response.ok) return failed(job, '识别失败，请重试。');
+      const {text} = await response.json();
+      if (typeof text !== 'string' || !text.trim()) return failed(job, '未听清，请重试。');
+      deliver(job, text);
+    } catch { failed(job, '识别失败，请重试。'); }
+    finally { clearTimeout(timer); }
+  }
+  function send(job) {
+    const socket = job.socket;
+    if (socket?.readyState !== WebSocket.OPEN) return;
+    while (job.sent < job.length) {
+      const end = Math.min(job.sent + 1600, job.length);
+      socket.send(job.audio.subarray(job.sent,end));
+      job.sent = end;
+    }
+    if (job.finished) socket.send('finish');
+  }
+  function connect(job) {
+    try {
+      const url = new URL('/api/voice/live', location.href);
+      url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const socket = job.socket = new WebSocket(url);
+      socket.onopen = () => send(job);
+      socket.onclose = () => fallback(job);
+      socket.onmessage = event => {
+        if (job !== current || socket !== job.socket) return;
+        let packet;
+        try { packet = JSON.parse(event.data); }
+        catch { return fallback(job); }
+        if (packet.type === 'partial') preview(packet.text);
+        else if (packet.type === 'final' && packet.text) deliver(job, packet.text);
+        else if (packet.type === 'error') failed(job, '未听清，请重试。');
+        else fallback(job);
+      };
+    } catch { closeStream(job); }
+  }
+  function drain(job) {
+    if (current !== job || job.finished) return;
+    job.finished = true;
+    release(job);
+    if (job.length < rate / 2) return failed(job, '录音太短，请重试。');
+    if (!job.socket) return fallback(job);
+    job.timeout = setTimeout(() => fallback(job), 22500);
+    send(job);
+  }
+  function finish() {
     const job = current;
-    if (!job) return;
-    if (job.recorder?.state === 'recording') {
-      job.submit = submit;
-      el('stop').disabled = el('submit').disabled = true;
-      job.recorder.stop();
-      release(job);
-    } else if (submit && job.chunks.length + (job.wav ? 1 : 0)) send(job);
+    if (!job || job.stopping || !job.node) return;
+    job.stopping = true;
+    el('submit').disabled = true;
+    message('正在整理…');
+    job.node.port.postMessage('stop');
+    job.stream.getTracks().forEach(track => track.stop());
+    job.flushTimer = setTimeout(() => drain(job), 350);
   }
   async function begin(field) {
     if (current || !field || field.disabled || field.readOnly) return;
     window.autoDevVoice?.stop();
-    const at = field.selectionEnd || field.value.length;
-    const job = current = {field,at,before:field.value,path:location.href,chunks:[]};
+    const at = field.selectionEnd ?? field.value.length;
+    const job = current = {field, at, before:field.value, path:location.href,
+      audio:new Int16Array(rate*limit), length:0, sent:0};
     el('cancel').textContent = '取消';
     el('recovery').hidden = true;
-    el('time').value = 0;
-    el('submit').disabled = el('stop').disabled = true;
-    message('正在连接麦克风…');
+    el('preview').hidden = false;
+    el('time').textContent = '0:00';
+    el('submit').disabled = true;
+    message('准备中…');
     dialog.showModal();
     try {
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('unavailable');
-      const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true}});
-      job.stream = stream;
+      const context = job.context = new AudioContext();
+      await context.resume();
+      if (current !== job) return;
+      const stream = job.stream = await navigator.mediaDevices.getUserMedia({
+        audio:{channelCount:1, echoCancellation:true, noiseSuppression:true},
+      });
       if (current !== job) return release(job);
-      const rec = job.recorder = new MediaRecorder(stream);
-      rec.ondataavailable = e => { if (job === current && e.data.size) job.chunks.push(e.data); };
-      rec.onstop = () => {
-        release(job);
-        if (job !== current || job.failed) return;
-        el('stop').disabled = true;
-        el('submit').disabled = false;
-        message('已停止录音 · ' + el('time').value + ' 秒');
-        if (job.submit) send(job);
+      await context.audioWorklet.addModule(worklet.href);
+      if (current !== job) return release(job);
+      const node = job.node = new AudioWorkletNode(context,'voice-recorder',
+        {channelCount:1,channelCountMode:'explicit',numberOfOutputs:1,outputChannelCount:[1]});
+      node.port.onmessage = ({data}) => {
+        if (current !== job || job.finished) return;
+        if (data === null) return drain(job);
+        const chunk = new Int16Array(data).subarray(0,job.audio.length-job.length);
+        job.audio.set(chunk,job.length);
+        job.length += chunk.length;
+        if (job.length >= rate / 2 && !job.stopping) el('submit').disabled = false;
+        send(job);
+        if (job.length === job.audio.length) finish();
       };
-      rec.onerror = () => {
-        release(job);
-        job.failed = true;
-        if (job === current) {
-          el('submit').disabled = el('stop').disabled = true;
-          message('麦克风连接中断，请取消后重试。',true);
-        }
-      };
-      rec.start(1000);
+      node.onprocessorerror = () => failed(job,'录音中断，请重试。');
+      stream.getAudioTracks()[0].onended = () => { if (job === current) finish(); };
+      connect(job);
+      context.createMediaStreamSource(stream).connect(node);
+      node.connect(context.destination);
       const start = performance.now();
-      el('submit').disabled = el('stop').disabled = false;
-      const tick = () => {
+      message('正在聆听');
+      job.timer = setInterval(() => {
         const seconds = Math.floor((performance.now()-start)/1000);
-        el('time').value = seconds;
-        message('正在录音 · ' + seconds + ' / 120 秒');
-        if (seconds >= limit) finish(false);
-      };
-      tick();
-      job.timer = setInterval(tick,250);
-    } catch (error) {
-      release(job);
-      if (current === job) message(error.message === 'unavailable' ? '请用支持录音的浏览器，通过 HTTPS 打开工作台。' :
-        '无法使用麦克风，请检查设备及浏览器录音权限。',true);
-    }
+        el('time').textContent = Math.floor(seconds/60) + ':' + String(seconds%60).padStart(2,'0');
+        if (seconds >= limit) finish();
+      },250);
+    } catch { failed(job,'无法使用麦克风，请检查录音权限。'); }
   }
-  el('stop').onclick = () => finish(false);
-  el('submit').onclick = () => finish(true);
+  el('submit').onclick = finish;
   el('cancel').onclick = cancel;
-  dialog.addEventListener('cancel', e => {e.preventDefault();cancel();});
-  dialog.addEventListener('close', () => {if (current && !dialog.open) cancel();});
+  dialog.addEventListener('cancel', e => { e.preventDefault(); cancel(); });
+  dialog.addEventListener('close', () => { if (current && !dialog.open) cancel(); });
   window.addEventListener('pagehide', cancel);
-  document.addEventListener('visibilitychange', () => {if (document.hidden) finish(false);});
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && current) current.node ? finish() : cancel();
+  });
 
   function mic() {
     const button = document.createElement('button');
     button.className = 'voice-mic';
     button.type = 'button';
-    button.title = '语音输入 · 千问 3.1';
+    button.title = '语音输入';
     button.setAttribute('aria-label', '语音输入');
     button.setAttribute('aria-haspopup', 'dialog');
     button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6"/></svg><span>语音输入</span>';

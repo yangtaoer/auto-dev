@@ -86,23 +86,29 @@
 .mint-ui button.voice-floating span {display:none}
 .mint-ui textarea:focus:not([readonly]):not(#query):not(#qa-question) {padding-right:44px}
 #dictation {
-  width:min(440px, 100vw - 26px); box-sizing:border-box; padding:24px; margin:auto;
+  width:min(536px, 100vw - 26px); box-sizing:border-box; padding:22px; margin:auto;
   border:1px solid var(--skin-line); border-radius:calc(var(--skin-radius) + 7px);
   background:var(--skin-surface); color:var(--skin-ink); box-shadow:0 18px 80px #101a2533;
 }
 #dictation::backdrop {background:#0c1a2666; backdrop-filter:blur(4px)}
-#dictation h2 {font-size:21px; margin:0 0 12px}
-#dictation p {font-size:13px; line-height:1.7; margin:7px 0; color:var(--skin-muted)}
-#dictation #dictation-info {font-size:15px; font-weight:600; color:var(--skin-success)}
+#dictation .dictation-head {display:flex; align-items:center; gap:10px}
+#dictation .dictation-head::before {content:""; width:10px; height:10px; border-radius:50%; background:var(--skin-accent); box-shadow:0 0 0 4px var(--skin-warning-soft)}
+#dictation h2 {font-size:18px; margin:0}
+#dictation #dictation-info {margin:0 auto 0 0; font-size:13px; color:var(--skin-muted); line-height:1.6}
 #dictation #dictation-info[data-error=true] {color:var(--skin-danger)}
-#dictation-time {width:100%; height:7px; accent-color:var(--skin-success)}
-#dictation footer {display:flex; justify-content:flex-end; margin-top:20px; gap:8px}
+#dictation-time {margin-left:auto; color:var(--skin-muted); font-size:14px; font-variant-numeric:tabular-nums}
+#dictation-preview {height:clamp(88px,22vh,185px); margin-top:18px; font-size:17px; line-height:1.85;
+  white-space:pre-wrap; overflow:auto; overflow-wrap:anywhere; text-align:left; color:var(--skin-ink)}
+#dictation-preview:empty::before {content:"请说话…";color:var(--skin-muted)}
+#dictation-preview:not(:empty)::after {content:""; display:inline-block; vertical-align:middle;
+  width:2px; height:1.1em; margin-left:3px; background:var(--skin-success)}
+#dictation footer {display:flex; align-items:center; justify-content:flex-end; margin-top:16px; border-top:1px solid var(--skin-line); padding-top:14px; gap:8px}
 #dictation footer button {min-width:68px; min-height:36px}
 #dictation #dictation-submit {background:var(--skin-success); color:var(--skin-button-ink,white)}
 #dictation #dictation-cancel {background:transparent; color:var(--skin-ink)}
 #dictation-recovery {display:block; width:100%; min-height:110px}
 #dictation-recovery[hidden] {display:none}
-@media (max-width:1350px) {
+@media (max-width:960px) {
   .mint-ui .voice-mic span {display:none}
   .mint-ui button.voice-mic {padding-inline:7px}
 }

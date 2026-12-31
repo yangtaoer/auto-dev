@@ -1,6 +1,6 @@
 [package]
 name = "autodev-workspace"
-version = "1.0.0-beta.125"
+version = "1.0.0-beta.126"
 edition = "2024"
 publish = false
 
@@ -26,6 +26,8 @@ serde_json = "1"
 slint = { version = "=1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "renderer-software", "software-renderer-systemfonts", "raw-window-handle-06", "compat-1-2", "accessibility"] }
 raw-window-handle = "0.6"
 tokio = { version = "1", features = ["rt-multi-thread", "fs", "io-util", "time", "sync", "macros"] }
+tokio-tungstenite = { version = "0.28", features = ["native-tls"] }
+futures-util = { version = "0.3", features = ["sink"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "multipart", "query", "stream", "system-proxy"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 url = "2"

@@ -495,26 +495,33 @@ export component Desk inherits Window {
         background:#0b212773;
         TouchArea {}
         Rectangle {
-            width:430px;height:208px;background:Studio.paper;
+            width:min(parent.width - 48px,536px);height:284px;background:Studio.paper;
             border-radius:Studio.curve(18px);border-width:1px;border-color:Studio.line;
             VerticalLayout {
                 padding:22px;spacing:10px;
                 HorizontalLayout {height:35px;spacing:12px;
                     Symbol {width:30px;text:"\u{e720}";font-size:24px;color:Studio.recording==1 ? Studio.orange : Studio.green;}
-                    Label {text:Studio.recording==1 ? "正在录音" : Studio.recording==2 ? "录音已结束" : "千问正在识别…";
+                    Label {text:Studio.recording==1 ? "正在聆听" : "正在整理…";
                         horizontal-stretch:1;font-weight:700;font-size:19px;}
                     Label {text:Studio.seconds+" / 120 秒";color:Studio.muted;}
                 }
                 Rectangle {height:4px;background:Studio.line;
                     Rectangle {x:0px;width:parent.width*Studio.seconds/120;background:Studio.green;}
                 }
-                Label {text:Studio.recording==3 ? "识别结果将追加到原输入框，你可以修改后再发送。" :
-                    "点击「转文字」后录音会发送至阿里云千问 3.1。识别结果仅填入草稿。";
-                    color:Studio.muted;wrap:word-wrap;font-size:13px;vertical-stretch:1;}
+                words:=ScrollView {
+                    vertical-stretch:1;horizontal-scrollbar-policy:always-off;
+                    content-height:max(self.visible-height,preview.preferred-height + 6px);
+                    changed content-height=>{self.content-y=min(0px,self.visible-height - self.content-height);}
+                    preview:=Text {
+                        width:words.visible-width - 6px;
+                        text:Studio.live-text!="" ? Studio.live-text : Studio.recording==1 ? "请说话…" : "正在识别…";
+                        color:Studio.live-text!="" ? Studio.ink : Studio.muted;wrap:word-wrap;
+                        font-family:"Microsoft YaHei UI";font-size:16px;
+                    }
+                }
                 HorizontalLayout {height:36px;spacing:10px;alignment:end;
                     Pill {label:"取消";clicked=>{Studio.record("cancel",Studio.voice-ticket);}}
-                    if Studio.recording==1: Pill {label:"停止录音";clicked=>{Studio.record("stop",Studio.voice-ticket);}}
-                    if Studio.recording!=3: Pill {label:"转文字";primary:true;clicked=>{Studio.record("submit",Studio.voice-ticket);}}
+                    if Studio.recording==1: Pill {label:"完成";glyph:"\u{e73e}";primary:true;clicked=>{Studio.record("submit",Studio.voice-ticket);}}
                 }
             }
         }

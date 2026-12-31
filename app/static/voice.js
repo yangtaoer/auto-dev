@@ -56,7 +56,7 @@
   const selected = () => choices?.querySelector(':checked')?.value;
   function stop() {
     if (reading) {
-      reading.textContent = '千问朗读';
+      reading.textContent = '朗读';
       reading = null;
     }
     request?.abort();
@@ -110,7 +110,7 @@
     const timeout = setTimeout(() => active.abort(), 18000);
     sample = preview;
     refresh();
-    if (preview) status('正在准备千问语音…');
+    if (preview) status('正在准备试听…');
     try {
       if (preview || cue.startsWith('greet-')) await unlock();
       if (context?.state !== 'running' || request !== active) throw Error('请点击页面后再试听。');
@@ -273,8 +273,8 @@
     const button = document.createElement('button');
     button.className = 'voice-read';
     button.type = 'button';
-    button.title = '将这条回复的正文发送至阿里云千问 3.1 朗读';
-    button.textContent = '千问朗读';
+    button.title = '朗读这条回复';
+    button.textContent = '朗读';
     host.append(button);
     button.onclick = async () => {
       const cancel = reading === button;

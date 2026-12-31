@@ -78,7 +78,7 @@ def current() -> str:
 
 def describe(*, admin: bool = False) -> dict:
     name = current()
-    result = {"model": MODEL, "asr_model": ASR_MODEL, "voice": name, "label": VOICES[name][0], "configured": bool(_key())}
+    result = {"voice": name, "label": VOICES[name][0], "configured": bool(_key())}
     if admin:
         result["voices"] = [
             {"id": v, "label": label, "style": style} for v, (label, style) in VOICES.items()
@@ -121,9 +121,9 @@ def _synthesize(key: str, name: str, text: str) -> bytes:
         json={"model": MODEL, "input": {"voice": name, "text": text, "format": "wav", "sample_rate": 24000}},
     ) as response:
         if response.status_code in {401, 403}:
-            raise Unavailable("千问语音鉴权失败，请管理员核对百炼密钥和模型权限。")
+            raise Unavailable("语音暂时不可用，请联系管理员。")
         if response.status_code == 429:
-            raise Unavailable("千问语音请求过多，请稍后重试。")
+            raise Unavailable("语音请求过多，请稍后重试。")
         response.raise_for_status()
         chunks = bytearray()
         for line in response.iter_lines():
@@ -170,7 +170,7 @@ def audio(cue: str, name: str) -> bytes:
             _retry_at[pair] = time.monotonic() + 10
             if isinstance(exc, Unavailable):
                 raise
-            raise Unavailable("千问语音暂时不可用，请稍后再试。") from None
+            raise Unavailable("语音暂时不可用，请稍后再试。") from None
         finally:
             _capacity.release()
         # A cache write failure must not discard a successful synthesis.
@@ -243,7 +243,7 @@ def transcribe(account: int, data: bytes) -> str:
             },
         )
         if response.status_code in {401, 403}:
-            raise Unavailable("语音识别鉴权失败，请管理员核对百炼密钥和模型权限。")
+            raise Unavailable("语音识别暂时不可用，请联系管理员。")
         response.raise_for_status()
         output = response.json()["output"]
         text = output.get("text") or (output.get("sentence") or {}).get("text")
@@ -251,6 +251,6 @@ def transcribe(account: int, data: bytes) -> str:
             raise Unavailable("没有识别到语音，请靠近麦克风后再试。")
         return text.strip()
     except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError):
-        raise Unavailable("千问语音识别暂时不可用，请稍后重试。") from None
+        raise Unavailable("语音识别暂时不可用，请稍后重试。") from None
     finally:
         _capacity.release()

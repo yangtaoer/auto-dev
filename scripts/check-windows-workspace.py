@@ -551,7 +551,7 @@ def test(root, exe, out):
                 ui.click("试听提示音")
                 ui.expect("已播放任务提示音")
                 ui.click("试听中文语音")
-                ui.expect("千问语音试听完成")
+                ui.expect("语音试听完成")
                 assert "/api/voice/play" in calls
             ui.toggle("任务提示音")
             win.PostMessageW(ctypes.c_void_p(ui.handle), 16, 0, 0)

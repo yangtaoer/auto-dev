@@ -380,7 +380,7 @@ fn voice_settings() -> Page {
         let mut panel = Panel::new(
             "语音音色",
             format!(
-                "千问 3.1   ·   当前音色 {}   ·   点击下方音色试听，保存后网页与桌面端同步生效",
+                "当前音色 {}   ·   选择音色试听，保存后全平台生效",
                 s(v, "label")
             ),
         );
@@ -393,7 +393,7 @@ fn voice_settings() -> Page {
                     "应用到两端",
                     vec![select(
                         "voice",
-                        "千问 3.1 音色",
+                        "音色",
                         options(arr(v, "voices"), "id", "label"),
                         &active,
                     )],
@@ -401,7 +401,7 @@ fn voice_settings() -> Page {
                 ),
             );
         } else {
-            panel.block("语音服务未配置", "请先在服务端配置阿里云百炼密钥。");
+            panel.block("语音服务未配置", "语音暂时不可用。");
         }
         for entry in arr(v, "voices") {
             let key = s(entry, "id");

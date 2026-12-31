@@ -109,7 +109,72 @@ impl Api {
         }
         decode(response, false).await
     }
-    pub async fn transcribe(&self, data: Vec<u8>) -> Result<String> {
+    pub async fn dictate(
+        &self,
+        mut frames: tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
+        preview: impl Fn(String),
+    ) -> Result<String> {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::{
+            connect_async,
+            tungstenite::{Message, client::IntoClientRequest},
+        };
+        let url = format!("{}/api/voice/live", ORIGIN.replacen("http", "ws", 1));
+        let mut req = url.into_client_request().map_err(|_| Error::Offline)?;
+        let mut cookie = header::HeaderValue::from_str(&format!("autodev_session={}", self.token))
+            .map_err(|_| Error::Unauthorized)?;
+        cookie.set_sensitive(true);
+        req.headers_mut().insert(header::COOKIE, cookie);
+        let mut pcm = Vec::new();
+        let live=async {
+            let (mut socket,_)=tokio::time::timeout(Duration::from_secs(7),connect_async(req))
+                .await.map_err(|_|Error::Offline)?.map_err(|_|Error::Offline)?;
+            let mut finishing=false;
+            let mut deadline=tokio::time::Instant::now()+Duration::from_secs(135);
+            loop {
+                tokio::select!{
+                    packet=frames.recv(),if !finishing=>{
+                        let message=if let Some(bytes)=packet {
+                            pcm.extend_from_slice(&bytes);
+                            Message::Binary(bytes.into())
+                        } else {
+                            finishing=true;
+                            deadline=tokio::time::Instant::now()+Duration::from_secs(22);
+                            Message::Text("finish".into())
+                        };
+                        tokio::time::timeout(Duration::from_secs(5),socket.send(message))
+                            .await.map_err(|_|Error::Offline)?.map_err(|_|Error::Offline)?;
+                    }
+                    reply=socket.next()=>{
+                        let msg=reply.ok_or(Error::Offline)?.map_err(|_|Error::Offline)?;
+                        if msg.is_close(){return Err(Error::Offline);}
+                        if let Message::Text(line)=msg {
+                            let body:Value=serde_json::from_str(&line).map_err(|_|Error::Offline)?;
+                            let text=body["text"].as_str().unwrap_or_default();
+                            match body["type"].as_str() {
+                                Some("partial")=>preview(text.to_owned()),
+                                Some("final") if finishing && !text.trim().is_empty()=>return Ok(text.to_owned()),
+                                Some("error")=>return Err(Error::Message("没有识别到语音，请重试。".into())),
+                                Some("fallback")=>return Err(Error::Offline),
+                                _=>{}
+                            }
+                        }
+                    }
+                    _=tokio::time::sleep_until(deadline)=>return Err(Error::Offline),
+                }
+            }
+        }.await;
+        if !matches!(live, Err(Error::Offline)) {
+            return live;
+        }
+        // Keep the whole utterance for an interrupted stream. Cancellation aborts
+        // this task before closing the channel and never initiates this request.
+        while let Some(bytes) = frames.recv().await {
+            pcm.extend(bytes);
+        }
+        self.transcribe(crate::dictation::wav(&pcm)).await
+    }
+    async fn transcribe(&self, data: Vec<u8>) -> Result<String> {
         let response = self
             .request(Method::POST, "/api/voice/transcribe")?
             .header(header::CONTENT_TYPE, "audio/wav")
