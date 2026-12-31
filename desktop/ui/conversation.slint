@@ -6,13 +6,14 @@ import { ScrollView } from "std-widgets.slint";
 import { Label, Studio, Pill, Symbol, Input, Orange } from "design.slint";
 
 export struct ChatBlock { text:string, style:string }
-export struct ChatEntry { kind:string, title:string, body:string, blocks:[ChatBlock], answer:int }
+export struct ChatEntry { kind:string, title:string, body:string, blocks:[ChatBlock], answer:int, annotation:string, question:string, detail-label:string, detail-text:string }
 export struct ChatLink { label:string, note:string, button:bool, slot:int, selected:bool }
 export struct ChatData {
     key:string, channel:string, title:string,
     story:bool, review:bool, landing:bool, locked:bool, waiting:bool,
     project:string, projects:[string], progress:string, banner:string,
     history:[ChatLink], rail:[ChatLink], tools:[ChatLink], extras:[ChatLink], pending:[ChatLink],
+    paper-status:string, paper-edit:ChatLink, paper-link:ChatLink, review-link:ChatLink,
     lines:[ChatEntry], paper:[ChatEntry], paper-buttons:[ChatLink], stop:int, stop-button:bool,
 }
 
@@ -145,38 +146,181 @@ component History inherits Rectangle {
     }
 }
 
+component Disclosure inherits VerticalLayout {
+    in property <string> caption;
+    in property <string> detail;
+    private property <bool> expanded:false;
+    changed detail=>{root.expanded=false;}
+    spacing:6px;
+    HorizontalLayout {alignment:start;height:32px;
+        Pill {label:root.caption;quiet:true;glyph:root.expanded ? "\u{e70d}" : "\u{e76c}";height:31px;
+            clicked=>{root.expanded=!root.expanded;}}
+    }
+    if root.expanded:Text {
+        text:root.detail;wrap:word-wrap;line-height-factor:1.32;font-size:14px;color:Studio.muted;font-family:Studio.kit.display;
+    }
+}
+
+component StoryTurn inherits Rectangle {
+    in property <ChatEntry> entry;
+    callback copy();
+    private property <bool> me:root.entry.kind=="user";
+    private property <length> size:Studio.kit.large ? 18px : 16px;
+    private property <length> bubble:max(52px,min(root.width*0.88,max(measure.preferred-width + 32px,
+        root.entry.detail-label!="" ? 280px : root.entry.annotation!="" ? 220px : 0px)));
+    height:content.preferred-height + 25px;
+    measure:=Text{visible:false;text:root.me ? root.entry.body : "";font-size:root.size;font-family:Studio.kit.display;}
+    if root.me:Rectangle {
+        x:parent.width - root.bubble; y:0px; width:root.bubble;height:content.preferred-height;
+        background:Studio.mint;border-radius:Studio.curve(18px);border-bottom-right-radius:Studio.curve(4px);
+    }
+    if !root.me:Orange {x:0px;y:2px;width:29px;height:29px;expression:0;}
+    content:=VerticalLayout {
+        x:root.me ? parent.width - root.bubble : 43px;y:0px;
+        width:root.me ? root.bubble : parent.width - 43px;
+        height:self.preferred-height;alignment:start;spacing:6px;
+        padding-left:root.me ? 16px : 0px;padding-right:root.me ? 16px : 0px;
+        padding-top:root.me ? 10px : 0px;padding-bottom:root.me ? 10px : 0px;
+        if !root.me:HorizontalLayout {height:32px;spacing:9px;
+            Label {text:root.entry.title; font-weight:700;font-size:15px;horizontal-stretch:0;}
+            Label {text:root.entry.annotation; color:Studio.muted;font-size:13px;horizontal-stretch:1;}
+            Pill {label:"复制消息";icon-only:true;quiet:true;glyph:"\u{e8c8}";height:30px;clicked=>{root.copy();}}
+        }
+        if root.entry.body!="":Text {
+            text:root.entry.body;wrap:word-wrap;line-height-factor:1.32;font-size:root.size;color:Studio.ink;font-family:Studio.kit.display;
+        }
+        if root.me && root.entry.annotation!="":Text {
+            text:root.entry.annotation;wrap:word-wrap;line-height-factor:1.32;font-size:13px;color:Studio.muted;font-family:Studio.kit.display;
+        }
+        if !root.me && root.entry.body!="":HorizontalLayout {alignment:start;height:30px;
+            Pill {label:Studio.reading==root.entry.body ? "停止朗读" : "朗读";glyph:"\u{e767}";quiet:true;
+                height:30px;background:Studio.mint;
+                clicked=>{Studio.read-aloud(root.entry.body);}}
+        }
+        if root.entry.detail-label!="":Disclosure {caption:root.entry.detail-label;detail:root.entry.detail-text;}
+        if root.entry.question!="":Text {text:root.entry.question;wrap:word-wrap;line-height-factor:1.32;
+            font-size:root.size;color:Studio.ink;font-family:Studio.kit.display;}
+    }
+    if root.me:Pill {
+        x:parent.width - root.bubble - 36px;y:(content.preferred-height - self.height)/2;
+        label:"复制消息";icon-only:true;quiet:true;glyph:"\u{e8c8}";height:30px;
+        opacity:0.6;clicked=>{root.copy();}
+    }
+}
+
+// The document has one independently scrolling body. Controls never cover a line of text.
 component Draft inherits Rectangle {
     in property <ChatData> data;
     in property <bool> sending;
     callback fire(ChatLink);
-    background: Studio.paper; border-color: Studio.line; border-width: 1px; border-radius:Studio.curve(16px);
+    callback close();
+    private property <length> inset:clamp(16px,self.width * 0.052,42px);
+    private property <bool> compact:self.width<450px;
+    private property <length> font: (Studio.kit.large ? 18px : 16px) - (compact ? 1px : 0px);
+    private property <string> thread:root.data.key;
+    changed thread => { paper.content-y=0; }
+    background:Studio.paper;
+    Rectangle {x:0px;width:1px;background:Studio.line;}
     VerticalLayout {
-        padding: 15px; spacing: 12px;
-        HorizontalLayout { height: 31px; spacing: 7px;
-            Symbol { text:"\u{e70f}"; width: 20px; color: Studio.green; }
-            Label {text:"需求草稿";font-size:17px;font-weight:700; horizontal-stretch:1;}
-            if root.data.review: Label {text:"只读";color: Studio.muted;horizontal-stretch:0;}
-        }
-        Rectangle {height:1px;background:Studio.line;}
-        paper := ScrollView {
-            horizontal-scrollbar-policy: always-off;
-            VerticalLayout {
-                width: paper.visible-width - 9px; alignment: start; spacing: 19px;
-                for entry in root.data.paper: VerticalLayout {spacing: 6px;
-                    Label {text:entry.title;font-size:12px;color: entry.kind=="hint" ? Studio.kit.warning : Studio.green;font-weight:650;}
-                    Text {text:entry.body;wrap:word-wrap;color:Studio.ink;font-size:14px;font-family:"Microsoft YaHei UI";}
+        padding-left:root.inset; padding-right:root.inset; spacing:0px;
+        VerticalLayout {
+            alignment:center;height:root.height<530px ? 54px : root.compact ? 62px : 80px;
+            HorizontalLayout {
+                height:34px;
+                spacing:root.compact ? 5px : 9px;
+                Symbol {text:"\u{e8c7}";width:root.compact ? 17px : 21px;color:Studio.green;font-size:19px;}
+                Label {text:"TFS 需求草稿";font-size:root.compact ? 17px : 20px;font-weight:700;horizontal-stretch:0;}
+                Rectangle {
+                    width:tag.preferred-width + 16px;height:32px;border-radius:Studio.curve(16px);
+                    private property <bool> ready:root.data.paper-status=="已创建" || root.data.paper-status=="可核对";
+                    background:ready ? Studio.mint : Studio.kit.warning-soft;
+                    tag:=Label {text:root.data.paper-status;horizontal-alignment:center;font-size:12px;
+                        color:parent.ready ? Studio.green : Studio.kit.warning;}
                 }
-                if root.data.paper.length==0: Label {
-                    text:"整理后的标题、背景与验收条件会显示在这里。"; wrap:word-wrap;color:Studio.muted;font-size:13px;}
+                Rectangle {horizontal-stretch:1;}
+                if !root.data.review: Pill {
+                    label:"编辑";accessible-label:"编辑草稿";icon-only:root.width<412px;
+                    quiet:true;glyph:"\u{e70f}";height:33px;
+                    disabled:root.sending || root.data.paper-edit.label=="";
+                    clicked=>{root.fire(root.data.paper-edit);}
+                }
+                Pill {label:"收起草稿";icon-only:true;quiet:true;glyph:"\u{e76c}";height:32px;clicked=>{root.close();}}
             }
         }
-        if root.data.paper-buttons.length>0: ScrollView {
-            height: min(110px,root.data.paper-buttons.length*39px);
-            horizontal-scrollbar-policy:always-off;
-            VerticalLayout { width:parent.visible-width - 2px; alignment:start; spacing: 5px;
-                for item in root.data.paper-buttons: Pill {label: item.label; horizontal-stretch: 1;
-                    height:34px; primary: item.label=="创建用户情景" || item.label=="核对创建" || item.label=="发起研发";
-                    disabled:root.sending;clicked=>{root.fire(item);} }
+        Rectangle {height:1px;background:Studio.line;}
+        paper:=ScrollView {
+            vertical-stretch:1;min-height:0px;horizontal-scrollbar-policy:always-off;
+            VerticalLayout {
+                width:paper.visible-width - 10px;alignment:start;
+                padding-top:root.compact ? 16px : 22px;padding-bottom:24px;
+                if root.data.paper-link.label!="":HorizontalLayout {
+                    alignment:start;height:36px;
+                    link:=Rectangle{
+                        width:label.preferred-width + 4px;
+                        accessible-role:button;accessible-label:root.data.paper-link.label;
+                        accessible-enabled:!root.sending;
+                        accessible-action-default=>{if !root.sending {root.fire(root.data.paper-link);}}
+                        forward-focus:key;
+                        key:=FocusScope {
+                            key-pressed(e)=>{
+                                if !root.sending && (e.text==Key.Return || e.text==" ") {root.fire(root.data.paper-link);return accept;}
+                                return reject;
+                            }
+                        }
+                        label:=Text {text:root.data.paper-link.label; font-size:root.font;font-weight:650;
+                            font-family:Studio.kit.display;color:Studio.green;vertical-alignment:center;}
+                        Rectangle {y:parent.height / 2 + 10px; height:key.has-focus || hot.has-hover ? 2px : 1px;background:Studio.green;}
+                        hot:=TouchArea {enabled:!root.sending;mouse-cursor:pointer;clicked=>{root.fire(root.data.paper-link);}}
+                    }
+                }
+                if root.data.paper.length==0 || root.data.paper[0].kind!="title": Text {
+                    text:root.data.waiting ? "正在整理第一版草稿…" : root.data.review ? "暂无需求正文" : "可以继续对话，也可以点击编辑直接填写。";
+                    wrap:word-wrap;line-height-factor:1.32;font-size:root.font;color:Studio.muted;font-family:Studio.kit.display;
+                }
+                for entry in root.data.paper: VerticalLayout {
+                    padding-top:entry.kind=="title" ? (root.data.paper-link.label=="" ? 0px : 11px) :
+                        entry.kind=="check" || entry.kind=="pending" ? 10px : 22px;
+                    spacing:8px;
+                    if entry.kind=="title":Text {
+                        text:entry.body;wrap:word-wrap;line-height-factor:1.20;color:Studio.ink;font-weight:700;
+                        font-size:root.font + (root.compact ? 4px : 6px);font-family:Studio.kit.display;
+                    }
+                    if entry.kind=="field" || entry.kind=="section" || entry.kind=="hint": Text {
+                        text:entry.title;wrap:word-wrap;line-height-factor:1.32;color:entry.kind=="hint" ? Studio.kit.warning : Studio.ink;
+                        font-weight:700;font-size:root.font + 1px;font-family:Studio.kit.display;
+                    }
+                    if entry.kind=="field" || entry.kind=="hint": Text {
+                        text:entry.body;wrap:word-wrap;line-height-factor:1.32;color:entry.kind=="hint" ? Studio.kit.warning : Studio.ink;
+                        font-size:root.font;font-family:Studio.kit.display;
+                    }
+                    if entry.kind=="check" || entry.kind=="pending":HorizontalLayout {
+                        spacing:6px;
+                        Text {text:entry.title;width:23px;horizontal-alignment:right;vertical-alignment:top;
+                            font-size:root.font;color:entry.kind=="pending" ? Studio.kit.warning : Studio.ink;font-family:Studio.kit.display;}
+                        Text {text:entry.body;wrap:word-wrap;line-height-factor:1.32;color:Studio.ink;horizontal-stretch:1;
+                            font-size:root.font;font-family:Studio.kit.display;}
+                    }
+                }
+            }
+        }
+        if root.data.paper-buttons.length>0:Rectangle {height:1px;background:Studio.line;}
+        if root.data.paper-buttons.length>0:VerticalLayout {
+            padding-top:root.height<530px ? 9px : 16px;padding-bottom:root.height<530px ? 9px : 18px;spacing:7px;
+            HorizontalLayout {height:42px;spacing:10px;
+                for item[i] in root.data.paper-buttons:HorizontalLayout {
+                    if !(root.compact && root.data.paper-buttons.length==3 && i==1): Pill {
+                        label:item.label=="发起研发" ? "发起研发   →" :
+                            item.label=="核对创建" && root.data.paper-buttons.length<3 ? "提交到 TFS" : item.label;
+                        accessible-label:item.label;horizontal-stretch:1;height:42px;
+                        primary:item.label=="发起研发" || item.label=="创建用户情景" || (item.label=="核对创建" && root.data.paper-buttons.length<3);
+                        glyph:item.label=="复制草稿" ? "\u{e8c8}" : item.label=="发起研发" ? "" : "\u{e73e}";
+                        disabled:root.sending;clicked=>{root.fire(item);}
+                    }
+                }
+            }
+            if root.compact && root.data.paper-buttons.length==3: Pill {
+                label:root.data.paper-buttons[1].label;quiet:true;horizontal-stretch:1;
+                height:32px;disabled:root.sending;clicked=>{root.fire(root.data.paper-buttons[1]);}
             }
         }
     }
@@ -198,33 +342,44 @@ export component Dialogue inherits Rectangle {
     callback reload();
     callback overview();
     private property <bool> followup:data.channel=="需求追问";
+    in-out property <bool> story-history;
+    in-out property <bool> story-draft;
     in property <int> search-pulse;
     changed search-pulse => {
         if root.followup {return;}
-        root.paper-pop=false;
+        if root.data.story {
+            root.story-history=true;
+            if root.width<810px {root.story-draft=false;}
+            return;
+        }
         if root.width>=758px {root.history-hidden=false;}else{root.history-pop=true;}
     }
     private property <bool> history-hidden:false;
     private property <bool> history-pop:false;
-    private property <bool> paper-hidden:false;
-    private property <bool> paper-pop:false;
     private property <bool> show-paper: data.story && !data.landing;
-    private property <bool> history-docked: !followup && self.width>=758px && !history-hidden;
-    private property <bool> paper-docked: show-paper && !paper-hidden && (self.width>=900px || (!history-docked && self.width>=735px));
-    private property <length> history-width:clamp(root.width*0.187,190px,252px);
-    private property <length> draft-width:clamp(root.width*0.30,267px,402px);
+    private property <bool> history-docked: data.story ?
+        story-history && self.width>=(show-paper && story-draft ? 1120px : 800px) :
+        !followup && self.width>=758px && !history-hidden;
+    private property <bool> history-overlay:data.story ? story-history && !history-docked : history-pop;
+    private property <bool> paper-docked:show-paper && story-draft && self.width>=810px;
+    private property <bool> paper-pop:show-paper && story-draft && !paper-docked;
+    private property <length> history-width:data.story ? clamp(220px,self.width*0.183,305px) : clamp(root.width*0.187,190px,252px);
+    private property <length> remaining:self.width - (history-docked ? history-width : 0px);
+    private property <length> draft-width:max(350px,remaining*(history-docked ? 0.46 : 0.412));
     private property <bool> busy: sending || data.waiting || offline;
     in-out property <string> query;
     private property <string> thread: data.key;
     private property <bool> follow: true;
     changed thread => {
-        root.history-pop=false; root.paper-pop=false;
+        root.history-pop=false;
         root.follow=true; root.query="";
         timeline.content-y=0;
     }
     function handle(item:ChatLink) {
         if !root.sending {
-            root.paper-pop=false;root.history-pop=false;root.fire(item);
+            root.history-pop=false;
+            if root.history-overlay {root.story-history=false;}
+            root.fire(item);
         }
     }
     function send(){
@@ -241,26 +396,26 @@ export component Dialogue inherits Rectangle {
     if root.paper-docked: Draft {
         x: parent.width - self.width; y:0; width:root.draft-width; height:parent.height;
         data:root.data; sending:root.sending; fire(item)=>{root.handle(item);}
+        close=>{root.story-draft=false;}
     }
     middle := Rectangle {
-        x: root.history-docked ? root.history-width + 13px : 0px;
-        width: parent.width - self.x - (root.paper-docked ? root.draft-width + 13px : 0px);
-        background: Studio.paper; border-radius:Studio.curve(16px); border-color:Studio.line; border-width:1px;
+        x: root.history-docked ? root.history-width + (root.data.story ? 0px : 13px) : 0px;
+        width: parent.width - self.x - (root.paper-docked ? root.draft-width : 0px);
+        background: root.data.story ? Studio.bg : Studio.paper;
+        border-radius:root.data.story ? 0px : Studio.curve(16px); border-color:Studio.line; border-width:root.data.story ? 0px : 1px;
+        private property <length> gutter:root.data.story ?
+            (root.data.landing ? max(22px,(middle.width - 1000px)/2) : clamp(17px,middle.width*0.052,60px)) :
+            max(13px,(middle.width - 902px)/2);
         VerticalLayout {
             padding-top:13px;padding-bottom:13px;
-            padding-left:max(13px,(middle.width - 902px)/2);padding-right:max(13px,(middle.width - 902px)/2);
+            padding-left:middle.gutter;padding-right:middle.gutter;
             spacing:root.height<480px ? 5px : 8px;
-            HorizontalLayout { height:35px; spacing: 6px;
+            if !root.data.story:HorizontalLayout { height:35px; spacing: 6px;
                 if !root.followup:Pill { label:"对话历史"; icon-only:true; quiet: true; glyph:"\u{e700}";
                     clicked=>{ if root.width>=758px {root.history-hidden=!root.history-hidden;}
                         else {root.history-pop=true;} } }
                 Label { text: root.data.title; font-size: 16px; font-weight: 700; horizontal-stretch:1; }
                 if root.followup:Pill{label:"返回交付";glyph:"\u{e72b}";height:32px;quiet:true;clicked=>{root.overview();}}
-                if root.show-paper: Pill {
-                    label:"草稿";glyph:"\u{e70f}";icon-only:middle.width<560px;quiet:true;
-                    clicked=>{if root.width>=900px || (!root.history-docked && root.width>=735px) {root.paper-hidden=!root.paper-hidden;}
-                        else {root.paper-pop=true;}}
-                }
                 Pill { label:"刷新对话";glyph:"\u{e72c}";icon-only:true;quiet:true;
                     disabled:root.sending;clicked=>{root.reload();} }
             }
@@ -300,7 +455,15 @@ export component Dialogue inherits Rectangle {
                 changed bottom => { if root.follow { self.content-y=self.bottom; } }
                 changed content-y => { root.follow=self.content-y<=self.bottom+38px; }
                 VerticalLayout { width:timeline.visible-width - 8px; alignment:start; spacing: 2px;
-                    for entry[i] in root.data.lines: Turn { entry:entry; copy=>{root.copy(i);} reply-to(idx)=>{root.answer-index=idx;} }
+                    padding-top:root.data.story ? 10px : 0px;
+                    for entry[i] in root.data.lines: VerticalLayout {
+                        if root.data.story && (entry.kind=="user" || entry.kind=="assistant"): StoryTurn {
+                            entry:entry;copy=>{root.copy(i);}
+                        }
+                        if !root.data.story || (entry.kind!="user" && entry.kind!="assistant"): Turn {
+                            entry:entry; copy=>{root.copy(i);} reply-to(idx)=>{root.answer-index=idx;}
+                        }
+                    }
                 }
             }
             if !root.follow && root.data.lines.length>0: Pill {
@@ -333,7 +496,7 @@ export component Dialogue inherits Rectangle {
                     disabled:root.sending;clicked=>{root.handle({label:"",note:"",slot:root.data.stop,button:root.data.stop-button,selected:false});}
                 }
             }
-            if root.data.locked: Label { text:root.data.review ? "管理员只读审阅" : root.data.banner;
+            if root.data.locked && root.data.paper-link.label=="": Label { text:root.data.review ? "管理员只读审阅" : root.data.banner;
                 height:32px; horizontal-alignment:center;color:Studio.muted; }
             if root.answer-index>=0 && !root.data.locked: HorizontalLayout {
                 height:30px; Label {text:"正在回答待确认项 "+(root.answer-index+1);color:Studio.kit.warning;horizontal-stretch:1;}
@@ -388,15 +551,19 @@ export component Dialogue inherits Rectangle {
             }
         }
     }
-    if root.history-pop || root.paper-pop: Rectangle {
+    if root.history-overlay || root.paper-pop: Rectangle {
         background:#14382e73; border-radius:Studio.curve(16px);
-        TouchArea {clicked=>{root.history-pop=false;root.paper-pop=false;}}
-        if root.history-pop: History {
+        TouchArea {clicked=>{
+            if root.history-overlay {root.history-pop=false;root.story-history=false;}
+            else {root.story-draft=false;}
+        }}
+        if root.history-overlay: History {
             x:0; y:0;width: min(300px,root.width*0.65); height:root.height; data:root.data; sending:root.sending;
             search-pulse: root.search-pulse;query <=> root.query; matches(label,q)=>{root.matches(label,q)} fire(item)=>{root.handle(item);}
         }
         if root.paper-pop: Draft {
-            x:parent.width - self.width; y:0; width:min(400px,root.width*0.8);height:root.height;
+            x:parent.width - self.width; y:0; width:min(620px,root.width - 36px);height:root.height;
+            close=>{root.story-draft=false;}
             data:root.data; sending:root.sending; fire(item)=>{root.handle(item);}
         }
     }

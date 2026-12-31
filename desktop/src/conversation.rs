@@ -313,11 +313,148 @@ fn entry(title: impl Into<String>, text: impl Into<String>, kind: &str) -> ChatE
         answer: -1,
         body: body.into(),
         kind: kind.into(),
+        ..Default::default()
     }
 }
 fn push(lines: &mut Vec<ChatEntry>, label: &str, value: String, kind: &str) {
     if !value.trim().is_empty() {
         lines.push(entry(label, value, kind));
+    }
+}
+
+// Match the web transcript: the next user turn can point at a different
+// question from the one originally suggested by the assistant.
+fn story_lines(v: &V) -> Vec<ChatEntry> {
+    let messages = arr(v, "messages");
+    let mut lines = Vec::new();
+    for (index, msg) in messages.iter().enumerate() {
+        let body = first(msg, &["text", "content", "answer"]);
+        let me = msg["role"] == "user";
+        let mut row = entry(
+            if me { "我" } else { "DevCore" },
+            body,
+            if me { "user" } else { "assistant" },
+        );
+        if me {
+            let files = join(arr(msg, "files").iter().map(text), "、");
+            if !files.is_empty() {
+                row.annotation = format!("附件　{files}").into();
+            }
+            let answers = arr(msg, "answers");
+            if !answers.is_empty() {
+                row.detail_label = "查看确认明细".into();
+                row.detail_text = join(
+                    answers.iter().enumerate().map(|(i, pair)| {
+                        format!("{}. {}\n{}", i + 1, s(pair, "question"), s(pair, "answer"))
+                    }),
+                    "\n\n",
+                )
+                .into();
+            }
+        } else {
+            row.annotation = join(arr(msg, "skills").iter().map(text), " / ").into();
+            let next = messages.get(index + 1).unwrap_or(&V::Null);
+            let last = index + 1 == messages.len();
+            if !(last && !arr(v, "pending").is_empty()) && arr(next, "answers").is_empty() {
+                let question = [
+                    s(next, "answer_to"),
+                    s(&msg["question"], "text"),
+                    s(msg, "question"),
+                ]
+                .into_iter()
+                .find(|value| !value.trim().is_empty())
+                .unwrap_or_default();
+                if !row.body.ends_with(&question) {
+                    row.question = question.into();
+                }
+            }
+            if last {
+                let sources: Vec<_> = arr(v, "sources")
+                    .iter()
+                    .map(|item| {
+                        if item.is_string() {
+                            text(item)
+                        } else {
+                            join([s(item, "ref"), s(item, "fact")], "　")
+                        }
+                    })
+                    .filter(|value| !value.is_empty())
+                    .collect();
+                if !sources.is_empty() {
+                    row.detail_label = format!("参考资料与依据（{}）", sources.len()).into();
+                    row.detail_text = sources.join("\n\n").into();
+                }
+            }
+        }
+        if !row.body.trim().is_empty()
+            || !row.question.is_empty()
+            || !row.detail_text.is_empty()
+            || !row.annotation.is_empty()
+        {
+            lines.push(row);
+        }
+    }
+    lines
+}
+
+fn story_paper(v: &V) -> Vec<ChatEntry> {
+    let doc = &v["document"];
+    let mut paper = Vec::new();
+    push(&mut paper, "需求标题", s(doc, "title"), "title");
+    for (key, label) in [("background", "需求背景"), ("scope", "适用范围")] {
+        push(&mut paper, label, s(doc, key), "field");
+    }
+    for (key, heading, kind) in [
+        ("checks", "需求与验收", "check"),
+        ("pending", "待确认事项", "pending"),
+    ] {
+        let items = if key == "checks" {
+            arr(doc, key)
+        } else {
+            arr(v, key)
+        };
+        let mut count = 0;
+        for item in items
+            .iter()
+            .map(text)
+            .filter(|value| !value.trim().is_empty())
+        {
+            count += 1;
+            if count == 1 {
+                paper.push(entry(heading, "", "section"));
+            }
+            paper.push(entry(format!("{count}."), item, kind));
+        }
+    }
+    if s(v, "created_item").is_empty()
+        && arr(v, "pending").is_empty()
+        && !s(doc, "title").is_empty()
+    {
+        push(
+            &mut paper,
+            "核对提示",
+            join(arr(v, "blockers").iter().map(text), "，"),
+            "hint",
+        );
+    }
+    paper
+}
+
+fn story_status(v: &V, review: bool, waiting: bool) -> String {
+    if review {
+        return "只读".into();
+    }
+    let count = arr(v, "pending").len();
+    if !s(v, "created_item").is_empty() {
+        "已创建".into()
+    } else if count > 0 {
+        format!("{count} 项待确认")
+    } else if yes(v, "locked") {
+        "待核对".into()
+    } else if waiting || !arr(v, "blockers").is_empty() || s(&v["document"], "title").is_empty() {
+        "整理中".into()
+    } else {
+        "可核对".into()
     }
 }
 
@@ -446,8 +583,16 @@ impl Notebook {
             .lines
             .row_data(index as usize)
             .ok_or("消息已更新")?;
+        let value = join(
+            [
+                row.body.to_string(),
+                row.question.to_string(),
+                row.detail_text.to_string(),
+            ],
+            "\n\n",
+        );
         arboard::Clipboard::new()
-            .and_then(|mut c| c.set_text(row.body.to_string()))
+            .and_then(|mut c| c.set_text(value))
             .map_err(|_| "无法访问剪贴板。".into())
     }
 
@@ -477,6 +622,10 @@ impl Notebook {
         let mut files = vec![];
         let mut lines = vec![];
         let mut paper = vec![];
+        let mut paper_status = String::new();
+        let mut paper_edit = ChatLink::default();
+        let mut paper_link = ChatLink::default();
+        let mut review_link = ChatLink::default();
         let mut buttons = vec![];
         let mut pending = vec![];
         let mut stop = -1;
@@ -508,7 +657,12 @@ impl Notebook {
                 );
                 item.selected = page.path == path;
                 if item.selected && !p.title.is_empty() {
-                    item.label = p.title.clone().into();
+                    let number = s(v, "created_item");
+                    item.label = if story && !number.is_empty() {
+                        format!("#{number} {}", p.title).into()
+                    } else {
+                        p.title.clone().into()
+                    };
                 }
 
                 nav.push(item);
@@ -525,37 +679,12 @@ impl Notebook {
                 labels.push(s(t, "name"));
             }
         } else if story {
-            let doc = &v["document"];
-            for (key, label) in [
-                ("title", "需求标题"),
-                ("background", "需求背景"),
-                ("scope", "适用范围"),
-            ] {
-                push(&mut paper, label, s(doc, key), "field");
-            }
-            for (i, value) in arr(doc, "checks").iter().enumerate() {
-                push(
-                    &mut paper,
-                    &format!("验收条件  {:02}", i + 1),
-                    text(value),
-                    "check",
-                );
-            }
+            paper = story_paper(v);
             let job = &v["job"];
             locked |= yes(v, "locked") || !s(v, "created_item").is_empty();
             waiting = matches!(job["status"].as_str(), Some("queued" | "running"));
-            for msg in arr(v, "messages") {
-                let me = msg["role"] == "user";
-                push(
-                    &mut lines,
-                    if me { "我" } else { "需求助手" },
-                    join(
-                        [first(msg, &["text", "content", "answer"]), s(msg, "files")],
-                        "\n",
-                    ),
-                    if me { "user" } else { "assistant" },
-                );
-            }
+            paper_status = story_status(v, review, waiting);
+            lines = story_lines(v);
             if waiting {
                 push(&mut lines, "我", s(job, "text"), "user");
                 progress = first(job, &["progress", "status"]);
@@ -578,9 +707,6 @@ impl Notebook {
                 }
                 lines.push(card);
             }
-            push(&mut paper, "创建前核对", describe(&v["review"]), "field");
-            push(&mut paper, "核对提示", s(v, "blockers"), "hint");
-            push(&mut lines, "资料来源", describe(&v["sources"]), "source");
             draft_ids.extend(arr(v, "files").iter().map(|f| s(f, "id")));
             if locked {
                 banner = if review {
@@ -650,6 +776,9 @@ impl Notebook {
         for (i, (name, _)) in p.buttons.iter().enumerate() {
             let action = link(name, "", i, true);
             if landing || i >= toolbar_start {
+                if story && name == "审阅对话" {
+                    review_link = action.clone();
+                }
                 if landing || !matches!(name.as_str(), "新建需求" | "新建会话") {
                     rail_actions.push(action);
                 }
@@ -659,10 +788,19 @@ impl Notebook {
             } else if matches!(name.as_str(), "继续对话" | "提问" | "添加附件" | "上传附件")
             {
                 continue;
+            } else if story && name == "编辑草稿" {
+                paper_edit = action;
+            } else if story && name == "查看 TFS" {
+                paper_link = link(
+                    format!("已创建 TFS #{} ↗", s(v, "created_item")),
+                    "",
+                    i,
+                    true,
+                );
             } else if story
                 && matches!(
                     name.as_str(),
-                    "编辑草稿" | "核对创建" | "创建用户情景" | "查看 TFS" | "发起研发"
+                    "复制草稿" | "核对创建" | "创建用户情景" | "发起研发"
                 )
             {
                 buttons.push(action);
@@ -766,6 +904,10 @@ impl Notebook {
             tools: model(controls),
             lines: model(lines),
             paper: model(paper),
+            paper_status: paper_status.into(),
+            paper_link,
+            paper_edit,
+            review_link,
             extras: model(files),
             pending: model(pending),
             paper_buttons: model(buttons),
@@ -854,6 +996,55 @@ fn followup_frame(path: &str, data: &V, waiting: bool, locked: bool) -> ChatData
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn story_message_keeps_the_question_that_was_actually_answered() {
+        let data = json!({"messages":[
+            {"role":"assistant","text":"待确认","question":{"text":"哪个字段？"},"skills":["流程","入口"]},
+            {"role":"user","text":"最后一次","answer_to":"显示哪个时间？","files":["示例.png"]},
+            {"role":"assistant","text":"已确认。"}],
+            "sources":[{"ref":"TFS #123","fact":"以最近一次为准"}]});
+        let lines = story_lines(&data);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0].title, "DevCore");
+        assert_eq!(lines[0].annotation, "流程 / 入口");
+        assert_eq!(lines[0].question, "显示哪个时间？");
+        assert_eq!(lines[1].annotation, "附件　示例.png");
+        assert_eq!(lines[2].detail_label, "参考资料与依据（1）");
+        assert_eq!(lines[2].detail_text, "TFS #123　以最近一次为准");
+    }
+    #[test]
+    fn story_questions_do_not_duplicate_pending_cards_or_batched_answers() {
+        let data = json!({"messages":[
+            {"role":"assistant","text":"请确认。","question":"格式？"},
+            {"role":"user","text":"已回答","answers":[{"question":"格式？","answer":"Excel"}]},
+            {"role":"assistant","text":"还有一项。","question":{"text":"顺序？"}}],
+            "pending":["顺序？"]});
+        let lines = story_lines(&data);
+        assert!(lines[0].question.is_empty() && lines[2].question.is_empty());
+        assert_eq!(lines[1].detail_text, "1. 格式？\nExcel");
+        assert_eq!(story_status(&data, false, false), "1 项待确认");
+        assert_eq!(story_status(&data, true, false), "只读");
+    }
+    #[test]
+    fn created_story_is_a_document_without_tfs_form_options() {
+        let data = json!({"created_item":1786080,"document":{
+             "title":"增加审核时间列","background":"缺少时间","scope":"拟定中",
+             "checks":["显示时间","不影响其他视图"]},
+             "review":{"choices":{"迭代路径":["不应出现在正文中"]}},"blockers":["旧提示"]});
+        let paper = story_paper(&data);
+        assert_eq!(story_status(&data, false, false), "已创建");
+        assert_eq!(
+            paper.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(),
+            ["需求标题", "需求背景", "适用范围", "需求与验收", "1.", "2."]
+        );
+        assert_eq!(paper[0].kind, "title");
+        assert_eq!(paper[5].body, "不影响其他视图");
+        assert!(
+            !paper
+                .iter()
+                .any(|r| r.body.contains("迭代路径") || r.body.contains("旧提示"))
+        );
+    }
     #[test]
     fn followups_are_read_only_conversations_with_the_actual_answers() {
         let frame = followup_frame(

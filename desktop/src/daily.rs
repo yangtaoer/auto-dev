@@ -318,7 +318,6 @@ impl State {
         ui.set_report_prefs(Default::default());
         ui.set_report_template(Default::default());
         ui.set_report_notice("".into());
-        ui.set_report_projects(Default::default());
     }
     pub fn path(&self) -> &str {
         &self.path
@@ -369,7 +368,6 @@ impl State {
             }
             .into(),
         );
-        ui.set_report_projects(strings(self.projects().iter().map(|p| s(p, "name"))));
         ui.set_report_notice(
             if self.projects().is_empty() {
                 "没有可用项目，请联系管理员。"
@@ -407,7 +405,6 @@ impl State {
             day: day.into(),
             picked: day.into(),
             today: s(&self.data, "today").into(),
-            project: self.index(&self.project),
             role: i,
             story,
             parent_id: id_text(parent),
@@ -518,7 +515,7 @@ impl State {
     fn remember(&mut self, f: &ReportPrefs) -> Result<String, String> {
         let key = self.project(f.project);
         if key.is_empty() {
-            return Err("请选择有效项目".into());
+            return Err("当前没有可用的填报项目，请联系管理员".into());
         }
         self.parents[&key] = json!({"任务":number(&f.task_id)?,"用户情景":number(&f.story_id)?});
         Ok(key)
@@ -915,12 +912,11 @@ impl State {
         }
         ui.set_report_notice("".into());
         let mut d = ui.get_draft();
-        let mut f = ui.get_report_prefs();
+        let f = ui.get_report_prefs();
         let mut t = ui.get_report_template();
         let changed = self.saved != ui.get_report_edits();
         let save_before = match action {
             "history" => "history",
-            "project" => "project",
             "date" => "date",
             "now" => "now",
             "format" => "format",
@@ -969,7 +965,6 @@ impl State {
                 ui.set_draft(d);
                 Cmd::None
             }
-            "project" => open(d.day.into(), self.project(n)).go(),
             "now" => open(s(&self.data, "today"), self.project.clone()).go(),
             "date" => open(d.picked.into(), self.project.clone()).go(),
             "history" => history(
@@ -989,13 +984,6 @@ impl State {
                 Cmd::None
             }
             "pat" => crate::admin::pat().go(),
-            "pref-project" => {
-                self.remember(&f)?;
-                f.project = n;
-                self.defaults(&mut f);
-                ui.set_report_prefs(f);
-                Cmd::None
-            }
             "parent" => self.lookup(ui, "parent"),
             "task-parent" => self.lookup(ui, "task-parent"),
             "story-parent" => self.lookup(ui, "story-parent"),

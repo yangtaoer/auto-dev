@@ -299,7 +299,6 @@
     const o = entry?.options || c;
     currentDay = entry?.day || currentDay;
     projectKey = entry?.project_key || projectKey;
-    $("project").value = projectKey;
     $("day").value = currentDay;
     $("role").value = o.role;
     mark("kind", o.kind);
@@ -324,7 +323,6 @@
       (e) => (e.disabled = sealed),
     );
     $("role").disabled = sealed;
-    $("project").disabled = false;
     for (const id of ["save", "review", "edit", "organize"]) $(id).hidden = sealed;
     $("reconcile").hidden = entry?.state !== "uncertain" || !!entry.job;
     $("reclose").hidden = entry?.state !== "close_failed" || !!entry.job;
@@ -367,9 +365,6 @@
     currentDay = day || data.today;
     projectKey = project || data.config.project_key || data.projects[0].project_key;
     if (!data.projects.some((p) => p.project_key === projectKey)) projectKey = data.projects[0].project_key;
-    const list = data.projects.map((p) => [p.project_key, p.name]);
-    choices($("project"), list, projectKey);
-    choices($("pref-project"), list, projectKey);
     $("day").max = data.today;
     $("month").value = currentDay.slice(0, 7);
     if (!data.config.role) {
@@ -426,7 +421,7 @@
     autosave = setTimeout(() => save().catch(report), 1300);
   }
   $("today-panel").oninput = (e) => {
-    if (!["dy-project", "dy-use", "dy-parent"].includes(e.target.id) && e.target.name !== "dy-kind") changed();
+    if (!["dy-use", "dy-parent"].includes(e.target.id) && e.target.name !== "dy-kind") changed();
   };
   $("role").onchange = () => {
     $("activity").value = activities[$("role").value];
@@ -446,13 +441,11 @@
   );
   function switchEntry(day, project) {
     return work(async () => {
-      $("project").value = projectKey;
       $("day").value = currentDay;
       await save();
       await load(day, project);
     });
   }
-  $("project").onchange = () => switchEntry(currentDay, $("project").value);
   $("day").onchange = () => switchEntry($("day").value || data.today, projectKey);
   $("today").onclick = () => switchEntry(data.today, projectKey);
   $("edit").onclick = () => {
@@ -621,22 +614,11 @@
   }
   function setParentProject(value) {
     prefProject = value;
-    $("pref-project").value = value;
     fillParent("task-parent", prefsParents[value]?.["任务"]);
     fillParent("story-parent", prefsParents[value]?.["用户情景"]);
     const p = data.projects.find((p) => p.project_key === value);
     $("pat").lastChild.textContent = p?.personal ? "个人 TFS 令牌已配置" : "设置个人 TFS 令牌";
   }
-  $("pref-project").onchange = () => {
-    const v = $("pref-project").value;
-    try {
-      readParents();
-      setParentProject(v);
-    } catch (e) {
-      $("pref-project").value = prefProject;
-      report(e);
-    }
-  };
   for (const b of all("[data-find]")) {
     const id = b.dataset.find;
     $(id).oninput = () => {

@@ -49,33 +49,6 @@ def extract_transparent_mark() -> Image.Image:
     return rgba.crop(bounds)
 
 
-def extract_infinity_core(mark: Image.Image) -> Image.Image:
-    """Select the largest separated horizontal component: the infinity loop."""
-
-    alpha = mark.getchannel("A")
-    visible_columns = []
-    for x in range(alpha.width):
-        if alpha.crop((x, 0, x + 1, alpha.height)).getbbox():
-            visible_columns.append(x)
-    if not visible_columns:
-        raise RuntimeError("AutoDev 品牌源图无法识别核心标志")
-
-    runs: list[tuple[int, int]] = []
-    start = previous = visible_columns[0]
-    for column in visible_columns[1:]:
-        if column != previous + 1:
-            runs.append((start, previous + 1))
-            start = column
-        previous = column
-    runs.append((start, previous + 1))
-    left, right = max(runs, key=lambda item: item[1] - item[0])
-    core = mark.crop((left, 0, right, mark.height))
-    bounds = core.getchannel("A").getbbox()
-    if not bounds:
-        raise RuntimeError("AutoDev 品牌源图核心标志为空")
-    return core.crop(bounds)
-
-
 def fitted(source: Image.Image, width: int, height: int, padding: int) -> Image.Image:
     available_width = width - padding * 2
     available_height = height - padding * 2
@@ -98,7 +71,6 @@ def icon(mark: Image.Image, size: int, padding: int) -> Image.Image:
 def main() -> None:
     BRAND_DIR.mkdir(parents=True, exist_ok=True)
     mark = extract_transparent_mark()
-    core = extract_infinity_core(mark)
 
     fitted(mark, 960, 420, 22).save(BRAND_DIR / "autodev-logo.png", optimize=True)
     fitted(mark, 512, 512, 28).save(BRAND_DIR / "autodev-mark.png", optimize=True)
@@ -106,9 +78,9 @@ def main() -> None:
     fitted(mark, 160, 64, 3).save(BRAND_DIR / "autodev-mark-64.png", optimize=True)
     fitted(mark, 560, 200, 4).save(BRAND_DIR / "autodev-sidebar-mark.png", optimize=True)
 
-    icon(core, 512, 42).save(BRAND_DIR / "autodev-app-icon.png", optimize=True)
-    icon(core, 180, 15).save(BRAND_DIR / "apple-touch-icon.png", optimize=True)
-    fitted(core, 512, 512, 18).save(
+    icon(mark, 512, 24).save(BRAND_DIR / "autodev-app-icon.png", optimize=True)
+    icon(mark, 180, 9).save(BRAND_DIR / "apple-touch-icon.png", optimize=True)
+    fitted(mark, 512, 512, 8).save(
         BRAND_DIR / "favicon.ico",
         format="ICO",
         sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],

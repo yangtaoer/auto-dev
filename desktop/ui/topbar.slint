@@ -1,6 +1,7 @@
 import { Studio, Label, Symbol, Stat, Pill } from "design.slint";
 import { LiveMetrics } from "chrome.slint";
 import { TravelingLight, Ripple } from "effects.slint";
+import { ChatData, ChatLink } from "conversation.slint";
 import { UpdateBadge } from "upgrades.slint";
 
 // Keep all geometry independent of the active view and the number of controls in that view.
@@ -100,5 +101,79 @@ export component Topbar inherits Rectangle {
             icon-only:true;quiet:true;clicked=>{root.toggle-sound();}}
         Pill{label:"下载";glyph:"\u{e896}";icon-only:true;quiet:true;clicked=>{root.tool("downloads");}}
         Pill{label:"设置";glyph:"\u{e713}";icon-only:true;quiet:true;clicked=>{root.tool("settings");}}
+    }
+}
+
+// The story workspace uses the same toolbar for a new draft and an existing thread.
+export component StoryBar inherits Rectangle {
+    in property <ChatData> data;
+    in property <[Stat]> totals;
+    in property <string> quota;
+    in property <bool> busy;
+    in property <bool> may-theme;
+    in property <bool> may-home;
+    in property <bool> sound;
+    in property <string> update-version;
+    in property <int> update-percent;
+    in property <bool> show-draft;
+    callback history();
+    callback draft();
+    callback tool(string);
+    callback fire(ChatLink);
+    callback toggle-sound();
+    private property <bool> stacked:self.width<1030px;
+    private property <bool> small:self.width<840px;
+    private property <length> inset:clamp(12px,self.width*0.016,32px);
+    height:stacked ? 103px : clamp(68px,self.width*0.046,84px);
+    background:Studio.bg;
+    Rectangle{height:1px;y:parent.height - 1px;background:Studio.line;}
+    TravelingLight{height:2px;y:parent.height - 2px;active:root.busy;rate:0.91;tint:Studio.orange;}
+    heading:=HorizontalLayout {
+        x:root.inset; y:root.stacked ? 8px : (root.height - self.height)/2; height:38px;
+        width:self.preferred-width;spacing:root.small ? 4px : 9px;
+        if root.may-home:Pill {label:"返回工作台";icon-only:true;quiet:true;glyph:"\u{e80f}";clicked=>{root.tool("home");}}
+        Pill {label:"对话历史";icon-only:true;quiet:true;glyph:"\u{e700}";clicked=>{root.history();}}
+        Rectangle {width:1px;Rectangle{height:25px;background:Studio.line;}}
+        Label {text:root.data.channel;font-size:root.small ? 18px : root.width<1250px ? 20px : 23px;
+            font-weight:700;horizontal-stretch:0;}
+        Pill {label:"刷新对话";icon-only:true;quiet:true;glyph:"\u{e72c}";disabled:root.busy;clicked=>{root.tool("refresh");}}
+    }
+    LiveMetrics {
+        x:root.stacked ? root.inset : heading.x + heading.width + 18px;
+        y:root.stacked ? 51px : (root.height - self.height)/2;
+        width:root.stacked ? root.width - 2*root.inset : actions.x - self.x - 18px;
+        height:43px;items:root.totals;capacity:root.quota;quota=>{root.tool("capacity");}
+    }
+    actions:=HorizontalLayout {
+        x:root.width - root.inset - self.width; y:heading.y;height:38px;
+        width:self.preferred-width;spacing:root.small ? 5px : 10px;
+        if root.update-version!="": UpdateBadge {width:104px;
+            target:root.update-version;percent:root.update-percent;open=>{root.tool("updates");}}
+        if !root.small || root.update-version=="":Pill {
+            label:root.sound ? "关闭提示音" : "开启提示音";icon-only:true;
+            glyph:root.sound ? "\u{e767}" : "\u{e74f}";clicked=>{root.toggle-sound();}
+        }
+        if root.data.paper-status=="已创建" && root.width>=1260px:Label {
+            text:"已创建 TFS";font-size:13px;color:Studio.muted;
+        }
+        if !root.data.landing && !root.show-draft: Pill {
+            label:"草稿";glyph:"\u{e8fd}";icon-only:root.small;clicked=>{root.draft();}
+        }
+        if root.data.review-link.label!="": Pill {
+            label:"需求审阅";accessible-label:"审阅对话";glyph:"\u{e77b}";icon-only:root.small;
+            disabled:root.busy;clicked=>{root.fire(root.data.review-link);}
+        }
+        if root.data.rail.length>0: Pill {
+            label:root.data.review ? root.data.rail[0].label : "新需求";
+            accessible-label:root.data.review ? root.data.rail[0].label : "新建需求";
+            icon-only:root.small && root.update-version!="";
+            quiet:true;glyph:root.data.review ? "\u{e72b}" : "\u{e710}";
+            disabled:root.busy;clicked=>{root.fire(root.data.rail[0]);}
+        }
+        if root.may-theme: Pill {
+            label:root.small ? "选择个人主题" : Studio.kit.name;icon-only:root.small;
+            glyph:"\u{e790}";clicked=>{root.tool("themes");}
+        }
+        Pill{label:"设置";icon-only:true;quiet:true;glyph:"\u{e713}";clicked=>{root.tool("settings");}}
     }
 }

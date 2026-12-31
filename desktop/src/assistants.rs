@@ -42,7 +42,16 @@ pub fn stories() -> Page {
                 .find(|t| t["project_key"] == d["project_key"])
                 .map(|t| s(t, "name"))
                 .unwrap_or_default();
-            let r = row(s(d, "title"), proj).stamp(when(d));
+            let title = s(d, "title");
+            let r = row(
+                if number.is_empty() {
+                    title
+                } else {
+                    format!("#{number} {title}")
+                },
+                proj,
+            )
+            .stamp(when(d));
             p.item(
                 if number.is_empty() {
                     r.badge("草稿", 0)
@@ -78,6 +87,9 @@ pub(crate) fn story(id: &str) -> Page {
         let doc=&v["document"];let rev=v["revision"].clone();let job=&v["job"];let review=&v["review"];
         let jobs=format!("{url}/jobs");
         let busy=matches!(job["status"].as_str(),Some("queued"|"running"));
+        if !s(doc,"title").is_empty() {
+            p.btn("复制草稿",Cmd::Copy(draft_text(v)));
+        }
         if busy{
             p.btn("停止处理",confirm("停止当前处理","TFS 创建一旦开始不能撤销。","停止",save(Method::POST,format!("{url}/stop"),V::Null)));
         }else if !s(v,"created_item").is_empty(){
@@ -120,14 +132,12 @@ pub(crate) fn story(id: &str) -> Page {
         p.block("处理状态",line([s(job,"progress"),s(job,"partial"),s(job,"error_message")]));
         p.block("待确认",join(arr(v,"pending").iter().map(text),"\n"));
         p.block("核对提示",s(v,"blockers"));
-        if !review.is_null(){p.block("创建前核对",describe(review));}
         for attachment in arr(v,"files"){
             let path=format!("{url}/assets/{}?revision={rev}",s(attachment,"id"));
             p.item(row(s(attachment,"name"),s(attachment,"note")).badge("移除",2),
                 confirm("移除附件",s(attachment,"name"),"移除",save(Method::DELETE,path,V::Null)));
         }
         render_notes(&mut p,v);
-        if !arr(v,"sources").is_empty(){p.block("资料来源",describe(&v["sources"]));}
         p
     }).auto(5)
 }
@@ -163,8 +173,94 @@ fn render_notes(p: &mut Panel, v: &V) {
         );
     }
 }
+fn draft_text(v: &V) -> String {
+    let doc = &v["document"];
+    let mut lines = vec![
+        s(doc, "title"),
+        String::new(),
+        "需求背景".into(),
+        s(doc, "background"),
+        String::new(),
+        "适用范围".into(),
+        s(doc, "scope"),
+        String::new(),
+        "需求与验收".into(),
+    ];
+    lines.extend(
+        arr(doc, "checks")
+            .iter()
+            .enumerate()
+            .map(|(i, check)| format!("{}. {}", i + 1, text(check))),
+    );
+    if !arr(v, "pending").is_empty() {
+        lines.extend([String::new(), "待确认".into()]);
+        lines.extend(arr(v, "pending").iter().map(text));
+    }
+    lines.join("\n")
+}
+
+fn review_summary(r: &V) -> String {
+    let item = |value: &V| {
+        let number = s(value, "id");
+        let title = s(value, "title");
+        line([
+            if number.is_empty() {
+                title
+            } else {
+                format!("#{number} {title}")
+            },
+            s(value, "state"),
+            s(value, "area"),
+        ])
+    };
+    let feature = &r["feature"];
+    let mut lines = vec![format!("所属特性　{}", item(feature))];
+    if feature["epic"].is_object() {
+        lines.push(format!("长篇故事　{}", item(&feature["epic"])));
+    }
+    let identity = &r["identity"];
+    if !s(identity, "name").is_empty() {
+        lines.push(format!(
+            "TFS 创建人　{} · {}",
+            s(identity, "name"),
+            if yes(identity, "personal") {
+                "本人 PAT"
+            } else {
+                "平台服务账号"
+            }
+        ));
+    }
+    if !arr(r, "duplicates").is_empty() {
+        lines.push("相似的未完成需求".into());
+        lines.extend(arr(r, "duplicates").iter().map(item));
+    } else {
+        lines.push("未发现高度相似的活动需求".into());
+    }
+    lines.join("\n")
+}
+
+#[cfg(test)]
+mod story_tests {
+    use super::*;
+    #[test]
+    fn clipboard_contents_and_confirmation_use_their_own_fields() {
+        let data = json!({
+            "document":{"title":"标题","background":"原因","scope":"范围","checks":["甲","乙"]},
+            "pending":["是否显示？"],
+            "review":{"feature":{"id":23,"title":"所属特性名称"},"identity":{"name":"小江","personal":true},
+                "choices":{"迭代路径":["2026-12-5"]}}
+        });
+        assert_eq!(
+            draft_text(&data),
+            "标题\n\n需求背景\n原因\n\n适用范围\n范围\n\n需求与验收\n1. 甲\n2. 乙\n\n待确认\n是否显示？"
+        );
+        let summary = review_summary(&data["review"]);
+        assert!(summary.contains("#23 所属特性名称") && summary.contains("小江"));
+        assert!(!summary.contains("choices") && !summary.contains("2026-12-5"));
+    }
+}
 fn create_story(r: &V, path: String, rev: &V, imported: bool) -> Cmd {
-    let mut fields = vec![field("preview", "核对信息", describe(r)).kind("read")];
+    let mut fields = vec![field("preview", "核对信息", review_summary(r)).kind("read")];
     let mut names = Vec::new();
     if let Some(values) = r["fields"].as_object() {
         for (k, v) in values {

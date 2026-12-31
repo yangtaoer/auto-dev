@@ -982,7 +982,11 @@ impl App {
                         .and_then(|mut c| c.set_text(text))
                         .is_ok()
                     {
-                        "菜单链接已复制"
+                        if w.ui.get_room().story {
+                            "草稿已复制"
+                        } else {
+                            "菜单链接已复制"
+                        }
                     } else {
                         "无法访问剪贴板。"
                     },

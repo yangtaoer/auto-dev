@@ -38,7 +38,7 @@ component Trail inherits Rectangle {
             border-color: i < root.phase ? Studio.green : i == root.phase ? root.marker : Studio.muted;
             background: i < root.phase ? Studio.green : i == root.phase ? root.marker : Studio.paper;
         }
-        Label { text: stage; y: 21px; height: 19px;
+        Label { text: stage; x:0px; width:root.gap; y: 21px; height: 19px;
             color: i == root.phase ? (root.paused ? Studio.kit.warning : Studio.ember) : i < root.phase ? Studio.green : Studio.muted;
             font-weight: i == root.phase ? 700 : 400; horizontal-alignment: center; font-size: 12px; }
     }
@@ -115,31 +115,33 @@ component Ticket inherits Rectangle {
                 y:88px - self.height;seed:root.item.slot; engaged:hit.has-hover; waiting:root.paused; }
             Rectangle { y: parent.height - 1px; height: 1px; background: Studio.ink.transparentize(0.91); }
         }
-        VerticalLayout {
-            y: 89px; height: parent.height - 89px; padding: 16px; padding-top: 12px; padding-bottom: 9px;
-            spacing: 6px;
-            HorizontalLayout { spacing: 8px; height: 26px;
+        // The changing note must never push the stage labels below the clip.
+        Rectangle {
+            x:16px;width:parent.width - 32px;y:101px;height:parent.height - self.y - 12px;
+            HorizontalLayout { y:0px; spacing: 8px; height: 26px;
                 Badge { label: root.item.badge; tone: root.item.tone; }
                 Label { text: root.item.analysis ? "问题分析" : "自主研发"; font-size: 12px; color: Studio.muted; }
                 Label { text: hit.has-hover ? "查看详情  ↗" : root.item.stamp; font-family: "Segoe UI"; font-size: 12px;
                     color: Studio.muted; horizontal-alignment: right; }
             }
-            HorizontalLayout { spacing: 10px;
-                VerticalLayout { spacing: 3px; alignment: center;
-                    Label { text: "最新进展"; font-size:12px; font-weight:700; }
-                    HorizontalLayout { spacing: 7px;
+            HorizontalLayout { y:32px; height:meter.y - self.y - 7px; spacing: 10px;
+                VerticalLayout { spacing: 3px; alignment: center;horizontal-stretch:1;min-width:0px;
+                    Label { text: "最新进展"; height:18px; font-size:12px; font-weight:700; }
+                    HorizontalLayout { height:38px; spacing: 7px;
                         if !root.paused: HorizontalLayout { spacing: 2px; width: 17px; height: 15px;
                             for n in 3: Rectangle { width: 4px; height: 4px; border-radius: 2px;
                                 y: 6px + sin(root.clock*280deg - n*48deg)*2px;
                                 background: Studio.orange; opacity: 0.62 + 0.32*cos(root.clock*220deg - n*45deg); }
                         }
-                        Label {text:root.item.note=="" ? root.item.badge : root.paused || !Studio.moving ? root.item.note : Studio.writing(root.item.note,root.item.prefix,root.clock - root.item.started); color: Studio.ink; font-size: 13px; wrap: word-wrap; max-height: 38px; }
+                        Label {text:root.item.note=="" ? root.item.badge : root.paused || !Studio.moving ? root.item.note : Studio.writing(root.item.note,root.item.prefix,root.clock - root.item.started);
+                            height:38px;min-width:0px;horizontal-stretch:1;vertical-alignment:top;
+                            color: Studio.ink; font-size: 13px; wrap: word-wrap; overflow:elide; }
                     }
                 }
                 if root.item.progress >= 0: Label { text: root.item.progress + "%"; font-family: Studio.kit.numbers;
                     width: 46px; font-size: 16px; font-weight: 600; color: root.paused ? Studio.kit.warning : Studio.green; horizontal-alignment: right; }
             }
-            Rectangle {background:Studio.line;height:3px;border-radius:2px;
+            meter:=Rectangle {y:trail.y - self.height - 8px;background:Studio.line;height:3px;border-radius:2px;
                 if !root.paused && Studio.moving && root.item.progress>0:Rectangle{
                     x:0px;width:parent.width*root.item.progress/100;height:15px;clip:true;
                     Rectangle{
@@ -158,7 +160,7 @@ component Ticket inherits Rectangle {
                     background:Studio.orange;opacity:0.55+0.45*sin(root.clock*210deg);
                 }
             }
-            Trail { clock:root.clock; phase: root.item.phase; stages:root.item.sequence; paused: root.paused; }
+            trail:=Trail { y:parent.height - self.height;clock:root.clock; phase: root.item.phase; stages:root.item.sequence; paused: root.paused; }
         }
     }
     hit := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }

@@ -6,7 +6,7 @@
   "background_color": "#171813",
   "theme_color": "#171813",
   "icons": [
-    {"src": "/static/citrus/app.png", "sizes": "512x512", "type": "image/png"},
-    {"src": "/static/citrus/touch.png", "sizes": "180x180", "type": "image/png"}
+    {"src": "/static/brand/autodev-app-icon.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/static/brand/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}
   ]
 }

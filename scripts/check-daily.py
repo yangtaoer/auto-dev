@@ -118,7 +118,7 @@ def check_role_retry(page, project_key):
     page.click("#dy-yes")
     page.locator("#dy-raw").wait_for()
     assert page.input_value("#dy-role") == "研发"
-    assert page.input_value("#dy-project") == project_key
+    assert page.locator("#dy-project, #dy-pref-project").count() == 0
     assert not page.locator("#dy-notice").is_visible()
 
 

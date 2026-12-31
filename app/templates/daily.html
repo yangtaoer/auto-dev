@@ -33,7 +33,6 @@
               <button id="dy-organize" class="dy-outline">✧ 整理工作内容</button></div>
             <h3>{{di('layers')}}本次填报</h3>
             <div class="dy-grid">
-              <label>所属项目<select id="dy-project"></select></label>
               <div><span class="dy-label">工作项类型</span>{{kinds('dy-kind')}}</div>
               <label data-task>工时（小时）<input type="number" min="0.1" max="24" step="0.5" value="8" id="dy-hours"></label>
               <label data-task>TFS 活动<input id="dy-activity" list="dy-activities" maxlength="50"></label>
@@ -86,7 +85,6 @@
         </section>
         <section class="dy-config">
           <h3>{{di('layers')}}TFS 默认值</h3>
-          <label>所属项目<select id="dy-pref-project"></select></label>
           <div><span class="dy-label">默认创建类型</span>{{kinds('dy-pref-kind')}}</div>
           {{parent('dy-task-parent','任务的默认父级 · 用户情景')}}
           {{parent('dy-story-parent','用户情景的默认父级 · 特性')}}

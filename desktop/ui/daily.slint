@@ -6,7 +6,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Label, Studio, Pill, Tick, Input, Symbol } from "design.slint";
 
 export struct ReportData {
-    day:string, picked:string, today:string, project:int, role:int, story:bool, hours:string, activity:string, close:bool,
+    day:string, picked:string, today:string, role:int, story:bool, hours:string, activity:string, close:bool,
     parent-id:string, raw:string, title:string, body:string, checks:string, personal:bool, custom:bool,
     state:string, status:string, locked:bool, receipt:string, item:string,
 }
@@ -55,7 +55,6 @@ export component DailyView inherits Rectangle {
     in-out property <ReportData> draft;
     in-out property <ReportPrefs> prefs;
     in-out property <ReportTemplate> format;
-    in property <[string]> projects;
     in property <string> mode;
     in property <string> notice;
     in property <string> plan;
@@ -111,8 +110,7 @@ export component DailyView inherits Rectangle {
                 if !root.compact:Label{text:"工作身份";font-size:13px;color:Studio.muted;}
                 ChoiceField {label:"工作身份";model:root.roles;value:root.draft.role;enabled:!root.locked;width:104px;
                     selected(v)=>{root.draft.role=v;root.draft.activity=root.activities[v];root.run("kind");root.dirty();}}
-                ChoiceField {label:"所属项目";model:root.projects;value:root.draft.project;enabled:!root.busy;horizontal-stretch:1;min-width:90px;
-                    selected(v)=>{root.act("project",v);}}
+                Rectangle {horizontal-stretch:1;}
                 DateField {label:"填报日期";value:root.draft.day;limit:root.draft.today;editable:false;enabled:!root.busy;width:142px;
                     edited(v)=>{if v!=root.draft.day {root.draft.picked=v;root.run("date");}}}
                 Pill {label:"今天";disabled:root.busy;clicked=>{root.run("now");}}
@@ -205,9 +203,6 @@ export component DailyView inherits Rectangle {
                                     selected(v)=>{root.prefs.role=v;root.prefs.activity=root.activities[v];}}
                                 TypeSwitch {story:root.prefs.story;choose(v)=>{root.prefs.story=v;}}
                             }
-                            Hint{text:"所属项目";}
-                            ChoiceField {height:35px;label:"所属项目";model:root.projects;value:root.prefs.project;enabled:!root.busy;
-                                selected(v)=>{root.act("pref-project",v);}}
                             Hint{text:"任务 · 默认父级用户情景";}
                             HorizontalLayout {height:36px;spacing:5px;
                                 ReportInput {hint:"用户情景编号或标题";value:root.prefs.task-id;edited(t)=>{root.prefs.task-id=t;}horizontal-stretch:1;}

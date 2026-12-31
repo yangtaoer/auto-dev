@@ -14,7 +14,7 @@ import { Workroom, StudioData, StudioDraft } from "workroom.slint";
 import {Footnote, MarginLights, TravelingLight, Scatter, Ripple, WorkspaceIcon, Drift, Twinkles} from "effects.slint";
 import { Theatre } from "scenes.slint";
 import { Login } from "login.slint";
-import { Topbar } from "topbar.slint";
+import { Topbar, StoryBar } from "topbar.slint";
 import { Garden, Metrics, Tile, Trend } from "chrome.slint";
 import { TaskDetail, TaskData } from "task-detail.slint";
 import { ActiveBoard, Records } from "tasks.slint";
@@ -55,7 +55,7 @@ export component Desk inherits Window {
     in property <string> caption;
     in property <string> prefix;
     title: root.secondary ? root.prefix + root.heading : root.caption;
-    icon: @image-url("../../app/static/citrus/app.png");
+    icon: @image-url("../../app/static/brand/autodev-mark.png");
     preferred-width: 1280px; preferred-height: 810px;
     min-width: 800px; min-height: 520px;
     default-font-family: "Microsoft YaHei UI"; default-font-size: 14px;
@@ -69,7 +69,6 @@ export component Desk inherits Window {
     in-out property <ReportData> draft;
     in-out property <ReportPrefs> report-prefs;
     in-out property <ReportTemplate> report-template;
-    in property <[string]> report-projects;
     in property <string> report-mode;
     in property <string> report-notice;
     in property <string> report-plan;
@@ -172,8 +171,20 @@ export component Desk inherits Window {
     private property <bool> history-open: root.expand-records || root.search != "" || root.cards.length == 0;
     private property <bool> narrow: root.width < 1060px;
     private property <bool> use-summary: dashboard;
-    private property <length> pad: root.narrow ? 16px : clamp(root.available * 0.025,22px,38px);
-    private property <length> body-width:min(1540px,root.available);
+    private property <bool> story-view:room.story && !root.detail && room.key!="";
+    private property <string> story-key:story-view ? room.key : "";
+    private property <bool> story-history;
+    private property <bool> story-draft;
+    private property <bool> split:available>=810px;
+    changed story-key=>{
+        root.story-history=root.room.landing && root.available>=800px;
+        root.story-draft=!root.room.landing && root.split;
+    }
+    changed split=>{
+        if root.story-view && !root.room.landing { root.story-draft=root.split; }
+    }
+    private property <length> pad: root.story-view ? 0px : root.narrow ? 16px : clamp(root.available * 0.025,22px,38px);
+    private property <length> body-width:root.story-view ? root.available : min(1540px,root.available);
     in property <bool> compact-menu;
     private property <bool> folded: compact-menu;
     private property <length> rail-width: secondary ? 0px : folded ? 68px : (narrow ? 176px : 212px);
@@ -203,7 +214,18 @@ export component Desk inherits Window {
         x: root.rail-width+(root.available - root.body-width)/2;
         width:root.body-width; height: root.height;
         padding-left: root.pad; padding-right: root.pad;
-        Topbar {
+        if root.story-view:StoryBar {
+            data:root.room;totals:root.totals;quota:root.capacity;busy:root.busy || root.sending;
+            may-home:root.nav.length>0 && root.nav[0].title=="任务总览";may-theme:root.may-theme;
+            update-version:root.update-version;update-percent:root.update-percent;
+            sound:root.options.sound;show-draft:root.story-draft;
+            toggle-sound=>{root.preference("sound",root.options.sound ? 0 : 1);}
+            tool(key)=>{root.tool(key);}
+            history=>{root.story-history=!root.story-history;if !root.split {root.story-draft=false;}}
+            draft=>{root.story-draft=true;root.story-history=false;}
+            fire(item)=>{if item.button {root.run(item.slot);}else{root.pick(item.slot);}}
+        }
+        if !root.story-view: Topbar {
             account:root.account;initial:root.initial;role:root.role;
             totals:root.totals;quota:root.capacity;offline:root.offline;online:root.runner-online;
             may-projects:root.may-projects;project-count:root.project-count;
@@ -366,7 +388,7 @@ export component Desk inherits Window {
             if root.daily: DailyView {
                 width:parent.width;height:parent.height;
                 draft <=> root.draft; prefs <=> root.report-prefs; format <=> root.report-template;
-                projects:root.report-projects;mode:root.report-mode;notice:root.report-notice;plan:root.report-plan;
+                mode:root.report-mode;notice:root.report-notice;plan:root.report-plan;
                 offline:root.offline;first:root.report-first;enabled-plan:root.report-enabled;sending:root.sending;
                 watching:root.report-watching;edits <=> root.report-edits;
                 act(key,n)=>{root.report(key,n);}
@@ -387,7 +409,8 @@ export component Desk inherits Window {
             }
             if !root.detail && root.room.key!="": Dialogue {
                 clock:root.clock;
-                y: 10px; height:parent.height - 10px; width:parent.width; data:root.room;
+                y: root.story-view ? 0px : 10px; height:parent.height - self.y; width:parent.width; data:root.room;
+                story-history <=> root.story-history;story-draft <=> root.story-draft;
                 search-pulse:root.search-pulse;
                 prompt <=> root.prompt; mode <=> root.special-mode;project-index <=> root.project-index;
                 answer-index <=> root.answer-index; sending:root.sending || root.busy;offline:root.offline;
@@ -398,7 +421,7 @@ export component Desk inherits Window {
                 fire(item)=>{if item.button {root.run(item.slot);}else{root.pick(item.slot);}}
             }
         }
-        HorizontalLayout { height:root.height<660px ? 26px : 33px;
+        if !root.story-view:HorizontalLayout { height:root.height<660px ? 26px : 33px;
             Label { text: root.busy ? "正在同步…" : root.offline ? "离线只读" : root.dashboard && root.available <= 900px ? root.subtitle : "AutoDev  ·  Windows";
                 color: Studio.muted; font-size: 11px; }
             if root.available>=730px && Studio.moving:Footnote{

@@ -3,19 +3,19 @@
   "base_url": "https://auto-dev-oss.oss-cn-chengdu.aliyuncs.com",
   "assets": {
     "/static/brand/apple-touch-icon.png": {
-      "key": "autodev-static/v1/brand/apple-touch-icon.61c8ec2fa9cd825eab1b.png",
-      "source_sha256": "61c8ec2fa9cd825eab1bfa72ec561e626307c45dfb1590cd877a21dcc528de74",
-      "sha256": "61c8ec2fa9cd825eab1bfa72ec561e626307c45dfb1590cd877a21dcc528de74",
-      "source_bytes": 13880,
-      "bytes": 13880,
+      "key": "autodev-static/v1/brand/apple-touch-icon.9159de7b20a46ab909ac.png",
+      "source_sha256": "9159de7b20a46ab909accbd5e1916a4c4362fa78cc60acbe8bf58748a7feea89",
+      "sha256": "9159de7b20a46ab909accbd5e1916a4c4362fa78cc60acbe8bf58748a7feea89",
+      "source_bytes": 11860,
+      "bytes": 11860,
       "content_type": "image/png"
     },
     "/static/brand/autodev-app-icon.png": {
-      "key": "autodev-static/v1/brand/autodev-app-icon.8d099f791bfddae4dc33.png",
-      "source_sha256": "8d099f791bfddae4dc33d24b8c651b9e364f3bfd5951606ff699e80e1046e5ab",
-      "sha256": "8d099f791bfddae4dc33d24b8c651b9e364f3bfd5951606ff699e80e1046e5ab",
-      "source_bytes": 74057,
-      "bytes": 74057,
+      "key": "autodev-static/v1/brand/autodev-app-icon.5ede5b6cb2c9cfd47bf9.png",
+      "source_sha256": "5ede5b6cb2c9cfd47bf923466a23527bc45f2790abb54b7aeac40f87d33f74e1",
+      "sha256": "5ede5b6cb2c9cfd47bf923466a23527bc45f2790abb54b7aeac40f87d33f74e1",
+      "source_bytes": 57583,
+      "bytes": 57583,
       "content_type": "image/png"
     },
     "/static/brand/autodev-email-mark.png": {
@@ -59,11 +59,11 @@
       "content_type": "image/png"
     },
     "/static/brand/favicon.ico": {
-      "key": "autodev-static/v1/brand/favicon.4261dc1dde2dbcee75df.ico",
-      "source_sha256": "4261dc1dde2dbcee75df07b041faf852a06f2fe3f70469e4b74d853026da0afe",
-      "sha256": "4261dc1dde2dbcee75df07b041faf852a06f2fe3f70469e4b74d853026da0afe",
-      "source_bytes": 58195,
-      "bytes": 58195,
+      "key": "autodev-static/v1/brand/favicon.86d75bbe5e241f811dd0.ico",
+      "source_sha256": "86d75bbe5e241f811dd0cf2bca0eafa40716d0cae72715984a4752c3f43bb535",
+      "sha256": "86d75bbe5e241f811dd0cf2bca0eafa40716d0cae72715984a4752c3f43bb535",
+      "source_bytes": 46553,
+      "bytes": 46553,
       "content_type": "image/x-icon"
     },
     "/static/themes/backgrounds/autumn-court.png": {
