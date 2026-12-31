@@ -1,0 +1,95 @@
+{
+  "project_key": "sichuan-grid-patrol",
+  "name": "四川省调自巡航",
+  "enabled": true,
+  "simulation_mode": false,
+  "delivery_mode": "local_package",
+  "allow_requirement_override": false,
+  "tfs_collection_url": "http://dev.tellhowsoft.com/DefaultCollection",
+  "tfs_project": "XiNanArea-New",
+  "tfs_area_path": "XiNanArea-New\\四川省区团队",
+  "routing_title_keywords": [
+    "四川省调自巡航",
+    "四川省调自巡航系统",
+    "四川省调自巡航自研",
+    "四川省调自驾驶",
+    "省调自巡航",
+    "省调检修巡航",
+    "四川省调自动巡航",
+    "四川自巡航",
+    "四川省调巡航",
+    "省调巡航",
+    "四川省调自巡航业务端",
+    "省调自巡航业务端",
+    "四川省调自巡航本体"
+  ],
+  "allowed_work_item_types": [
+    "用户情景"
+  ],
+  "allowed_states": [
+    "新建",
+    "已评审"
+  ],
+  "repository_path": "C:\\work\\workSpaceTellHow\\sichuan-grid-patrol",
+  "base_branch": "dev",
+  "repository_paths": [
+    "C:\\work\\workSpaceTellHow\\sichuan-grid-patrol"
+  ],
+  "repository_tfs_paths": {
+    "sichuan-grid-patrol": "http://dev.tellhowsoft.com/DefaultCollection/XiNanArea-New/_git/sichuan-grid-patrol"
+  },
+  "repository_base_branches": {
+    "sichuan-grid-patrol": "dev"
+  },
+  "repository_expectations": {
+    "sichuan-grid-patrol": "sichuan-grid-patrol"
+  },
+  "build_command": "C:\\Users\\yangt\\AppData\\Local\\Programs\\Python\\Python314\\python.exe -P -B -X utf8 \"C:\\Users\\yangt\\.codex\\skills\\server-manager\\private\\grid-patrol-autodev\\module-delivery.py\" web",
+  "verification_command": "C:\\Users\\yangt\\AppData\\Local\\Programs\\Python\\Python314\\python.exe -X utf8 \"C:\\Users\\yangt\\.codex\\skills\\server-manager\\private\\grid-patrol-autodev\\module-delivery.py\" verify",
+  "package_patterns": [
+    "release/web/patrol-web-*.zip"
+  ],
+  "sql_patterns": [
+    "*.sql",
+    "**/*.sql"
+  ],
+  "config_patterns": [
+    "**/*.yml",
+    "**/*.yaml",
+    "**/*.properties",
+    "**/*.conf",
+    "**/*.template",
+    "**/*.example"
+  ],
+  "protected_patterns": [
+    "**/production/**",
+    "**/secrets/**",
+    "**/*prod*.properties",
+    "**/*.sql"
+  ],
+  "artifact_policy": {
+    "allowed_package_extensions": [
+      ".zip"
+    ],
+    "forbidden_standalone_extensions": [
+      ".jar"
+    ]
+  },
+  "notification_cc": "",
+  "runner_id": "yangtao-pc",
+  "development_instructions": "【四川省调自巡航】业务端以 PatrolApplication、src/main/resources/static、cn/gridwatch/patrol 业务服务为入口；按目标分支实际内容检查调度日志 dispatch-ui、排班 schedule-ui、巡航菜单、检修与发令联动。维护中心管理页面归专用入口。OMS 检修文件由省调接口定时解析，巡航端按来源去重。操作票与故障、缺陷操作保留在发令系统。工程以本项目专属说明和实际源码为准。四川省调自巡航是独立 Spring Boot 多入口单仓工程，基础分支 dev，JDK 8、Maven 和本机 Node 工具链。网络发令是外部集成，传统 PC/TBP 发令工程的交付说明仅在任务明确涉及发令外部接口时参考。接单先核实 dev 现有功能与验收版本，发现需求依赖未合入成果时明确缺失的基线。不要从个人工作区复制未提交的改动。业务端和维护中心共用部分 Java 类，有共享改动时须同时回归两个入口。严格保留登录、用户映射、岗位、审计和签名校验。只使用合成数据或获授权的测试环境。不要操作真实票据、下令或提交现场配置、密钥和人员数据。验证使用项目预设的 verify 命令，运行完整测试，核对实际 JAR 中的静态资源。现场安装与业务数据变更需要另行安排。 本项目使用独立导航与权限模型。验证菜单变更时检查登录角色、授权项、实际可见菜单和直接路由访问，记录测试证据。\n交付使用本机执行器的 local_package。两个入口共用最新 dev 和双端版本号，仅归集 release/web/patrol-web-*.zip 的一份 PT1 签名包，供现场通过维护中心“自巡航升级”上传预检。包内仅巡航、维护中心及签名清单。版本由发行程序按已签发版本和源码版本确定，同一提交复用同一版。验证命令只编译测试。单独打包只出现场包。研发任务由执行器用相同两份程序另签 BASE3，自动通过 14 维护中心网页接口预检、升级和验证。任务本身不得手工触发部署或取用签名凭据。无需 TFS 构建流水线，不更换网络发令、OMS、驱动、数据库及现场配置。",
+  "quality_profile": {
+    "visual": {
+      "frontend_patterns": [
+        "src/main/resources/static/**",
+        "schedule-ui/src/**",
+        "dispatch-ui/src/**"
+      ],
+      "viewports": [
+        "1920x1080",
+        "1366x768",
+        "390x844"
+      ]
+    }
+  }
+}

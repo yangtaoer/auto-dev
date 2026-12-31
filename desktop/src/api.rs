@@ -14,6 +14,7 @@ pub(crate) const ORIGIN: &str = "http://127.0.0.1:28941";
 pub enum Error {
     Offline,
     Unauthorized,
+    Conflict { path: String, message: String },
     Message(String),
 }
 impl Error {
@@ -21,7 +22,7 @@ impl Error {
         match self {
             Self::Offline => "无法连接工作台，请检查网络。".into(),
             Self::Unauthorized => "登录已失效，请重新登录。".into(),
-            Self::Message(m) => m,
+            Self::Message(m) | Self::Conflict { message: m, .. } => m,
         }
     }
 }
@@ -398,6 +399,7 @@ async fn decode(r: Response, login: bool) -> Result<Value> {
     if status.as_u16() == 204 {
         return Ok(Value::Null);
     }
+    let conflict = (status == reqwest::StatusCode::CONFLICT).then(|| r.url().path().to_owned());
     let v = r
         .json::<Value>()
         .await
@@ -407,7 +409,11 @@ async fn decode(r: Response, login: bool) -> Result<Value> {
             .as_str()
             .or_else(|| v["detail"][0]["msg"].as_str())
             .unwrap_or("操作未完成，请核对输入及当前权限");
-        return Err(Error::Message(reason.chars().take(200).collect()));
+        let message = reason.chars().take(200).collect();
+        return Err(match conflict {
+            Some(path) => Error::Conflict { path, message },
+            None => Error::Message(message),
+        });
     }
     Ok(v)
 }

@@ -1,0 +1,13 @@
+services:
+  website:
+    build: .
+    image: autodev-website:1.0-Alpha.41
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4173:4173"
+    environment:
+      SITE_PUBLIC_ORIGIN: ${SITE_PUBLIC_ORIGIN:-http://localhost:4173}
+    volumes:
+      - website-leads:/site/data
+volumes:
+  website-leads:

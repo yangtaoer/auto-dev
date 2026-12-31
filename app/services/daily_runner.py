@@ -58,6 +58,14 @@ def execute(job, project, authorize):
         return {"review": info}
     if kind not in ("auto", "submit", "close", "verify"):
         raise IntakeError("未知日报操作")
+    approved = (
+        payload["parent"]
+        if kind == "auto"
+        else entry.get("review", {}).get("parent", {})
+    )
+    tfs.use_team(approved.get("team"))
+    if approved.get("type") == "特性":
+        tfs.legacy_feature_id = approved["id"]
     found = tfs.find_created(entry)
     opts = entry["options"]
     if kind == "verify":
@@ -89,11 +97,15 @@ def execute(job, project, authorize):
             raise IntakeError("身份、迭代或父级已变更，请重新核对")
     elif (
         info["identity"]["id"] != payload["identity"]["id"]
-        or info["parent"]["id"] != payload["parent"]["id"]
-        or info["parent"]["area"] != payload["parent"]["area"]
+        or any(
+            info["parent"].get(k) != approved.get(k)
+            for k in ("id", "area", "type", "defaults")
+        )
+        or info["parent"].get("team", project["tfs_project"])
+        != approved.get("team", project["tfs_project"])
     ):
         raise IntakeError("定时任务的本人身份或父级已变化，请重新确认计划")
-    authorize({"document": entry["document"]})
+    authorize({"document": entry["document"], "review": info})
     return tfs.close(tfs.submit(entry, info, fields), opts)
 
 
@@ -145,7 +157,7 @@ def process(store, job, stop):
             None,
         )
         if not project:
-            raise IntakeError("项目目录已变更，请重新选择项目")
+            raise IntakeError("填报连接已变更，请检查个人 TFS 连接")
         result = execute(job, project, authorize)
     except UnconfirmedWrite as exc:
         result = {"uncertain": True}

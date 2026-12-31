@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2=".35" y2="1">
+      <stop stop-color="#273E5B"/>
+      <stop offset=".55" stop-color="#12233B"/>
+      <stop offset="1" stop-color="#081627"/>
+    </linearGradient>
+    <linearGradient id="polish" x1="0" y1="0" x2=".2" y2="1">
+      <stop stop-color="#fff" stop-opacity=".46"/>
+      <stop offset=".6" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".09"/>
+    </linearGradient>
+  </defs>
+  <path d="M 149 8 H 363 C 459 8 504 53 504 149 V363 C504 459 459 504 363 504 H149 C53 504 8 459 8 363 V149 C8 53 53 8 149 8Z" fill="url(#plate)" stroke="#647D98" stroke-width="4" stroke-opacity=".68"/>
+  <path d="M 149 8 H 363 C 459 8 504 53 504 149 V363 C504 459 459 504 363 504 H149 C53 504 8 459 8 363 V149 C8 53 53 8 149 8Z" fill="none" stroke="url(#polish)" stroke-width="5" transform="translate(4 4) scale(.984375)"/>
+  <g transform="translate(256 256) scale(.93) translate(-256 -256)">
+    <g transform="translate(256 256) rotate(0) scale(0.966 0.9) translate(-256 -256)">
+      <defs>
+        <linearGradient id="fire" x1=".16" y1="0" x2=".52" y2="1">
+          <stop stop-color="#FF8127"/>
+          <stop offset=".48" stop-color="#FF601C"/>
+          <stop offset="1" stop-color="#EB4312"/>
+        </linearGradient>
+        <clipPath id="loop">
+          <path clip-rule="evenodd" fill-rule="evenodd" d="M256 208C222 164 195 146 163 146C110 146 84 196 84 256S110 366 163 366C195 366 222 348 256 304C290 348 317 366 349 366C402 366 428 316 428 256S402 146 349 146C317 146 290 164 256 208Z M218 256C200 231 183 205 164 205C144 205 134 228 134 256S144 307 164 307C183 307 200 281 218 256Z M294 256C312 281 329 307 348 307C368 307 378 284 378 256S368 205 348 205C329 205 312 231 294 256Z"/>
+        </clipPath>
+      </defs>
+      <g clip-path="url(#loop)">
+        <path fill="url(#fire)" d="M72 134H440V380H72Z"/>
+        <path fill="#F34A16" d="M111 150L176 208L236 164L190 121Z"/>
+        <path fill="#CA3617" d="M77 252L134 195L177 209L117 149L84 182Z"/>
+        <path fill="#FFB52C" d="M66 269L134 195L135 139L67 185Z"/>
+        <path fill="#A53924" d="M76 249L134 195L136 268L150 303Z"/>
+        <path fill="#FFAD24" d="M96 358L140 294L191 300L178 319Z"/>
+        <path fill="#CE3619" d="M92 358L178 319L251 305L202 378L135 379Z"/>
+        <path fill="#FFB42A" d="M202 155L256 175L256 208L218 256Z"/>
+        <path fill="#E3471F" d="M294 256L256 208L346 185L327 217Z"/>
+        <path fill="#E33311" d="M348 308L419 339L366 394L291 353Z"/>
+        <path fill="#BF3718" d="M326 205L399 145L424 167L395 203L356 188Z"/>
+        <path fill="#FFB820" d="M354 187L393 201L377 261Z"/>
+        <path fill="#A53924" d="M392 202L413 162L454 211L433 258Z M340 311L378 259L403 339Z"/>
+        <path fill="#19C5B9" d="M218 256L256 208L294 256L315 366L256 304Z"/>
+        <path opacity=".23" fill="#061D26" d="M218 256L256 304L315 366L268 302Z"/>
+      </g>
+    </g>
+    <defs>
+      <linearGradient id="ends" gradientUnits="userSpaceOnUse" x1="0" y1="121" x2="0" y2="391">
+        <stop stop-color="#FFAD21"/>
+        <stop offset=".27" stop-color="#FFAB1D"/>
+        <stop offset=".272" stop-color="#FF641E"/>
+        <stop offset=".65" stop-color="#F25118"/>
+        <stop offset=".652" stop-color="#19C5B9"/>
+        <stop offset="1" stop-color="#19C5B9"/>
+      </linearGradient>
+    </defs>
+    <g fill="none" stroke="url(#ends)" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M99,121L29,256L99,391"/>
+      <path d="M99,121L29,256L99,391" transform="rotate(180 256 256)"/>
+    </g>
+  </g>
+</svg>

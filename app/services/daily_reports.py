@@ -23,6 +23,33 @@ EXTERNAL = {"lookup", "plan", "review", "submit", "auto", "verify", "close"}
 WRITE = {"auto", "submit", "close"}
 
 
+def connections(c, owner, preferred=""):
+    # project_key remains a stable FK for old drafts and runner jobs. It does
+    # not determine the TFS area, title or team of a new work item.
+    return [
+        dict(r)
+        for r in c.execute(
+            """SELECT p.name,p.project_key,p.simulation_mode,
+                sc.key_id IS NOT NULL AS personal
+            FROM projects p LEFT JOIN story_credentials sc
+                ON sc.runner_id=p.runner_id AND sc.owner_id=?
+            WHERE p.enabled=1
+            ORDER BY p.simulation_mode,personal DESC,(p.project_key=?) DESC,p.id""",
+            (owner, preferred),
+        )
+    ]
+
+
+def route(c, owner, project_key=""):
+    if project_key:
+        return project_key
+    preferred = profile(c, owner)["config"].get("project_key", "")
+    available = connections(c, owner, preferred)
+    if not available:
+        raise ValueError("没有可用的填报执行器，请联系管理员")
+    return available[0]["project_key"]
+
+
 def project(c, project_key):
     p = one(
         c,
@@ -30,7 +57,7 @@ def project(c, project_key):
         (project_key,),
     )
     if not p:
-        raise ValueError("项目不可用，请重新选择")
+        raise ValueError("填报执行器不可用，请检查个人 TFS 连接")
     return p
 
 
@@ -120,20 +147,22 @@ def get_entry(c, owner, identifier):
     return d
 
 
-def on_day(c, owner, day, project_key):
+def on_day(c, owner, day, project_key=""):
     found = one(
         c,
-        "SELECT id FROM daily_entries WHERE owner_id=? AND day=? AND project_key=?",
-        (owner, day, project_key),
+        """SELECT id FROM daily_entries WHERE owner_id=? AND day=? AND (?='' OR project_key=?)
+           ORDER BY (item_id IS NOT NULL OR state IN ('writing','uncertain')) DESC,updated_at DESC LIMIT 1""",
+        (owner, day, project_key, project_key),
     )
     return get_entry(c, owner, found["id"]) if found else None
 
 
 def save_entry(c, owner, day, project_key, revision, options, raw, doc):
-    project(c, project_key)
     if date.fromisoformat(day) > calendar.today():
         raise ValueError("不能提前填写未来日期")
     before = on_day(c, owner, day, project_key)
+    project_key = (before or {}).get("project_key") or route(c, owner, project_key)
+    project(c, project_key)
     now = utc_now()
     if revision != (before or {}).get("revision", 0):
         raise RuntimeError("其他页面已更新这份日报，请刷新查看")
@@ -218,13 +247,23 @@ def template_for(settings, options, required=False):
     return default_template(options["role"], kind)
 
 
+def project_label(prefs, p, parent):
+    if prefs["config"].get("parent") is None:
+        return p["name"]
+    approved = prefs["approval"].get("parent", {})
+    if parent and approved.get("id") == parent and approved.get("title"):
+        return approved["title"]
+    return f"用户情景 #{parent}" if parent else "父级用户情景"
+
+
 def material(c, owner, entry, p, template, *, automatic=False):
     o = entry["options"]
+    prefs = profile(c, owner)
     context = {
         "day": entry["day"],
         "role": o["role"],
         "kind": o["kind"],
-        "project": p["name"],
+        "project": project_label(prefs, p, o["parent"]),
         "name": one(c, "SELECT display_name FROM users WHERE id=?", (owner,))[
             "display_name"
         ],
@@ -245,14 +284,20 @@ def material(c, owner, entry, p, template, *, automatic=False):
             .replace(tzinfo=calendar.CN)
             .astimezone(UTC)
         )
+        # Do not mix records from an arbitrary system used to reach the runner.
+        scope, params = "p.project_key=?", (p["project_key"],)
+        if prefs["config"].get("parent") is not None:
+            scope = """r.work_item_id=? AND p.tfs_collection_url=(
+                SELECT tfs_collection_url FROM projects WHERE project_key=?)"""
+            params = (o["parent"], p["project_key"])
         records = c.execute(
-            """SELECT r.work_item_id,r.title,r.status,r.result_summary FROM visible_delivery_requests r
-            JOIN projects p ON p.id=r.project_id WHERE r.requester_id=? AND p.project_key=?
+            f"""SELECT r.work_item_id,r.title,r.status,r.result_summary FROM visible_delivery_requests r
+            JOIN projects p ON p.id=r.project_id WHERE r.requester_id=? AND {scope}
             AND ((r.created_at>=? AND r.created_at<?) OR (r.completed_at>=? AND r.completed_at<?))
             ORDER BY r.updated_at DESC LIMIT 30""",
             (
                 owner,
-                p["project_key"],
+                *params,
                 start.isoformat(),
                 (start + timedelta(days=1)).isoformat(),
                 start.isoformat(),
@@ -267,12 +312,13 @@ def material(c, owner, entry, p, template, *, automatic=False):
 
 def check_options(options):
     if not options["parent"]:
-        raise ValueError("请先选择父级工作项")
+        raise ValueError("请先填写父级用户情景编号")
     if options["kind"] == "任务" and not options["activity"]:
         raise ValueError("请选择任务活动")
 
 
 def queue(c, owner, kind, project_key, payload, entry=None):
+    project_key = route(c, owner, project_key)
     p = project(c, project_key)
     if kind in EXTERNAL:
         if p["simulation_mode"]:
@@ -304,6 +350,8 @@ def queue(c, owner, kind, project_key, payload, entry=None):
 
 def plan(c, owner, revision):
     prefs = profile(c, owner)
+    if prefs["enabled"]:
+        raise RuntimeError("已开启自动填报，无需重复启用")
     if prefs["revision"] != revision or not prefs["config"]:
         raise RuntimeError("请先保存个人设置")
     config = Config.model_validate(prefs["config"])

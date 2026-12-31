@@ -76,22 +76,22 @@ def check_initial_load(page, url):
     page.locator("#view-daily .dy-wrap[inert]").wait_for()
     page.locator("#dy-settings").evaluate("button => button.click()")
     assert not page.locator("#dy-dialog").is_visible()
-    pending[0].fulfill(status=503, json={"detail": "暂时无法获取项目"})
+    pending[0].fulfill(status=503, json={"detail": "暂时无法获取连接"})
     notice = page.locator("#dy-notice")
-    notice.filter(has_text="暂时无法获取项目").wait_for()
+    notice.filter(has_text="暂时无法获取连接").wait_for()
 
     page.route("**/api/daily*", lambda route: route.fulfill(json={}), times=1)
     page.click("#dy-settings")
     notice.filter(has_text="填报信息不完整").wait_for()
     assert not page.locator("#dy-dialog").is_visible()
 
-    def no_projects(route):
+    def no_connection(route):
         dashboard = route.fetch().json()
-        route.fulfill(json={**dashboard, "projects": []})
+        route.fulfill(json={**dashboard, "connection": None})
 
-    page.route("**/api/daily*", no_projects, times=1)
+    page.route("**/api/daily*", no_connection, times=1)
     page.click("#dy-templates")
-    notice.filter(has_text="还没有可用项目").wait_for()
+    notice.filter(has_text="没有可用的填报执行器").wait_for()
     assert not page.locator("#dy-dialog").is_visible()
     notice.get_by_role("button", name="重新加载").click()
     page.locator(".dy-pick").wait_for()
@@ -102,7 +102,7 @@ def check_initial_load(page, url):
         page.locator(".dy-pick").wait_for()
 
 
-def check_role_retry(page, project_key):
+def check_role_retry(page):
     page.locator(".dy-pick button").first.click()
     page.route(
         "**/api/daily/profile",
@@ -112,13 +112,14 @@ def check_role_retry(page, project_key):
     with page.expect_request("**/api/daily/profile") as write:
         page.click("#dy-yes")
     page.locator("#dy-dialog-error").filter(has_text="暂时无法保存身份").wait_for()
-    assert write.value.post_data_json["config"]["project_key"] == project_key
+    assert "project_key" not in write.value.post_data_json["config"]
     assert write.value.post_data_json["config"]["role"] == "研发"
     assert page.locator("#dy-yes").is_enabled()
     page.click("#dy-yes")
     page.locator("#dy-raw").wait_for()
     assert page.input_value("#dy-role") == "研发"
-    assert page.locator("#dy-project, #dy-pref-project").count() == 0
+    assert not page.locator("#dy-project,#dy-pref-project").count()
+    assert page.locator("#dy-settings").inner_text() == "自动填报"
     assert not page.locator("#dy-notice").is_visible()
 
 
@@ -202,7 +203,16 @@ def check(out):
         stack.enter_context(
             patch.object(intake_identity, "personal_client", return_value=Mock())
         )
-        stack.enter_context(patch.object(DailyTfs, "inspect", return_value=(info, {})))
+        stack.enter_context(
+            patch.object(DailyTfs, "identity", return_value=info["identity"])
+        )
+        stack.enter_context(
+            patch.object(DailyTfs, "parent", return_value=info["parent"])
+        )
+        stack.enter_context(
+            patch.object(DailyTfs, "task_iteration", return_value=info["iteration"])
+        )
+        stack.enter_context(patch.object(DailyTfs, "ids", return_value=[]))
         stack.enter_context(patch.object(DailyTfs, "find_created", return_value=None))
         stack.enter_context(
             patch.object(
@@ -276,22 +286,33 @@ def check(out):
         try:
             check_initial_load(page, url)
             shot("pick")
-            check_role_retry(page, project["project_key"])
+            check_role_retry(page)
+            assert "08:30–17:30" in page.inner_text("#dy-period")
             page.select_option("#dy-role", label="运维")
             page.fill(
                 "#dy-raw",
                 "早上巡检断面服务，清理磁盘日志从92%降到68%。今天没发版，明天复查备份。",
             )
             page.fill("#dy-parent", "1785120")
+            page.locator('[name="dy-kind"][value="用户情景"] + span').click()
+            assert page.input_value("#dy-parent") == "1785120"
+            page.fill("#dy-hours", "7.5")
+            assert "08:30–17:00" in page.inner_text("#dy-period")
+            assert page.locator("#dy-activity").is_hidden()
+            page.locator('[name="dy-kind"][value="任务"] + span').click()
             page.locator("#dy-organize").click()
             page.locator("#dy-document").get_by_text(
                 "断面服务巡检与磁盘告警处理"
             ).wait_for()
             shot("report")
             page.locator("#dy-settings").click()
-            page.fill("#dy-task-parent", "1785120")
-            page.locator('[data-find="task-parent"]').click()
-            page.locator("#dy-task-parent-choices button").first.click()
+            page.locator('[name="dy-pref-kind"][value="用户情景"] + span').click()
+            page.fill("#dy-pref-hours", "6.25")
+            assert "08:30–15:45" in page.inner_text("#dy-pref-period")
+            page.locator('[name="dy-pref-kind"][value="任务"] + span').click()
+            page.fill("#dy-pref-parent", "1785120")
+            page.locator('[data-find="pref-parent"]').click()
+            page.locator("#dy-pref-parent-choices button").first.click()
             page.locator("#dy-setup-template").click()
             page.fill("#dy-instruction", "改成两栏固定文案")
             page.click("#dy-parse")
@@ -305,19 +326,38 @@ def check(out):
             shot("settings")
             page.click("#dy-plan")
             page.get_by_text("确认启用自动创建", exact=True).wait_for()
+            assert "6.25 小时 · 08:30–15:45" in page.inner_text("#dy-dialog-body")
             shot("auto")
             page.click("#dy-yes")
+            page.locator("#dy-mode").filter(has_text="已开启自动填报").wait_for()
+            assert "下次执行" in page.inner_text("#dy-mode")
+            shot("enabled")
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.goto(url + "/mobile/?view=daily")
+            page.locator("#dy-mode").filter(has_text="已开启自动填报").wait_for()
+            shot("mobile-enabled")
+            page.set_viewport_size({"width": 1586, "height": 992})
+            page.goto(url + "/?view=daily")
+            page.locator("#dy-mode").wait_for()
+            page.click("#dy-settings")
             page.get_by_text("暂停自动填报", exact=True).wait_for()
+            assert page.locator("#dy-plan").is_hidden()
+            shot("settings-enabled")
             assert submit.call_count == 0
             page.click("#dy-pause")
             page.locator("#dy-pause").wait_for(state="hidden")
+            assert page.locator("#dy-mode").is_hidden()
             page.click("#dy-prefs [data-dback]")
             page.click("#dy-review")
             page.get_by_text("确认创建 1 条任务", exact=True).wait_for()
+            assert "7.5 小时 · 08:30–17:00" in page.inner_text("#dy-dialog-body")
             shot("review")
             page.click("#dy-yes")
             page.locator("#dy-receipt a").wait_for()
             assert submit.call_count == 1
+            assert submit.call_args.args[2][
+                "Microsoft.VSTS.Scheduling.TargetDate"
+            ].endswith("T17:00:00+08:00")
             page.click('[data-dtab="history"]')
             page.locator("#dy-records a").first.wait_for()
             shot("history")

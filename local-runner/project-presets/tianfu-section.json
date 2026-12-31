@@ -1,0 +1,70 @@
+{
+  "project_key": "tianfu-section",
+  "name": "天府断面",
+  "enabled": true,
+  "simulation_mode": false,
+  "delivery_mode": "sichuan_auto_review",
+  "allow_requirement_override": false,
+  "tfs_collection_url": "http://dev.tellhowsoft.com/DefaultCollection",
+  "tfs_project": "XiNanArea-New",
+  "tfs_area_path": "XiNanArea-New\\四川省区团队",
+  "routing_title_keywords": [
+    "天府断面",
+    "天府稳定限额",
+    "四川天府断面"
+  ],
+  "allowed_work_item_types": [
+    "用户情景"
+  ],
+  "allowed_states": [
+    "新建",
+    "已评审"
+  ],
+  "repository_path": "C:/work/workSpaceTellHow/th-oms-po-limit/th-oms-po-limit-module-parent",
+  "repository_paths": [
+    "C:/work/workSpaceTellHow/th-oms-po-limit/th-oms-po-limit-module-parent",
+    "C:/work/workSpaceTellHow/th-oms-po-limit/th-oms-po-limit-vue",
+    "C:/work/workSpaceTellHow/th-oms-po-limit/th-oms-starter-vue",
+    "C:/work/workSpaceTellHow/th-oms-po-limit/th-oms-tile-starter",
+    "C:/work/workSpaceTellHow/th-oms-po-limit/th-oms-po-limit"
+  ],
+  "repository_tfs_paths": {
+    "th-oms-po-limit-module-parent": "http://dev.tellhowsoft.com/DefaultCollection/DCOMS/_git/th-oms-po-limit-module-parent",
+    "th-oms-po-limit-vue": "http://dev.tellhowsoft.com/DefaultCollection/DCOMS/_git/th-oms-po-limit-vue",
+    "th-oms-starter-vue": "http://dev.tellhowsoft.com/DefaultCollection/DCOMS/_git/th-oms-starter-vue",
+    "th-oms-tile-starter": "http://dev.tellhowsoft.com/DefaultCollection/DCOMS/_git/th-oms-tile-starter",
+    "th-oms-po-limit": "http://dev.tellhowsoft.com/DefaultCollection/DCOMS/_git/th-oms-po-limit"
+  },
+  "base_branch": "dev",
+  "repository_base_branches": {
+    "th-oms-po-limit-module-parent": "dev",
+    "th-oms-po-limit-vue": "dev",
+    "th-oms-starter-vue": "dev",
+    "th-oms-tile-starter": "dev-limit",
+    "th-oms-po-limit": "dev"
+  },
+  "development_instructions": "天府业务后端位于 th-oms-po-limit-module-parent 的 th-oms-po-limit-module-tianfu 模块，限额监视和断面全景页面位于 th-oms-po-limit-vue。前端启动工程使用 mode/tianfu，后端启动工程使用 dev-limit 的 limit-sc-tf Maven profile。按需求核对前后端接口、运行方式、历史统计或全景数据链路，优先在天府功能所在的模块内实现，区分区域代码和稳定限额共用依赖。",
+  "artifact_policy": {
+    "require_packages": true
+  },
+  "build_command": "",
+  "package_patterns": [],
+  "sql_patterns": [
+    "*.sql",
+    "**/*.sql"
+  ],
+  "runner_id": "yangtao-pc",
+  "reviewer_name": "彭德剑",
+  "verification_command": "pwsh.exe -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\yangt\\Documents\\全自助需求研发交付\\local-runner\\project-scripts\\tianfu-review.ps1\" -NodeDirectory \"C:/tool/nvm/v14.21.3\" -NpmRegistry \"http://192.168.14.114:8081/repository/npm-group/\"",
+  "quality_profile": {
+    "tfs_merge_builds": [
+      {
+        "repository": "th-oms-po-limit",
+        "target_branch": "dev",
+        "definition_ids": [
+          10348
+        ]
+      }
+    ]
+  }
+}

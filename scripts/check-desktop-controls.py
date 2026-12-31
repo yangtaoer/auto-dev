@@ -17,6 +17,76 @@ suite = audit["suite"]
 win, wait = suite["win"], suite["wait"]
 
 
+def check_daily_conflict(ui, db, traffic, today):
+    def editor():
+        return next(e for e in ui.edits() if "原始工作记录" in e.Name).GetValuePattern()
+
+    def writes():
+        return sum(u.endswith("/api/daily/entry") for u in traffic)
+
+    def entry(day):
+        return db.row("SELECT raw,revision FROM daily_entries WHERE day=?", (str(day),))
+
+    def update_today(text):
+        with db.transaction() as c:
+            result = c.execute(
+                "UPDATE daily_entries SET raw=?, revision=revision+1 WHERE day=?",
+                (text, str(today)),
+            )
+            assert result.rowcount == 1
+
+    # A second window saves after this one loaded today's report.
+    editor().SetValue("今天的日报")
+    ui.click("保存草稿")
+    ui.expect("已保存")
+    update_today("今天的新版")
+    latest = entry(today)
+    before = writes()
+    editor().SetValue("本窗口未保存的内容")
+    ui.click("保存草稿")
+    ui.expect("保存冲突")
+    ui.shot("daily-conflict")
+    assert not ui.get("保存草稿").IsEnabled
+    assert ui.get("复制内容").IsEnabled
+    ui.press_last("刷新")
+    ui.expect("丢弃并刷新")
+    ui.press_last("取消")
+    ui.click("选择填报日期")
+    ui.press_last("昨天")
+    ui.expect("丢弃并切换")
+    ui.press_last("取消")
+    assert editor().Value == "本窗口未保存的内容"
+
+    # Switching must not retry the rejected PUT or transfer text to another day.
+    ui.click("选择填报日期")
+    ui.press_last("昨天")
+    ui.press_last("丢弃并切换")
+    ui.expect("尚未填写")
+    assert editor().Value == "" and writes() == before + 1
+    yesterday = today - timedelta(days=1)
+    editor().SetValue("补填昨天")
+    ui.click("保存草稿")
+    ui.expect("已保存")
+    assert entry(yesterday)["raw"] == "补填昨天"
+    assert entry(today) == latest
+
+    # A conflict during automatic saving must also be recoverable in place.
+    ui.click("今天")
+    ui.expect("今日工作内容")
+    wait(lambda: editor().Value == "今天的新版")
+    update_today("今天最终版")
+    editor().SetValue("本地草稿")
+    ui.expect("保存冲突")
+    ui.click("取消编辑")
+    ui.press_last("丢弃修改")
+    wait(lambda: editor().Value == "今天最终版")
+    assert ui.get("保存草稿").IsEnabled and writes() == before + 3
+    assert entry(today)["raw"] == "今天最终版"
+    print(
+        "Daily conflict, cancelled discard, date switch and reload verified", flush=True
+    )
+
+
 def exercise(ui, db, password, traffic):
     handle = ctypes.c_void_p(ui.handle)
 
@@ -103,6 +173,8 @@ def exercise(ui, db, password, traffic):
         profile["role"],
         profile["time"],
     )
+    check_daily_conflict(ui, db, traffic, now)
+    traffic.clear()
     ui.click("选择填报日期")
     ui.shot("date")
     future = next(
@@ -186,7 +258,7 @@ def run(exe, out):
         @main.app.middleware("http")
         async def trace(request, call):
             response = await call(request)
-            if response.status_code < 400:
+            if response.status_code < 400 or request.url.path == "/api/daily/entry":
                 traffic.append(str(request.url))
             return response
 

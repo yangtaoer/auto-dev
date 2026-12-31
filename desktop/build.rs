@@ -9,7 +9,7 @@ fn main() {
     )
     .unwrap();
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let icon = "../app/static/brand/favicon.ico";
+    let icon = "icons/autodev.ico";
     println!("cargo:rerun-if-changed={icon}");
     println!("cargo:rerun-if-changed=../VERSION");
     let version = include_str!("../VERSION").trim();

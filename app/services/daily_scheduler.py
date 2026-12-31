@@ -3,13 +3,12 @@
 import logging
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from html import escape
 from threading import Event, Thread
 from uuid import uuid4
 
 from .. import db
 from . import daily_calendar as calendar
-from . import daily_queue, mail_outbox
+from . import daily_mail, daily_queue, mail_outbox
 from . import daily_reports as reports
 from .daily_template import Config
 from .intake import dump, one
@@ -30,11 +29,14 @@ def schedule(c, owner, now):
     if one(c, "SELECT 1 FROM daily_schedule WHERE owner_id=? AND day=?", (owner, day)):
         return
     skipped = calendar.skip_reason(now.date(), prefs["config"])
-    entry = reports.on_day(c, owner, day, config.project_key)
+    entry = reports.on_day(c, owner, day)
     if entry and entry["job"]:
         return
     if entry and entry["state"] in reports.LOCKED:
         skipped = "当日已有填报"
+    elif entry and entry["project_key"] != config.project_key:
+        # Never take over a draft tied to a different runner or collection.
+        skipped = "当日已有其他连接的草稿，请手动核对"
     stamp = now.astimezone(UTC).isoformat()
     if not skipped:
         opts = config.options().model_dump()
@@ -61,6 +63,7 @@ def schedule(c, owner, now):
         )
         payload = reports.material(c, owner, entry, p, template, automatic=True)
         payload.update(
+            route_name=p["name"],
             revision=entry["revision"],
             profile_revision=prefs["revision"],
             credential_revision=approval["credential_revision"],
@@ -133,29 +136,15 @@ def send_next(mailer):
         with db.transaction() as c:
             email = reports.primary_email(c, job["owner_id"])
             entry = reports.get_entry(c, job["owner_id"], job["entry_id"])
+            owner = one(
+                c, "SELECT display_name FROM users WHERE id=?", (job["owner_id"],)
+            )
         if not email:
             raise ValueError("无收件人")
-        state = {
-            "created": "已创建",
-            "closed": "已创建并关闭",
-            "close_failed": "已创建，关闭待核对",
-            "uncertain": "创建结果待核对",
-        }.get(entry["state"], "未完成")
-        title = entry["document"].get("title") or "每日填报"
-        kind = entry["options"]["kind"]
-        subject = f"AutoDev 每日报告 · {entry['day']} · {state}"
-        lines = [f"{entry['day']} · {kind} · {state}", title, entry["message"]]
-        if entry["item_id"]:
-            lines.append(f"TFS #{entry['item_id']}")
-        body = "".join("<p>" + escape(line) + "</p>" for line in lines if line)
-        if entry["item_url"]:
-            body += f'<p><a href="{escape(entry["item_url"], quote=True)}">查看 TFS 工作项</a></p>'
         mailer.send(
             to=[email],
             include_admin_copy=False,
-            subject=subject,
-            html_body=body,
-            text_body="\n".join(lines + [entry["item_url"]]),
+            **daily_mail.build_mail(entry, owner["display_name"]),
         )
 
     return mail_outbox.send_next("daily_emails", deliver=deliver, record=record)

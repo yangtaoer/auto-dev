@@ -31,8 +31,8 @@ VIAddVersionKey "LegalCopyright" "AutoDev"
 !else
   !define PUBLISHER "AutoDev"
 !endif
-!define MUI_ICON "..\app\static\brand\favicon.ico"
-!define MUI_UNICON "..\app\static\brand\favicon.ico"
+!define MUI_ICON "icons\autodev.ico"
+!define MUI_UNICON "icons\autodev.ico"
 !define MUI_WELCOMEPAGE_TITLE "安装 ${NAME}"
 !define MUI_WELCOMEPAGE_TEXT "适用于 Windows 10 / 11 x64。下一步请选择当前用户有写入权限的安装目录。$\r$\n$\r$\n更新时保留已有登录状态与工作台偏好。"
 !insertmacro MUI_PAGE_WELCOME

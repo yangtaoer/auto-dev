@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2=".35" y2="1">
+      <stop stop-color="#273E5B"/>
+      <stop offset=".55" stop-color="#12233B"/>
+      <stop offset="1" stop-color="#081627"/>
+    </linearGradient>
+    <linearGradient id="polish" x1="0" y1="0" x2=".2" y2="1">
+      <stop stop-color="#fff" stop-opacity=".46"/>
+      <stop offset=".6" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".09"/>
+    </linearGradient>
+  </defs>
+  <path d="M 149 8 H 363 C 459 8 504 53 504 149 V363 C504 459 459 504 363 504 H149 C53 504 8 459 8 363 V149 C8 53 53 8 149 8Z" fill="url(#plate)" stroke="#647D98" stroke-width="7" stroke-opacity=".68"/>
+  <g transform="translate(256 256) scale(.93) translate(-256 -256)">
+    <g transform="translate(256 256) rotate(0) scale(0.875 0.843) translate(-256 -256)">
+      <defs>
+        <linearGradient id="fire" x1=".16" y1="0" x2=".52" y2="1">
+          <stop stop-color="#FF8127"/>
+          <stop offset=".48" stop-color="#FF601C"/>
+          <stop offset="1" stop-color="#EB4312"/>
+        </linearGradient>
+        <clipPath id="loop">
+          <path clip-rule="evenodd" fill-rule="evenodd" d="M256 216C224 174 199 140 164 140C108 140 83 198 83 256S108 372 164 372C199 372 224 338 256 296C288 338 313 372 348 372C404 372 429 314 429 256S404 140 348 140C313 140 288 174 256 216Z M221 256C198 224 184 200 165 200C144 200 137 227 137 256S144 312 165 312C184 312 198 288 221 256Z M291 256C314 288 328 312 347 312C368 312 375 285 375 256S368 200 347 200C328 200 314 224 291 256Z"/>
+        </clipPath>
+      </defs>
+      <g clip-path="url(#loop)">
+        <path fill="url(#fire)" d="M72 134H440V380H72Z"/>
+        <path fill="#FFAE23" d="M77 135H177L80 253Z"/>
+        <path fill="#C53B1D" d="M236 298L107 340L169 387Z"/>
+        <path fill="#19C5B9" d="M221 256L256 216L291 256L315 362L256 296Z"/>
+      </g>
+    </g>
+    <defs>
+      <linearGradient id="ends" gradientUnits="userSpaceOnUse" x1="0" y1="117" x2="0" y2="395">
+        <stop stop-color="#FFAD21"/>
+        <stop offset=".27" stop-color="#FFAB1D"/>
+        <stop offset=".272" stop-color="#FF641E"/>
+        <stop offset=".65" stop-color="#F25118"/>
+        <stop offset=".652" stop-color="#19C5B9"/>
+        <stop offset="1" stop-color="#19C5B9"/>
+      </linearGradient>
+    </defs>
+    <g fill="none" stroke="url(#ends)" stroke-width="39" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M88,117L28,256L88,395"/>
+      <path d="M88,117L28,256L88,395" transform="rotate(180 256 256)"/>
+    </g>
+  </g>
+</svg>

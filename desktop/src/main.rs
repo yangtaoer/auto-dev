@@ -1596,11 +1596,16 @@ impl App {
             "settings" => self.go(id, local_page("桌面设置", "local:settings")),
             "home" => self.go(id, tasks::home()),
             "records" => self.go(id, tasks::records()),
+            "refresh" if w.ui.get_daily() && (w.pending || self.offline) => {
+                if self.offline {
+                    w.message("连接恢复后再刷新，当前输入已保留。");
+                }
+            }
             "refresh" if w.ui.get_daily() && w.report.unsaved(&w.ui) => self.command(
                 id,
                 confirm(
                     "刷新日报",
-                    "要丢弃未保存的修改并重新读取此日报吗？",
+                    "将丢弃本窗口未保存的修改，重新读取日报。已保存的内容不受影响。",
                     "丢弃并刷新",
                     Cmd::Refresh("正在重新读取日报".into()),
                 ),
@@ -2097,8 +2102,11 @@ impl App {
                 match r {
                     Err(Error::Unauthorized) => self.clear("登录已失效，请重新登录。"),
                     Err(Error::Offline) => {
+                        let keep_draft = w.ui.get_daily() && w.report.unsaved(&w.ui);
                         self.connectivity(true);
-                        self.cached(id);
+                        if !keep_draft {
+                            self.cached(id);
+                        }
                     }
                     Err(e) => {
                         if w.watcher.is_some() {
@@ -2162,6 +2170,11 @@ impl App {
                         self.command(id, next(&data))
                     }
                     Err(Error::Unauthorized) => self.clear("登录已失效，请重新登录。"),
+                    Err(Error::Conflict { path, .. })
+                        if w.ui.get_daily() && path == "/api/daily/entry" =>
+                    {
+                        w.report.conflict(&w.ui);
+                    }
                     Err(e) => w.message(e.text()),
                 }
             }

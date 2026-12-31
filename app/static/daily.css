@@ -173,10 +173,50 @@ html[data-theme="mint-garden"] #view-daily button.dy-primary {
   border-color: transparent;
   padding-inline: 6px;
 }
-#view-daily #dy-mode {
+#view-daily #dy-templates {
   margin-left: auto;
+}
+#view-daily #dy-mode {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  padding: 12px 16px;
+  margin: 14px 0 0;
+  border: 1px solid color-mix(in srgb, var(--dy-green) 32%, var(--dy-bg));
+  border-radius: 10px;
+  background: var(--dy-soft);
+  font-size: 0.92em;
+}
+#view-daily #dy-mode strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--dy-green);
-  font-size: 0.9em;
+  font-size: 1.12em;
+}
+#view-daily #dy-mode svg {
+  background: var(--dy-green);
+  color: var(--dy-bg);
+  border-radius: 50%;
+  stroke-width: 3;
+}
+#view-daily #dy-run-time {
+  margin-right: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#view-daily #dy-enabled[data-active="true"],
+#view-daily #dy-settings[aria-describedby="dy-mode"] {
+  color: var(--dy-green);
+  background: var(--dy-soft);
+  border-radius: 8px;
+  padding-inline: 10px;
+}
+#view-daily #dy-period,
+#view-daily #dy-pref-period {
+  font-variant-numeric: tabular-nums;
+  color: var(--dy-green);
 }
 #view-daily :is(.dy-caption, .dy-identities) {
   justify-content: space-between;
@@ -660,9 +700,14 @@ html[data-theme="mint-garden"] #view-daily button.dy-primary {
 .mobile-modules #view-daily .dy-top button {
   padding: 4px 2px;
 }
+.mobile-modules #view-daily #dy-templates {
+  margin-left: 0;
+}
 .mobile-modules #view-daily #dy-mode {
-  margin: 0 auto 0 0;
-  flex-basis: 100%;
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 4px;
 }
 .mobile-modules #view-daily .dy-footer {
   padding-bottom: max(10px, env(safe-area-inset-bottom));

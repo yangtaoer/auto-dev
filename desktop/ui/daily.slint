@@ -11,7 +11,7 @@ export struct ReportData {
     state:string, status:string, locked:bool, receipt:string, item:string,
 }
 export struct ReportPrefs {
-    role:int, project:int, story:bool, task-id:string, story-id:string, activity:string, hours:string,
+    role:int, story:bool, parent-id:string, activity:string, hours:string,
     close:bool, time:string, weekends:bool, holidays:bool, makeup:bool, calendar:string, mail:string, auth:string,
 }
 export struct ReportTemplate {
@@ -62,13 +62,16 @@ export component DailyView inherits Rectangle {
     in property <bool> enabled-plan;
     in property <bool> sending;
     in property <bool> watching;
+    in property <bool> loading;
+    in property <bool> unsaved;
+    in property <bool> conflict;
     in-out property <int> edits;
     private property <bool> compact: self.width<820px;
     private property <bool> small: self.width<700px;
     private property <bool> short: self.height<580px;
-    private property <bool> locked: draft.locked || watching || root.offline;
+    private property <bool> locked: draft.locked || watching || offline || loading || conflict;
     in property <bool> offline;
-    private property <bool> busy: watching || sending || offline;
+    private property <bool> busy: watching || sending || offline || loading;
     private property <[string]> roles:["研发","项目经理","运维"];
     private property <[string]> activities:["开发","需求","部署"];
     callback act(string,int);
@@ -79,12 +82,6 @@ export component DailyView inherits Rectangle {
         padding-top:root.short ? 5px : 14px;spacing:root.short ? 6px : 11px;
         HorizontalLayout {height:40px;spacing:7px;
             Label {text: root.first ? "设置工作身份" : root.compact ? "每日填报" : "TFS 每日填报";font-weight:700;font-size:root.compact ? 21px : 24px;}
-            if !root.compact && !root.first: Rectangle {width:root.enabled-plan ? 148px : 82px;height:40px;
-                Rectangle {x:6px;y:7px;width:parent.width - 6px;height:26px;border-radius:Studio.curve(13px);background:Studio.mint;
-                    if root.enabled-plan:TravelingLight{height:2px;y:parent.height - 2px;width:parent.width - 18px;rate:0.22;}
-                    Label {text:root.plan;color:Studio.green;font-weight:600;horizontal-alignment:center;font-size:12px;}
-                }
-            }
             Rectangle{horizontal-stretch:1;clip:true;
                 if Studio.moving && Studio.time - root.write-time<0.89:Rectangle{
                     property <float> pen:clamp((Studio.time - root.write-time)*1.17,0,1);
@@ -94,9 +91,25 @@ export component DailyView inherits Rectangle {
             if !root.first:Pill {label:root.mode=="today" ? "今日填写" : "返回填写";quiet:root.mode!="today";disabled:root.busy;clicked=>{root.run("today");}}
             if !root.first:Pill {label:"填报记录";quiet:true;disabled:root.busy;clicked=>{root.run("history");}}
             if !root.first:Pill {label:"我的模板";quiet:root.mode!="format";disabled:root.busy;clicked=>{root.run("format");}}
-            if !root.first:Pill {label:"填报设置";quiet:root.mode!="prefs";disabled:root.busy;clicked=>{root.run("prefs");}}
+            if !root.first:Pill {label:"自动填报";quiet:root.mode!="prefs" && !root.enabled-plan;disabled:root.busy;clicked=>{root.run("prefs");}}
         }
-        if root.watching || root.notice!="":Rectangle {height:34px;background:Studio.mint;border-radius:9px;
+        if root.enabled-plan:Rectangle {
+            height:40px;background:Studio.mint;border-radius:Studio.curve(10px);
+            HorizontalLayout {padding-left:13px;padding-right:13px;spacing:10px;
+                Symbol {text:"\u{e73e}";color:Studio.green;font-size:17px;}
+                Label {text:"已开启自动填报";color:Studio.green;font-weight:700;font-size:15px;}
+                Label {text:root.plan;horizontal-stretch:1;font-size:13px;}
+                Label {text:"无需重复开启";font-size:13px;color:Studio.green;}
+            }
+        }
+        if root.conflict:Rectangle {height:38px;background:Studio.kit.warning-soft;border-radius:9px;
+            HorizontalLayout {padding-left:12px;padding-right:5px;spacing:6px;
+                Label {text:root.notice!="" ? root.notice : "保存冲突，已暂停自动保存。请先复制内容，再刷新或切换日期。";
+                    font-size:13px;color:Studio.kit.warning;horizontal-stretch:1;}
+                Pill {label:"复制内容";quiet:true;clicked=>{root.run("copy-draft");}}
+            }
+        }
+        if root.watching || (root.notice!="" && !root.conflict):Rectangle {height:34px;background:Studio.mint;border-radius:9px;
             TravelingLight{height:2px;y:parent.height - 2px;width:parent.width - 24px;rate:root.watching ? 0.78 : 0.24;}
             HorizontalLayout {padding-left:12px;spacing:5px;
                 Label {text:root.notice;color:Studio.green;font-size:13px;horizontal-stretch:1;}
@@ -114,6 +127,7 @@ export component DailyView inherits Rectangle {
                 DateField {label:"填报日期";value:root.draft.day;limit:root.draft.today;editable:false;enabled:!root.busy;width:142px;
                     edited(v)=>{if v!=root.draft.day {root.draft.picked=v;root.run("date");}}}
                 Pill {label:"今天";disabled:root.busy;clicked=>{root.run("now");}}
+                Pill {label:"刷新";glyph:"\u{e72c}";disabled:root.busy;clicked=>{root.run("refresh");}}
             }
             work := ScrollView {
                 horizontal-scrollbar-policy:always-off;
@@ -123,7 +137,7 @@ export component DailyView inherits Rectangle {
                         VerticalLayout {padding:root.small || root.short ? 12px : 18px;spacing:root.short ? 6px : 10px;
                             HorizontalLayout {height:25px;
                                 Heading{text:"今日工作内容";}
-                                Hint{text:root.draft.status;horizontal-alignment:right;color:Studio.green;}
+                                Hint{text:root.conflict ? "未保存" : root.draft.status;horizontal-alignment:right;color:root.conflict ? Studio.kit.warning : Studio.green;}
                             }
                             ReportMemo {vertical-stretch:1;min-height:root.short ? 75px : 92px;value:root.draft.raw;wrap:word-wrap;read-only:root.locked;
                                 placeholder-text:"原始工作记录";accessible-label:"原始工作记录";
@@ -139,18 +153,19 @@ export component DailyView inherits Rectangle {
                                 Heading{text:"本次填报";}
                                 TypeSwitch {story:root.draft.story;locked:root.locked;choose(v)=>{root.draft.story=v;root.run("type");root.dirty();}}
                             }
-                            if !root.draft.story:HorizontalLayout {height:58px;spacing:10px;
+                            HorizontalLayout {height:58px;spacing:10px;
                                 VerticalLayout {width:98px;spacing:3px;
                                     Hint{text:"工时（小时）";}
-                                    ReportInput {value:root.draft.hours;hint:"工时";enabled:!root.locked;edited(v)=>{root.draft.hours=v;root.dirty();}}
+                                    ReportInput {value:root.draft.hours;hint:"工时";accessible-label:"工时";enabled:!root.locked;edited(v)=>{root.draft.hours=v;root.dirty();}}
                                 }
-                                VerticalLayout {spacing:3px;horizontal-stretch:1;
+                                if !root.draft.story:VerticalLayout {spacing:3px;horizontal-stretch:1;
                                     Hint{text:"TFS 活动";}
                                     ReportInput {value:root.draft.activity;hint:"活动类型";enabled:!root.locked;edited(v)=>{root.draft.activity=v;root.dirty();}}
                                 }
+                                if root.draft.story:Hint{text:"08:30 开始，另加 1 小时休息";horizontal-stretch:1;}
                             }
                             VerticalLayout {height:59px;spacing:3px;
-                                Hint{text:root.draft.story ? "父级特性" : "父级用户情景";}
+                                Hint{text:"父级用户情景";}
                                 HorizontalLayout {spacing:6px;
                                     ReportInput {value:root.draft.parent-id;hint:"编号或标题";horizontal-stretch:1;enabled:!root.locked;
                                         edited(v)=>{root.draft.parent-id=v;root.dirty();}accepted=>{root.run("parent");}}
@@ -183,8 +198,9 @@ export component DailyView inherits Rectangle {
             HorizontalLayout {height:40px;spacing:8px;
                 Hint{text:root.draft.locked ? "已锁定，避免重复创建" : "手动填报需本人确认";horizontal-stretch:1;}
                 if root.draft.item!="":Pill {label:"查看 TFS #"+root.draft.item;clicked=>{root.run("item");}}
-                if !root.draft.locked:Pill {label:"保存草稿";disabled:root.busy;clicked=>{root.run("save");}}
-                if !root.draft.locked:Pill {label:"核对并创建";primary:true;disabled:root.busy;clicked=>{root.run("review");}}
+                if !root.draft.locked:Pill {label:"取消编辑";quiet:true;disabled:root.busy || !root.unsaved;clicked=>{root.run("discard");}}
+                if !root.draft.locked:Pill {label:"保存草稿";disabled:root.busy || root.conflict;clicked=>{root.run("save");}}
+                if !root.draft.locked:Pill {label:"核对并创建";primary:true;disabled:root.busy || root.conflict;clicked=>{root.run("review");}}
                 if root.draft.state=="uncertain":Pill {label:"核对结果";disabled:root.busy;clicked=>{root.run("verify");}}
                 if root.draft.state=="close_failed":Pill {label:"仅重试关闭";disabled:root.busy;clicked=>{root.run("close");}}
             }
@@ -203,26 +219,23 @@ export component DailyView inherits Rectangle {
                                     selected(v)=>{root.prefs.role=v;root.prefs.activity=root.activities[v];}}
                                 TypeSwitch {story:root.prefs.story;choose(v)=>{root.prefs.story=v;}}
                             }
-                            Hint{text:"任务 · 默认父级用户情景";}
+                            Hint{text:"默认父级用户情景";}
                             HorizontalLayout {height:36px;spacing:5px;
-                                ReportInput {hint:"用户情景编号或标题";value:root.prefs.task-id;edited(t)=>{root.prefs.task-id=t;}horizontal-stretch:1;}
-                                Pill{label:"查找用户情景";disabled:root.busy;clicked=>{root.run("task-parent");}}
+                                ReportInput {hint:"用户情景编号或标题";value:root.prefs.parent-id;edited(t)=>{root.prefs.parent-id=t;}horizontal-stretch:1;}
+                                Pill{label:"查找用户情景";disabled:root.busy;clicked=>{root.run("pref-parent");}}
                             }
-                            Hint{text:"用户情景 · 默认父级特性";}
-                            HorizontalLayout {height:36px;spacing:5px;
-                                ReportInput {hint:"特性编号或标题";value:root.prefs.story-id;edited(t)=>{root.prefs.story-id=t;}horizontal-stretch:1;}
-                                Pill{label:"查找特性";disabled:root.busy;clicked=>{root.run("story-parent");}}
-                            }
-                            if !root.prefs.story:HorizontalLayout {height:60px;spacing:10px;
+                            Hint{text:"项目和区域随父级自动确定。";}
+                            HorizontalLayout {height:60px;spacing:10px;
                                 VerticalLayout {width:98px;spacing:4px;
                                     Hint{text:"工时（小时）";}
-                                    ReportInput {hint:"工时";value:root.prefs.hours;edited(t)=>{root.prefs.hours=t;}}
+                                    ReportInput {hint:"工时";accessible-label:"工时";value:root.prefs.hours;edited(t)=>{root.prefs.hours=t;}}
                                 }
-                                VerticalLayout {spacing:4px;horizontal-stretch:1;
+                                if !root.prefs.story:VerticalLayout {spacing:4px;horizontal-stretch:1;
                                     Hint{text:"TFS 活动";}
                                     ReportInput {hint:"活动";value:root.prefs.activity;edited(t)=>{root.prefs.activity=t;}}
                                 }
                             }
+                            Hint{text:"08:30 开始，结束时间另加 1 小时休息。";}
                             if !root.prefs.story:ReportTick {label:"创建后关闭任务";value:root.prefs.close;toggled(b)=>{root.prefs.close=b;}}
                             HorizontalLayout {height:34px;
                                 Hint {text:root.prefs.auth;horizontal-stretch:1;}
@@ -234,7 +247,7 @@ export component DailyView inherits Rectangle {
                         VerticalLayout {spacing:10px;padding:root.small ? 12px : 18px;alignment:start;
                             HorizontalLayout {height:28px;
                                 Heading{text:"自动填报";}
-                                Hint{text:root.plan;color:Studio.green;horizontal-alignment:right;}
+                                Hint{text:root.enabled-plan ? "已开启" : "未开启";color:root.enabled-plan ? Studio.green : Studio.muted;horizontal-alignment:right;}
                             }
                             Hint{text:"执行时间（北京时间）";}
                             HorizontalLayout {height:36px;spacing:6px;

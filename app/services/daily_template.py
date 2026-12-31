@@ -34,8 +34,10 @@ class Options(Input):
 
 class Config(Input):
     role: Role
-    project_key: str = Field(min_length=1, max_length=96)
+    # The server keeps the runner route. Older profiles stored a parent per project/type.
+    project_key: str = Field(default="", max_length=96)
     kind: Kind = "任务"
+    parent: int | None = Field(default=None, strict=True, ge=0, le=2147483647)
     parents: dict[str, dict[Kind, int]] = Field(default_factory=dict, max_length=200)
     time: str = Field(default="17:30", pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     skip_weekends: bool = True
@@ -62,7 +64,9 @@ class Config(Input):
             hours=self.hours,
             activity=self.activity,
             close_task=self.close_task and self.kind == "任务",
-            parent=self.parents.get(self.project_key, {}).get(self.kind, 0),
+            parent=self.parent
+            if self.parent is not None
+            else self.parents.get(self.project_key, {}).get(self.kind, 0),
         )
 
 
@@ -165,7 +169,7 @@ def parse_template(data):
         返回 {"reply":"简述修改和需补充之处","template":{"title":"{日期} {项目} {摘要}","style":"numbered",
         "instruction":"整理风格","sections":[{"name":"栏目名","source":"input","text":"","acceptance":false}]}}。
         栏目1至12个。style 只能选 numbered（1、栏目：正文）、blocks（标题另起行）、lines（纯正文逐行）、brackets（1、栏目（正文））。
-        title 可用 {姓名} {日期} {项目} {身份} {摘要}。source 可选 input（优先参考本人当天填写）、records（本人当天在该项目的平台任务）、fixed（固定文案/套话）。
+        title 可用 {姓名} {日期} {项目} {身份} {摘要}。source 可选 input（优先参考本人当天填写）、records（本人当天与父级相关的平台任务）、fixed（固定文案/套话）。
         要求 AI 自行编写日报时默认选 input，明确指定平台记录则选 records。自动填报无需每天提供原文或备用文案。
         未填写时可参考本人当天的平台记录，没有记录也可按项目、父级主题和身份编写工作重点，不要为此追问用户或改成固定文案。
         fixed 的 text 是完整的可复用固定文案，按用户要求编写，不暗示未经确认的结果。其他来源的 text 仅为无数据时的备用文案，未指定时留空。

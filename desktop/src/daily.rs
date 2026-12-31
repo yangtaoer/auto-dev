@@ -43,6 +43,13 @@ fn role(row: &V) -> i32 {
 fn kind(story: bool) -> &'static str {
     if story { "用户情景" } else { "任务" }
 }
+fn default_parent(c: &V) -> &V {
+    if c["parent"].is_number() {
+        &c["parent"]
+    } else {
+        &c["parents"][s(c, "project_key")][s(c, "kind")]
+    }
+}
 fn template_key(i: i32, story: bool) -> String {
     format!("{}/{}", ROLES[i as usize], kind(story))
 }
@@ -52,6 +59,7 @@ fn number(input: &str) -> Result<i32, String> {
     }
     input
         .trim()
+        .trim_start_matches('#')
         .parse::<i32>()
         .ok()
         .filter(|n| *n > 0)
@@ -98,10 +106,10 @@ fn details(r: &V, c: &V) -> String {
         s(r, "area"),
         s(r, "iteration")
     );
+    info += &format!("\n工时    {} 小时    {}", s(c, "hours"), s(r, "period"));
     if c["kind"] == "任务" {
         info += &format!(
-            "\n{} 小时  ·  {}  ·  创建后{}",
-            s(c, "hours"),
+            "\n活动    {}  ·  创建后{}",
             s(c, "activity"),
             if yes(c, "close_task") {
                 "关闭"
@@ -187,7 +195,7 @@ fn history(month: String, kind_filter: String, state_filter: String) -> Page {
                 "筛选记录",
                 form(
                     "按月查询",
-                    "可在列表中搜索标题、项目或 TFS 编号。",
+                    "可在列表中搜索标题或 TFS 编号。",
                     "查询",
                     vec![
                         field("month", "查询月份", &month)
@@ -232,7 +240,7 @@ fn history(month: String, kind_filter: String, state_filter: String) -> Page {
                     String::new()
                 };
                 let desc = line([
-                    s(r, "project"),
+                    s(r, "role"),
                     s(r, "kind"),
                     if r["origin"] == "auto" {
                         "自动".into()
@@ -282,38 +290,22 @@ fn date_form(current: &str, project: &str) -> Cmd {
 pub struct State {
     data: V,
     path: String,
-    project: String,
-    parents: V,
     sections: Vec<V>,
     messages: Vec<String>,
     selected_template: String,
     job: String,
     purpose: String,
     next_poll: Option<Instant>,
-    saved: i32,
     changed: i32,
     due: Option<Instant>,
 }
 impl State {
-    fn projects(&self) -> &[V] {
-        arr(&self.data, "projects")
-    }
-    fn project(&self, i: i32) -> String {
-        self.projects()
-            .get(i as usize)
-            .map(|p| s(p, "project_key"))
-            .unwrap_or_default()
-    }
-    fn index(&self, key: &str) -> i32 {
-        self.projects()
-            .iter()
-            .position(|p| p["project_key"] == key)
-            .unwrap_or_default() as i32
-    }
     pub fn reset(ui: &Desk) {
         ui.set_daily(false);
         ui.set_report_watching(false);
         ui.set_report_edits(0);
+        ui.set_report_saved(0);
+        ui.set_report_conflict(false);
         ui.set_draft(Default::default());
         ui.set_report_prefs(Default::default());
         ui.set_report_template(Default::default());
@@ -323,13 +315,11 @@ impl State {
         &self.path
     }
     pub fn unsaved(&self, ui: &Desk) -> bool {
-        !self.path.is_empty() && ui.get_report_edits() != self.saved
+        !self.path.is_empty() && ui.get_report_edits() != ui.get_report_saved()
     }
     pub fn keep(&self, ui: &Desk, path: &str) -> bool {
         self.path == path
-            && (ui.get_report_edits() != self.saved
-                || !self.job.is_empty()
-                || ui.get_report_mode() != "today")
+            && (self.unsaved(ui) || !self.job.is_empty() || ui.get_report_mode() != "today")
     }
     pub fn show(&mut self, ui: &Desk, path: &str, v: &V) {
         if self.data["revision"] != v["revision"] {
@@ -340,18 +330,7 @@ impl State {
         let args =
             url::form_urlencoded::parse(path.split_once('?').map_or("", |(_, q)| q).as_bytes())
                 .collect::<std::collections::HashMap<_, _>>();
-        let key = args.get("project_key").map_or("", |v| v.as_ref());
         let c = &v["config"];
-        let project = if key.is_empty() {
-            s(c, "project_key")
-        } else {
-            key.into()
-        };
-        self.project = if project.is_empty() {
-            self.project(0)
-        } else {
-            project
-        };
         let day = args
             .get("day")
             .map(|d| d.to_string())
@@ -362,15 +341,20 @@ impl State {
         ui.set_report_enabled(yes(v, "enabled"));
         ui.set_report_plan(
             if yes(v, "enabled") {
-                format!("自动填报 · {}", s(c, "time"))
+                let next = s(&v["schedule"], "next");
+                if next.is_empty() {
+                    format!("{}  ·  请核对执行日历", s(c, "time"))
+                } else {
+                    format!("下次执行  {next}  ·  {} 小时", s(c, "hours"))
+                }
             } else {
                 "手动填报".into()
             }
             .into(),
         );
         ui.set_report_notice(
-            if self.projects().is_empty() {
-                "没有可用项目，请联系管理员。"
+            if !v["connection"].is_object() {
+                "没有可用的填报执行器，请联系管理员。"
             } else {
                 ""
             }
@@ -399,7 +383,7 @@ impl State {
         let parent = if e["id"].is_string() {
             &o["parent"]
         } else {
-            &c["parents"][&self.project][kind(story)]
+            default_parent(c)
         };
         let mut d = ReportData {
             day: day.into(),
@@ -442,21 +426,28 @@ impl State {
             self.watch(ui, &e["job"], &s(&e["job"], "kind"));
         }
         ui.set_draft(d);
-        self.saved = ui.get_report_edits();
-        self.changed = self.saved;
+        self.changed = ui.get_report_edits();
+        ui.set_report_saved(self.changed);
+        ui.set_report_conflict(false);
         self.due = None;
+    }
+    pub fn conflict(&mut self, ui: &Desk) {
+        self.due = None;
+        ui.set_report_notice("".into());
+        ui.set_report_conflict(true);
     }
     fn settings(&mut self, ui: &Desk) {
         let v = &self.data;
         let c = &v["config"];
-        self.parents = if c["parents"].is_object() {
-            c["parents"].clone()
-        } else {
-            json!({})
-        };
-        let mut f = ReportPrefs {
+        let f = ReportPrefs {
             role: role(c),
-            project: self.index(&s(c, "project_key")),
+            parent_id: id_text(default_parent(c)),
+            auth: if yes(&v["connection"], "personal") {
+                "已配置个人凭据"
+            } else {
+                "请核对个人凭据"
+            }
+            .into(),
             story: c["kind"] == "用户情景",
             time: if c["time"].is_string() {
                 s(c, "time")
@@ -495,35 +486,13 @@ impl State {
                 s(&v["run"], "reason"),
             ])
             .into(),
-            ..Default::default()
         };
-        self.defaults(&mut f);
         ui.set_report_prefs(f);
         ui.set_report_mode("prefs".into());
     }
-    fn defaults(&self, f: &mut ReportPrefs) {
-        let pair = &self.parents[self.project(f.project)];
-        f.task_id = id_text(&pair["任务"]);
-        f.story_id = id_text(&pair["用户情景"]);
-        f.auth = match self.projects().get(f.project as usize) {
-            Some(p) if yes(p, "simulation_mode") => "模拟项目",
-            Some(p) if yes(p, "personal") => "已配置个人凭据",
-            _ => "请核对个人凭据",
-        }
-        .into();
-    }
-    fn remember(&mut self, f: &ReportPrefs) -> Result<String, String> {
-        let key = self.project(f.project);
-        if key.is_empty() {
-            return Err("当前没有可用的填报项目，请联系管理员".into());
-        }
-        self.parents[&key] = json!({"任务":number(&f.task_id)?,"用户情景":number(&f.story_id)?});
-        Ok(key)
-    }
-    fn config(&mut self, f: &ReportPrefs) -> Result<V, String> {
-        let key = self.remember(f)?;
+    fn config(&self, f: &ReportPrefs) -> Result<V, String> {
         Ok(
-            json!({"role":ROLES[f.role as usize],"kind":kind(f.story),"project_key":key,"parents":self.parents,"hours":hours(&f.hours)?,"activity":f.activity.trim(),"close_task":f.close,"time":f.time.trim(),"skip_weekends":f.weekends,"skip_holidays":f.holidays,"makeup":f.makeup}),
+            json!({"role":ROLES[f.role as usize],"kind":kind(f.story),"parent":number(&f.parent_id)?,"hours":hours(&f.hours)?,"activity":f.activity.trim(),"close_task":f.close,"time":f.time.trim(),"skip_weekends":f.weekends,"skip_holidays":f.holidays,"makeup":f.makeup}),
         )
     }
     fn watch(&mut self, ui: &Desk, v: &V, purpose: &str) {
@@ -560,7 +529,7 @@ impl State {
                 .is_some_and(|t| now >= t)
                 .then(|| self.poll());
         }
-        if ui.get_report_mode() != "today" || self.saved == ui.get_report_edits() {
+        if ui.get_report_mode() != "today" || !self.unsaved(ui) || ui.get_report_conflict() {
             return None;
         }
         if self.changed != ui.get_report_edits() {
@@ -587,9 +556,9 @@ impl State {
             .map(str::trim)
             .filter(|s| d.story && !s.is_empty())
             .collect();
-        let payload = json!({"day":d.day.as_str(),"project_key":self.project,"revision":self.data["entry"]["revision"].as_i64().unwrap_or(0),
+        let payload = json!({"day":d.day.as_str(),"project_key":s(&self.data["entry"],"project_key"),"revision":self.data["entry"]["revision"].as_i64().unwrap_or(0),
             "raw":d.raw.as_str(),"options":{"role":ROLES[d.role as usize],"kind":kind(d.story),"parent":number(&d.parent_id)?,
-            "hours":if d.story{8.0}else{hours(&d.hours)?},"activity":d.activity.trim(),"close_task":!d.story&&d.close},
+            "hours":hours(&d.hours)?,"activity":d.activity.trim(),"close_task":!d.story&&d.close},
             "document":{"title":d.title.trim(),"body":d.body.trim(),"checks":checks}});
         let seq = ui.get_report_edits();
         self.due = None;
@@ -671,15 +640,14 @@ impl State {
     fn lookup(&self, ui: &Desk, which: &'static str) -> Cmd {
         let d = ui.get_draft();
         let f = ui.get_report_prefs();
-        let (project, story, search) = match which {
-            "task-parent" => (self.project(f.project), false, f.task_id),
-            "story-parent" => (self.project(f.project), true, f.story_id),
-            _ => (self.project.clone(), d.story, d.parent_id),
+        let (story, search) = match which {
+            "pref-parent" => (f.story, f.parent_id),
+            _ => (d.story, d.parent_id),
         };
         request(
             which,
             "lookup",
-            json!({"project_key":project,"kind":kind(story),"search":search.trim()}),
+            json!({"kind":kind(story),"search":search.trim()}),
         )
     }
     fn after_job(&mut self, ui: &Desk, job: &V) -> Result<Cmd, String> {
@@ -737,9 +705,8 @@ impl State {
             "plan" => {
                 let c = &self.data["config"];
                 let info = format!(
-                    "北京时间 {}  ·  {}  ·  {}\n{}\n{}\n结果邮箱  {}\n\n{}",
+                    "北京时间 {}  ·  {}\n{}\n{}\n结果邮箱  {}\n\n{}",
                     s(c, "time"),
-                    s(c, "project_key"),
                     s(c, "kind"),
                     calendar(&self.data["schedule"]),
                     details(&r["review"], c),
@@ -781,7 +748,7 @@ impl State {
                 }
                 form(
                     "选择父级",
-                    "请核对项目、编号与状态。",
+                    "请核对父级编号与状态。",
                     "使用所选父级",
                     fields,
                     move |a| {
@@ -801,10 +768,18 @@ impl State {
                 ui.set_report_mode("today".into());
                 return Ok(Cmd::Refresh("已更新个人填报配置".into()));
             }
+            "switch" => {
+                // The user explicitly discarded the edit. Do not retry the stale PUT
+                // or let the default daily route bring the old draft back.
+                self.due = None;
+                ui.set_report_saved(ui.get_report_edits());
+                ui.set_report_conflict(false);
+                return self.act(ui, &s(r, "action"), r["n"].as_i64().unwrap_or(0) as i32);
+            }
             "saved" => {
                 self.data["entry"] = r["entry"].clone();
-                self.saved = r["seq"].as_i64().unwrap_or_default() as i32;
-                if self.saved != ui.get_report_edits() {
+                ui.set_report_saved(r["seq"].as_i64().unwrap_or_default() as i32);
+                if self.unsaved(ui) {
                     if r["next"] == "save" {
                         return Ok(Cmd::None);
                     }
@@ -829,9 +804,8 @@ impl State {
                     let mut doc = r["document"].clone();
                     doc["title"] = review["title"].clone();
                     let info = format!(
-                        "{}  ·  {}  ·  {}  ·  {}\n{}\n\n{}",
+                        "{}  ·  {}  ·  {}\n{}\n\n{}",
                         s(r, "day"),
-                        s(r, "project_key"),
                         s(o, "role"),
                         s(o, "kind"),
                         details(review, o),
@@ -864,11 +838,7 @@ impl State {
                     ui.set_report_edits(ui.get_report_edits() + 1);
                 } else {
                     let mut f = ui.get_report_prefs();
-                    if r["which"] == "task-parent" {
-                        f.task_id = s(r, "id").into();
-                    } else {
-                        f.story_id = s(r, "id").into();
-                    }
+                    f.parent_id = s(r, "id").into();
                     if !activity.is_empty() {
                         f.activity = activity.into();
                     }
@@ -914,11 +884,49 @@ impl State {
         let mut d = ui.get_draft();
         let f = ui.get_report_prefs();
         let mut t = ui.get_report_template();
-        let changed = self.saved != ui.get_report_edits();
+        let changed = self.unsaved(ui);
+        if action == "refresh" || action == "now" && d.day == d.today {
+            return Ok(Cmd::Tool("refresh"));
+        }
+        if action == "discard" && changed {
+            return Ok(confirm(
+                "取消编辑",
+                "将丢弃本窗口未保存的修改，重新读取日报。已保存的内容不受影响。",
+                "丢弃修改",
+                Cmd::Refresh("正在重新读取日报".into()),
+            ));
+        }
+        if action == "copy-draft" {
+            let content = join(
+                [d.raw, d.title, d.body, d.checks].map(|v| v.to_string()),
+                "\n\n",
+            );
+            arboard::Clipboard::new()
+                .and_then(|mut c| c.set_text(content))
+                .map_err(|_| "复制失败，请手动复制未保存的内容。")?;
+            ui.set_report_notice("已复制工作记录和整理结果。".into());
+            return Ok(Cmd::None);
+        }
+        if changed && matches!(action, "date" | "now" | "history") {
+            let target = match action {
+                "date" => d.picked.to_string(),
+                "now" => d.today.to_string(),
+                _ => "填报记录".into(),
+            };
+            return Ok(confirm(
+                "放弃未保存的修改？",
+                format!(
+                    "{} 的修改尚未保存。切换到{target} 将丢弃这些修改，已保存的日报不受影响。",
+                    d.day
+                ),
+                "丢弃并切换",
+                event("switch", json!({"action":action,"n":n})),
+            ));
+        }
+        if ui.get_report_conflict() && !matches!(action, "date" | "now" | "history") {
+            return Ok(Cmd::Tool("refresh"));
+        }
         let save_before = match action {
-            "history" => "history",
-            "date" => "date",
-            "now" => "now",
             "format" => "format",
             "prefs" => "prefs",
             "organize" => "organize",
@@ -956,17 +964,13 @@ impl State {
             ),
             "item" => Cmd::Website(s(&self.data["entry"], "item_url")),
             "type" | "kind" => {
-                if action == "type" {
-                    d.parent_id =
-                        id_text(&self.data["config"]["parents"][&self.project][kind(d.story)]);
-                }
                 d.custom = self.data["templates"][template_key(d.role, d.story)].is_object();
                 d.personal = false;
                 ui.set_draft(d);
                 Cmd::None
             }
-            "now" => open(s(&self.data, "today"), self.project.clone()).go(),
-            "date" => open(d.picked.into(), self.project.clone()).go(),
+            "now" => today().go(),
+            "date" => open(d.picked.into(), String::new()).go(),
             "history" => history(
                 d.day.chars().take(7).collect(),
                 String::new(),
@@ -985,8 +989,7 @@ impl State {
             }
             "pat" => crate::admin::pat().go(),
             "parent" => self.lookup(ui, "parent"),
-            "task-parent" => self.lookup(ui, "task-parent"),
-            "story-parent" => self.lookup(ui, "story-parent"),
+            "pref-parent" => self.lookup(ui, "pref-parent"),
             "profile" => persist(
                 "profile",
                 json!({"config":self.config(&f)?,"revision":revision["revision"]}),
@@ -996,12 +999,14 @@ impl State {
             }),
             "plan" => {
                 let config = self.config(&f)?;
-                let mut old = self.data["config"].clone();
-                let key = s(&config, "project_key");
-                if !old["parents"][&key].is_object() {
-                    old["parents"][&key] = json!({"任务":0,"用户情景":0});
-                }
-                if config != old {
+                let old = &self.data["config"];
+                if config.as_object().unwrap().iter().any(|(k, v)| {
+                    v != if k == "parent" {
+                        default_parent(old)
+                    } else {
+                        &old[k]
+                    }
+                }) {
                     return Err("请先保存设置，再核对自动计划。".into());
                 }
                 if !self.data["templates"][template_key(f.role, f.story)].is_object() {
@@ -1076,7 +1081,6 @@ impl State {
                         self.messages.remove(0);
                     }
                     payload["messages"] = json!(self.messages);
-                    payload["project_key"] = self.project.clone().into();
                     request("parse", "parse", payload)
                 } else {
                     post("/api/daily/template-preview", payload.clone(), move |v| {

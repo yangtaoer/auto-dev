@@ -1,0 +1,14 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import UiIcon from '../components/UiIcon.vue'
+import FinalCTA from '../components/FinalCTA.vue'
+import { tabKeys } from '../components/tabKeys'
+const selected = ref(0)
+const cases = [
+  { label: '需求研发', english: 'IDEA TO DELIVERY', title: '一次需求，走完完整交付。', intro: '为现有业务系统增加“按角色展示待办提醒”的能力。', image: 'hero-02', stages: [['输入', '提交 TFS 需求编号', '读取需求、识别项目，保留角色与区域边界。'], ['研发', '在隔离工作区实现变更', '修改通知筛选与跳转逻辑，关联每一项验收证据。'], ['验证', '执行项目质量检查', '运行项目配置的测试、前端构建或后端校验。'], ['交付', '归集结果并进入验收', '按策略审核合并，提供产物与反馈入口。']], output: '代码变更 · 验证记录 · 交付产物 · 验收反馈' },
+  { label: '问题分析', english: 'QUESTION TO EVIDENCE', title: '一个问题，找到可信证据。', intro: '排查某个区域的待办数量与列表不一致。', image: 'hero-03', stages: [['输入', '补充问题现象与范围', '关联 TFS、日志与允许核验的开发环境。'], ['分析', '追踪代码与数据链路', '对照查询条件、角色权限与配置；只读核验开发库。'], ['报告', '组织结论与证据', '列出根因、可信度、影响范围及建议动作。'], ['交付', '获得可下载分析报告', '报告路径回填需求，信息不足时继续原分析会话。']], output: '根因结论 · 证据链 · 影响范围 · Markdown 分析报告' },
+  { label: '联合研发', english: 'MULTIPLE PROJECTS. ONE GOAL.', title: '多个项目，对齐一个目标。', intro: '让服务端与移动端协同完成同一个业务需求。', image: 'hero-04', stages: [['识别', '识别需求中的多个项目', '把共同目标拆成项目专属任务与公共验收项。'], ['执行', '分别开展研发工作', '每个项目在自己的仓库、分支与配置中执行。'], ['验证', '按项目完成审核与构建', '独立验证接口契约、客户端行为和各自交付内容。'], ['汇总', '统一归集交付结果', '各项目完成后汇总产物，并统一更新需求状态。']], output: '多仓库变更 · 分项目验证 · 统一交付记录' }
+]
+const current = computed(() => cases[selected.value]!)
+</script>
+<template><section class="page-hero compact-hero"><div class="container"><p class="eyebrow">AUTODEV / USE CASES</p><h1>把可能，<em>变成进展。</em></h1><p class="page-intro">沿着真实的工作流，看见 AutoDev 如何参与研发。</p></div></section><section class="case-section paper"><div class="container"><div class="case-tabs" role="tablist" aria-label="选择工作流场景"><button v-for="(item, i) in cases" :id="`case-tab-${i}`" :key="item.label" role="tab" :tabindex="selected === i ? 0 : -1" @keydown="tabKeys($event, i, cases.length, n => selected = n)" :aria-selected="selected === i" aria-controls="case-detail" @click="selected = i">0{{ i + 1 }} <span>{{ item.label }}</span><UiIcon name="arrow" :size="18" /></button></div><article id="case-detail" class="case-detail" role="tabpanel" :aria-labelledby="`case-tab-${selected}`"><div class="case-art"><img :src="`/images/${current.image}.webp`" alt="" /><p>{{ current.english }}</p></div><div class="case-heading"><p class="eyebrow orange">SCENARIO 0{{ selected + 1 }}</p><h2>{{ current.title }}</h2><p>{{ current.intro }}</p><small>基于平台已实现工作流的场景演示，非具名客户案例。</small></div><ol class="case-timeline"><li v-for="(stage, i) in current.stages" :key="stage[1]"><span class="timeline-number">0{{ i + 1 }}</span><div><small>{{ stage[0] }}</small><h3>{{ stage[1] }}</h3><p>{{ stage[2] }}</p></div></li></ol><div class="case-output"><span>交付结果</span><p>{{ current.output }}</p><RouterLink to="/demo" class="text-link">体验这一工作流 <UiIcon name="arrow" :size="18" /></RouterLink></div></article></div></section><FinalCTA /></template>

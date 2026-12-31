@@ -10,10 +10,11 @@ from fastapi.testclient import TestClient
 
 from app import db, main
 from app.services import daily_calendar as calendar
-from app.services import daily_queue, daily_reports, daily_runner
+from app.services import daily_mail, daily_queue, daily_reports, daily_runner
 from app.services import daily_scheduler as schedule
 from app.services import daily_template as forms
-from app.services.daily_tfs import DailyTfs
+from app.services.daily_tfs import SCHEDULE, DailyTfs
+from app.services.delivery import BRAND_MARK_CID, Mailer
 from app.services.intake_brain import IntakeError
 from app.services.intake_tfs import UnconfirmedWrite
 
@@ -183,6 +184,176 @@ class DailyTests(unittest.TestCase):
             method="put",
         )
 
+    def test_parent_only_settings_lookup_parse_and_manual_story(self):
+        self.config = {"role": "研发", "parent": 342, "hours": 5.5, "kind": "用户情景"}
+        prefs = self.prefs()
+        self.assertTrue(self.get()["connection"]["personal"])
+        self.assertEqual(prefs["config"]["project_key"], self.pkey)
+        self.assertEqual(forms.Config(**prefs["config"]).options().parent, 342)
+        self.send("/lookup", {"kind": "用户情景", "search": "#342"}, 202)
+        lookup = self.claim()
+        self.assertEqual(lookup["credential"]["revision"], "1")
+        self.assertEqual(lookup["project_key"], self.pkey)
+        self.update(lookup, {"parents": [self.review["parent"]]})
+        self.send(
+            "/parse",
+            {"kind": "用户情景", "role": "研发", "messages": ["写背景和验收"]},
+            202,
+        )
+        self.assertEqual(self.claim()["kind"], "parse")
+        data = dict(
+            day="2026-12-22",
+            revision=0,
+            options={"kind": "用户情景", "role": "研发"},
+            document=dict(title="导出", body="支持导出", checks=["可下载"]),
+        )
+        entry = self.send("/entry", data, method="put")
+        self.assertEqual(entry["options"]["hours"], 5.5)
+        self.assertEqual(entry["options"]["parent"], 342)
+        self.assertEqual(self.get("?day=2026-12-22")["entry"]["id"], entry["id"])
+        self.send("/entries/" + entry["id"] + "/review", {"revision": 1}, 202)
+        self.assertEqual(self.claim()["entry"]["day"], "2026-12-22")
+        for bad in (0, -1, 24.1):
+            self.send(
+                "/entry", {**data, "options": {**self.config, "hours": bad}}, 422, "put"
+            )
+
+    def test_parent_only_plan_keeps_hours_and_filters_records_by_user_story(self):
+        self.config = {
+            "role": "项目经理",
+            "parent": 342,
+            "hours": 7.5,
+            "activity": "需求",
+        }
+        self.enable({**FIXED, "sections": [{"name": "进度", "source": "records"}]})
+        self.send("/plan", {"revision": 3}, 409)
+        for wid, title in ((342, "本人所选父级"), (343, "同系统其他工作")):
+            rid = db.create_delivery_request(
+                self.project, self.pm["id"], wid, self.project["delivery_mode"], []
+            )
+            db.update_request(
+                rid, title=title, created_at=self.t.astimezone(UTC).isoformat()
+            )
+        schedule.tick(self.t)
+        job = self.claim()
+        self.assertEqual(job["entry"]["options"]["parent"], 342)
+        self.assertEqual(job["entry"]["options"]["hours"], 7.5)
+        context = job["payload"]["context"]
+        self.assertEqual(context["project"], self.review["parent"]["title"])
+        self.assertIn("本人所选父级", context["records"])
+        self.assertNotIn("同系统其他工作", context["records"])
+        self.assertIsNone(self.claim())
+
+    def test_scheduled_story_resolves_the_parent_before_writing_and_sends_the_receipt(
+        self,
+    ):
+        self.config = {"role": "研发", "kind": "用户情景", "hours": 4.5, "parent": 342}
+        self.prefs()
+        self.send(
+            "/template",
+            {
+                "revision": 1,
+                "role": "研发",
+                "kind": "用户情景",
+                "confirmed": True,
+                "template": {
+                    "title": "支持导出",
+                    "style": "blocks",
+                    "sections": [
+                        {"name": "内容", "source": "fixed", "text": "按日期导出"},
+                        {
+                            "name": "验收",
+                            "source": "fixed",
+                            "text": "清单可下载",
+                            "acceptance": True,
+                        },
+                    ],
+                },
+            },
+            method="put",
+        )
+        posts = []
+
+        def tfs(method, url, **kwargs):
+            if method == "GET" and url.endswith("/workitems/342"):
+                return {
+                    "id": 342,
+                    "fields": {
+                        "System.Title": "【日报】查询",
+                        "System.WorkItemType": "用户情景",
+                        "System.TeamProject": "Other",
+                        "System.AreaPath": "Other\\A",
+                        "System.State": "已评审",
+                        "Custom.product": "父级产品",
+                    },
+                }
+            self.assertIn("/Other/_apis/wit/", url)
+            if method == "POST" and "wiql" in url:
+                return {"workItems": []}
+            if method == "POST" and "workitems/$" in url:
+                posts.append({x["path"]: x["value"] for x in kwargs["json"]})
+                return {"id": 556}
+            self.fail(f"unexpected TFS operation {method}")
+
+        client = Mock()
+        client._request.side_effect = tfs
+        with (
+            patch("app.services.intake_identity.personal_client", return_value=client),
+            patch.object(DailyTfs, "identity", return_value=self.review["identity"]),
+            patch.object(
+                DailyTfs,
+                "mapping",
+                return_value={
+                    "产品名称": "Custom.product",
+                    "情景任务工时": "Custom.hours",
+                },
+            ),
+            patch.object(
+                DailyTfs,
+                "story_fields",
+                return_value={"fields": {"迭代路径": "Other\\迭代A"}},
+            ),
+            patch("app.daily_api.Mailer.configured", return_value=True),
+        ):
+            plan = self.send("/plan", {"revision": 2}, 202)
+            job = self.claim()
+            preview = daily_runner.execute(job, self.project, Mock())
+            self.assertFalse(posts)
+            self.assertEqual(preview["review"]["period"], "08:30–14:00")
+            self.update(job, preview)
+            self.send(
+                "/enable", {"revision": 2, "plan_id": plan["id"], "confirmed": True}
+            )
+            with db.transaction() as c:
+                c.execute(
+                    "UPDATE daily_profiles SET approval=json_set(approval,'$.approved_at',?)",
+                    ((self.t - timedelta(days=1)).isoformat(),),
+                )
+            schedule.tick(self.t)
+            job = self.claim()
+            result = daily_runner.execute(
+                job, self.project, lambda x: self.update(job, x, "writing")
+            )
+            self.update(job, result)
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(posts[0]["/fields/Custom.hours"], 4.5)
+        self.assertEqual(
+            posts[0]["/fields/" + SCHEDULE + "TargetDate"], "2026-12-25T14:00:00+08:00"
+        )
+        self.assertTrue(posts[0]["/relations/-"]["url"].endswith("/342"))
+        self.assertEqual(self.get()["entry"]["review"]["parent"]["team"], "Other")
+        mailer = Mock()
+        self.assertTrue(schedule.send_next(mailer))
+        for value in (
+            "【日报】支持导出",
+            "清单可下载",
+            "08:30–14:00",
+            "Other\\迭代A",
+            "#342",
+            "#556",
+        ):
+            self.assertIn(value, mailer.send.call_args.kwargs["html_body"])
+
     def test_template_dialogue_is_a_proposal_not_authorization(self):
         self.prefs()
         self.send("/plan", {"revision": 1}, 422)
@@ -267,7 +438,28 @@ class DailyTests(unittest.TestCase):
         self.assertFalse(schedule.send_next(mailer))
         self.assertEqual(mailer.send.call_args.kwargs["to"], [self.pm["email"]])
         self.assertFalse(mailer.send.call_args.kwargs["include_admin_copy"])
-        self.assertIn("#52", mailer.send.call_args.kwargs["html_body"])
+        sent = mailer.send.call_args.kwargs
+        for part in ("html_body", "text_body"):
+            for value in (
+                "#52",
+                "#342",
+                "项目沟通",
+                "持续跟进",
+                "08:30–17:30",
+                "8 小时",
+                "https://test.example/52",
+                "?view=daily",
+            ):
+                self.assertIn(value, sent[part])
+            self.assertNotIn("private-envelope", sent[part])
+        self.assertIn('data-mail-theme="mint-editorial"', sent["html_body"])
+        self.assertIn(f"cid:{BRAND_MARK_CID}", sent["html_body"])
+        message = Mailer().build_message(**sent)
+        self.assertIsNone(message.get("Cc"))
+        self.assertTrue(
+            any(p.get("Content-ID") == f"<{BRAND_MARK_CID}>" for p in message.walk())
+        )
+        self.assertIn("持续跟进", message.get_body(("plain",)).get_content())
         self.assertEqual(self.get()["entry"]["mail"], "sent")
 
     def test_schedule_skips_weekends_holidays_and_missing_calendars(self):
@@ -563,6 +755,77 @@ class DailyTests(unittest.TestCase):
         self.assertNotIn("input", data["context"])
 
 
+class DailyMailTests(unittest.TestCase):
+    def setUp(self):
+        self.entry = {
+            "day": "2026-12-25",
+            "state": "created",
+            "item_id": 51,
+            "item_url": "https://tfs.example/_workitems/edit/51",
+            "options": {"role": "运维", "kind": "用户情景", "parent": 42, "hours": 7.5},
+            "document": {
+                "title": "列表 <script>",
+                "body": "按日期筛选\n\n备注 <b>正文</b>",
+                "checks": ["列表仅含当天记录", "导出 <图表>"],
+            },
+            "review": {
+                "parent": {"id": 42, "type": "用户情景", "title": "报表 & 导出"},
+                "area": "团队甲",
+                "iteration": "本周迭代",
+            },
+            "message": "",
+            "raw": "只应保存的原始输入",
+            "updated_at": "2026-12-25T09:32:15Z",
+        }
+
+    def test_branded_story_body_and_checks_escape_html_with_plain_alternative(self):
+        mail = daily_mail.build_mail(self.entry, "小陈 <运维>")
+        for part in ("text_body", "html_body"):
+            for text in (
+                "7.5 小时",
+                "08:30–17:00",
+                "用户情景",
+                "验收条件",
+                "列表仅含当天记录",
+                "团队甲",
+                "本周迭代",
+                "2026-12-25 17:32:15",
+                "#42",
+            ):
+                self.assertIn(text, mail[part])
+            self.assertNotIn(self.entry["raw"], mail[part])
+        for markup in ("<script>", "<b>正文</b>", "<图表>", "<运维>"):
+            self.assertNotIn(markup, mail["html_body"])
+            self.assertIn(markup, mail["text_body"])
+        self.assertIn("报表 &amp; 导出", mail["html_body"])
+        self.assertNotIn("需求 / REQUIREMENT", mail["html_body"])
+
+    def test_unconfirmed_and_failed_delivery_have_actionable_receipts(self):
+        for state, hint in (
+            ("failed", "自动填报未完成"),
+            ("uncertain", "核对结果"),
+            ("close_failed", "仅重试关闭"),
+        ):
+            entry = {
+                **self.entry,
+                "state": state,
+                "message": "连接失败 <img> 口令=秘密",
+                "item_url": "javascript:alert(1)",
+            }
+            if state != "close_failed":
+                entry.update(item_id=None)
+            mail = daily_mail.build_mail(entry, "小陈")
+            for part in ("html_body", "text_body"):
+                self.assertIn(hint, mail[part])
+                self.assertIn("连接失败", mail[part])
+                self.assertNotIn("秘密", mail[part])
+                self.assertNotIn("javascript:", mail[part])
+                if state == "failed":
+                    self.assertNotIn("按日期筛选", mail[part])
+            self.assertNotIn("<img>", mail["html_body"])
+            self.assertNotIn("发布系统", mail["html_body"])
+
+
 class TemplateTests(unittest.TestCase):
     def test_auto_rejects_an_all_placeholder_report_before_writing(self):
         template = forms.default_template("研发", "任务")
@@ -730,6 +993,11 @@ class DailyTfsTests(unittest.TestCase):
         self.assertEqual(
             fields["Microsoft.VSTS.Scheduling.StartDate"], "2026-12-25T08:30:00+08:00"
         )
+        self.assertEqual(fields[SCHEDULE + "FinishDate"], "2026-12-25T17:30:00+08:00")
+        self.assertEqual(
+            fields[SCHEDULE + "TargetDate"], fields[SCHEDULE + "FinishDate"]
+        )
+        self.assertEqual(info["period"], "08:30–17:30")
         self.assertNotIn("System.State", fields)
         self.client._request.side_effect = [
             {"id": 555},
@@ -743,6 +1011,116 @@ class DailyTfsTests(unittest.TestCase):
         self.assertIn("/555?", close.args[1])
         self.assertFalse(any(p.get("value") == 0 for p in close.kwargs["json"]))
 
+    def test_partial_and_overnight_task_hours_including_close(self):
+        self.t.task_iteration = Mock(return_value="TEAM\\本周")
+        self.project["tfs_area_path"] = "TEAM\\不应使用"
+        for hours, end in (
+            (4, "25T13:30"),
+            (6.25, "25T15:45"),
+            (7.5, "25T17:00"),
+            (24, "26T09:30"),
+        ):
+            with self.subTest(hours=hours):
+                self.entry["options"]["hours"] = hours
+                info, fields = self.t.inspect(self.entry)
+                self.assertEqual(info["area"], "TEAM")
+                self.assertEqual(
+                    fields[SCHEDULE + "StartDate"], "2026-12-25T08:30:00+08:00"
+                )
+                for key in ("TargetDate", "FinishDate"):
+                    self.assertEqual(
+                        fields[SCHEDULE + key], "2026-12-" + end + ":00+08:00"
+                    )
+                for key in ("OriginalEstimate", "RemainingWork"):
+                    self.assertEqual(fields[SCHEDULE + key], hours)
+                self.client._request.return_value = {
+                    "fields": {"System.State": "已关闭"}
+                }
+                receipt = self.t.close(
+                    {"item_id": 555, "state": "created"}, self.entry["options"]
+                )
+                self.assertEqual(receipt["state"], "closed")
+                ops = {
+                    v["path"]: v for v in self.client._request.call_args.kwargs["json"]
+                }
+                self.assertEqual(
+                    ops["/fields/" + SCHEDULE + "CompletedWork"]["value"], hours
+                )
+                self.assertEqual(
+                    ops["/fields/" + SCHEDULE + "RemainingWork"]["op"], "remove"
+                )
+        self.assertIn("次日", info["period"])
+
+    def test_manual_and_plan_use_story_parent_team_area_and_hours(self):
+        self.entry["options"].update(kind="用户情景", hours=6.5, close_task=False)
+        self.entry["document"]["checks"] = ["按钮可见"]
+        parent = {
+            "id": 100,
+            "fields": {
+                "System.WorkItemType": "用户情景",
+                "System.TeamProject": "用户组",
+                "System.AreaPath": "用户组\\区域",
+                "System.State": "已评审",
+                "System.Title": "【父级系统】清单",
+                "Custom.product": "父级产品",
+            },
+        }
+        self.client._request.return_value = parent
+        tfs = DailyTfs({**self.project, "tfs_area_path": "TEAM\\不应使用"}, self.client)
+        tfs.identity, tfs.ids = self.t.identity, self.t.ids
+        tfs.mapping = Mock(
+            return_value={"情景任务工时": "Custom.hours", "产品名称": "Custom.product"}
+        )
+        tfs.story_fields = Mock(
+            return_value={
+                "fields": {
+                    "迭代路径": "用户组\\A",
+                    "区域路径": "旧区域",
+                    "产品名称": "其他产品",
+                    "开始日期": "2026-12-25",
+                    "目标日期": "2027-01-31",
+                }
+            }
+        )
+        for plan in (True, False):
+            info, fields = tfs.inspect(self.entry, activating=plan)
+            self.assertEqual(info["parent"]["type"], "用户情景")
+            self.assertEqual(info["title"], "【父级系统】标题")
+            self.assertEqual(info["period"], "08:30–16:00")
+            self.assertEqual(fields["System.AreaPath"], "用户组\\区域")
+            self.assertEqual(fields["Custom.hours"], 6.5)
+            self.assertEqual(fields["Custom.product"], "父级产品")
+            self.assertEqual(
+                fields[SCHEDULE + "StartDate"], "2026-12-25T08:30:00+08:00"
+            )
+            self.assertEqual(
+                fields[SCHEDULE + "TargetDate"], "2026-12-25T16:00:00+08:00"
+            )
+            self.assertEqual(
+                fields[SCHEDULE + "FinishDate"], fields[SCHEDULE + "TargetDate"]
+            )
+            self.assertNotIn(SCHEDULE + "RemainingWork", fields)
+        self.client._request.return_value = {"id": 555}
+        tfs.submit(self.entry, info, fields)
+        call = self.client._request.call_args
+        self.assertNotIn("/TEAM/", call.args[1])
+        self.assertTrue(call.kwargs["json"][-1]["value"]["url"].endswith("/100"))
+
+    def test_new_reports_reject_wrong_or_closed_parent(self):
+        tfs = DailyTfs(self.project, self.client)
+        for kind, state in (("任务", "新建"), ("特性", "新建"), ("用户情景", "已关闭")):
+            self.client._request.return_value = {
+                "id": 100,
+                "fields": {
+                    "System.WorkItemType": kind,
+                    "System.TeamProject": "TEAM",
+                    "System.State": state,
+                },
+            }
+            for child in ("任务", "用户情景"):
+                with self.assertRaises(IntakeError):
+                    tfs.lookup(child, "#100")
+
     def test_unconfirmed_post_is_not_replayed_and_no_fallback_identity(self):
         with self.assertRaises(IntakeError):
             DailyTfs(self.project, None)
@@ -752,14 +1130,19 @@ class DailyTfsTests(unittest.TestCase):
         self.client._request.assert_called_once()
 
     def test_story_uses_feature_and_keeps_checks_out_of_description(self):
+        self.t.parent.return_value["type"] = "特性"
         self.entry["options"].update(kind="用户情景", close_task=False)
         self.entry["document"]["checks"] = ["按钮可见"]
         self.t.story_fields = Mock(
             return_value={"fields": {"迭代路径": "TEAM\\A", "区域路径": "TEAM"}}
         )
-        self.t.mapping = Mock(return_value={})
+        self.t.mapping = Mock(return_value={"情景任务工时": "Custom.hours"})
         info, fields = self.t.inspect(self.entry)
         self.assertNotIn("按钮可见", fields["System.Description"])
         self.assertIn("按钮可见", fields["Microsoft.VSTS.Common.AcceptanceCriteria"])
         self.assertEqual(info["title"], "【测试】标题")
+        self.assertEqual(fields["Custom.hours"], 8)
         self.assertNotIn("Microsoft.VSTS.Common.Activity", fields)
+        self.t.mapping.return_value = {}
+        with self.assertRaisesRegex(IntakeError, "工时字段"):
+            self.t.inspect(self.entry)

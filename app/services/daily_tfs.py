@@ -7,6 +7,7 @@ import re
 from datetime import date, timedelta
 from urllib.parse import quote
 
+from .daily_calendar import work_period
 from .intake import public_text, render_acceptance
 from .intake_brain import IntakeError
 from .intake_tfs import StoryTfs, UnconfirmedWrite, paths
@@ -16,15 +17,24 @@ ACTIVITY = "Microsoft.VSTS.Common.Activity"
 SCHEDULE = "Microsoft.VSTS.Scheduling."
 
 
-def parent_type(kind):
-    return "用户情景" if kind == "任务" else "特性"
-
-
 class DailyTfs(StoryTfs):
     def __init__(self, project, client):
         if client is None or project.get("simulation_mode"):
             raise IntakeError("每日填报需要使用本人 TFS 凭据和正式项目")
         super().__init__(project, client)
+        self._mapping = None
+        self.legacy_feature_id = None
+
+    def use_team(self, team):
+        # Resolve within the personal client's authorized collection only.
+        if team and team != self.team:
+            super().__init__({**self.project, "tfs_project": team}, self.client)
+            self._mapping = None
+
+    def mapping(self):
+        if self._mapping is None:
+            self._mapping = super().mapping()
+        return self._mapping
 
     def ids(self, condition):
         query = (
@@ -39,24 +49,32 @@ class DailyTfs(StoryTfs):
         return [int(row["id"]) for row in rows]
 
     def parent(self, wid, kind):
-        expected = parent_type(kind)
         if not wid:
-            raise IntakeError(f"请选择父级{expected}")
+            raise IntakeError("请填写父级用户情景编号")
+        params = {"api-version": "2.0"}
+        if kind == "任务":
+            params["fields"] = (
+                "System.Title,System.WorkItemType,System.TeamProject,System.AreaPath,System.State"
+            )
         result = self.client._request(
             "GET",
             f"{self.collection}/_apis/wit/workitems/{int(wid)}",
-            params={
-                "api-version": "2.0",
-                "fields": "System.Title,System.WorkItemType,System.TeamProject,System.AreaPath,System.State",
-            },
+            params=params,
         )
         f = result["fields"]
+        team, parent_kind = f.get("System.TeamProject"), f.get("System.WorkItemType")
+        # Previously approved story schedules may still point to a feature.
+        legacy = (
+            kind == "用户情景"
+            and parent_kind == "特性"
+            and wid == self.legacy_feature_id
+        )
         if (
             int(result["id"]) != wid
-            or f["System.TeamProject"] != self.team
-            or f["System.WorkItemType"] != expected
+            or not team
+            or (parent_kind != "用户情景" and not legacy)
         ):
-            raise IntakeError(f"请提供当前 TFS 项目中的{expected}编号")
+            raise IntakeError("请提供有效的父级用户情景编号")
         if f.get("System.State") in {
             "已删除",
             "已移除",
@@ -66,19 +84,35 @@ class DailyTfs(StoryTfs):
             "已拒绝",
         }:
             raise IntakeError("父级已关闭或不可用，请重新选择")
-        return {
+        self.use_team(team)
+        parent = {
             "id": wid,
             "title": public_text(f["System.Title"], 255),
-            "type": expected,
+            "type": parent_kind,
+            "team": team,
             "state": f.get("System.State", ""),
-            "area": f.get("System.AreaPath") or self.team,
+            "area": f.get("System.AreaPath") or team,
         }
+        if kind == "用户情景" and not legacy:
+            mapping = self.mapping()
+            parent["defaults"] = {
+                name: f[mapping[name]]
+                for name in (
+                    "所属地区部",
+                    "所属省份",
+                    "产品名称",
+                    "所属产品线",
+                    "负责开发部门",
+                )
+                if f.get(mapping.get(name))
+            }
+        return parent
 
     def lookup(self, kind, search):
         term = search.strip().lstrip("#")
         if term.isdecimal() and len(term) <= 10:
             return [self.parent(int(term), kind)]
-        expected = parent_type(kind)
+        expected = "用户情景"
         condition = f"[System.WorkItemType]='{expected}' AND [System.State] NOT IN ('已关闭','已移除','已删除')"
         if term:
             condition += (
@@ -178,7 +212,14 @@ class DailyTfs(StoryTfs):
         kind = options["kind"]
         identity = self.identity()
         parent = self.parent(options["parent"], kind)
-        area = self.project.get("tfs_area_path") or parent["area"]
+        area = parent["area"]
+        hours = options["hours"]
+        start, finish, period = work_period(day, hours)
+        extra = {
+            SCHEDULE + "StartDate": start.isoformat(),
+            SCHEDULE + "FinishDate": finish.isoformat(),
+            SCHEDULE + "TargetDate": finish.isoformat(),
+        }
         if kind == "任务":
             choices = self.activities()
             if not options["activity"] or (
@@ -186,25 +227,42 @@ class DailyTfs(StoryTfs):
             ):
                 raise IntakeError("请选择当前项目允许的任务活动")
             iteration = self.task_iteration(day)
-            extra = {
-                ACTIVITY: options["activity"],
-                SCHEDULE + "OriginalEstimate": options["hours"],
-                SCHEDULE + "RemainingWork": options["hours"],
-                SCHEDULE + "StartDate": day + "T08:30:00+08:00",
-                SCHEDULE + "FinishDate": day + "T17:30:00+08:00",
-            }
+            extra[ACTIVITY] = options["activity"]
+            extra[SCHEDULE + "OriginalEstimate"] = hours
+            extra[SCHEDULE + "RemainingWork"] = hours
         else:
+            if parent.get("type") == "用户情景":
+                # Never infer province/product from the runner's routing preset.
+                self.project = {
+                    **self.project,
+                    "name": parent["title"],
+                    "project_key": "",
+                    "productName": parent.get("defaults", {}).get("产品名称"),
+                }
             fields = self.story_fields(
                 parent, date.fromisoformat(day), owner=identity["name"]
             )["fields"]
-            iteration, area = fields.pop("迭代路径"), fields.pop("区域路径")
+            iteration = fields["迭代路径"]
             mapping = self.mapping()
-            extra = {
-                mapping[k]: v + "T00:00:00+08:00"
-                if k in ("开始日期", "目标日期")
-                else v
-                for k, v in fields.items()
-            }
+            fields.update(parent.get("defaults", {}))
+            extra.update(
+                {
+                    mapping[k]: v
+                    for k, v in fields.items()
+                    if k
+                    not in ("迭代路径", "区域路径", "开始日期", "目标日期", "完成日期")
+                }
+            )
+            hour_field = (
+                mapping.get("情景任务工时")
+                or mapping.get("工时")
+                or mapping.get("初始估计")
+            )
+            if not hour_field:
+                raise IntakeError(
+                    "当前 TFS 用户情景缺少可写入的工时字段，请核对字段配置"
+                )
+            extra[hour_field] = hours
             extra["Microsoft.VSTS.Common.AcceptanceCriteria"] = render_acceptance(
                 doc["checks"]
             )
@@ -212,9 +270,10 @@ class DailyTfs(StoryTfs):
             raise IntakeError("填报日期未匹配到 TFS 迭代")
         title = doc["title"]
         if kind == "用户情景":
-            title = f"【{self.project['name']}】" + re.sub(
-                r"^(?:【[^】]*】\s*)+", "", title
-            )
+            prefix = re.match(r"^【[^】]+】", parent["title"])
+            if prefix or parent.get("type") == "特性":
+                label = prefix[0] if prefix else f"【{self.project['name']}】"
+                title = label + re.sub(r"^(?:【[^】]*】\s*)+", "", title)
         if len(title) > 255:
             raise IntakeError("TFS 标题过长，请精简")
         if not activating:
@@ -235,6 +294,8 @@ class DailyTfs(StoryTfs):
             "area": area,
             "iteration": iteration,
             "title": title,
+            "hours": hours,
+            "period": period,
         }
         values = {
             "System.Title": title,

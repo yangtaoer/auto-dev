@@ -50,7 +50,7 @@ class SaveTemplate(Format, Revision):
 
 
 class Parse(Input):
-    project_key: str
+    project_key: str = ""
     role: Role
     kind: Kind
     messages: list[str] = Field(min_length=1, max_length=12)
@@ -58,13 +58,13 @@ class Parse(Input):
 
 
 class Lookup(Input):
-    project_key: str
+    project_key: str = ""
     kind: Kind
     search: str = Field(default="", max_length=120)
 
 
 class Entry(Revision):
-    project_key: str
+    project_key: str = ""
     day: date
     options: Options
     raw: str = Field(default="", max_length=12000)
@@ -99,34 +99,32 @@ def dashboard(actor: Actor, day: date | None = None, project_key: str = ""):
     today = daily_calendar.today()
     with transaction() as c:
         prefs = reports.profile(c, owner)
-        projects = [
-            dict(r)
-            for r in c.execute(
-                """SELECT p.name,p.project_key,p.simulation_mode,
-            CASE WHEN sc.key_id IS NOT NULL THEN 1 ELSE 0 END AS personal
-            FROM projects p LEFT JOIN story_credentials sc ON sc.runner_id=p.runner_id AND sc.owner_id=?
-            WHERE p.enabled=1 ORDER BY p.name""",
-                (owner,),
-            )
-        ]
-        chosen = (
-            project_key
-            or prefs["config"].get("project_key")
-            or (projects[0]["project_key"] if projects else "")
-        )
+        projects = reports.connections(c, owner, prefs["config"].get("project_key", ""))
         ran = one(
             c,
             "SELECT reason FROM daily_schedule WHERE owner_id=? AND day=?",
             (owner, today.isoformat()),
         )
+        entry = reports.on_day(c, owner, (day or today).isoformat(), project_key)
+        today_entry = (
+            entry
+            if not project_key and (day or today) == today
+            else reports.on_day(c, owner, today.isoformat())
+        )
+        already_reported = (today_entry or {}).get("state") in reports.LOCKED
         return {
             **prefs,
             "projects": projects,
+            "connection": {"personal": bool(projects[0]["personal"])}
+            if projects
+            else None,
             "email": reports.primary_email(c, owner),
             "mail_ready": Mailer().configured(),
             "today": today.isoformat(),
-            "entry": reports.on_day(c, owner, (day or today).isoformat(), chosen),
-            "schedule": daily_calendar.upcoming(prefs["config"], bool(ran))
+            "entry": entry,
+            "schedule": daily_calendar.upcoming(
+                prefs["config"], bool(ran) or already_reported
+            )
             if prefs["config"]
             else None,
             "run": ran,
@@ -154,8 +152,12 @@ def save_profile(data: SaveProfile, actor: Actor):
     with transaction() as c:
         owner = actor["id"]
         prefs = reports.profile(c, owner)
-        learning_call(reports.project, c, data.config.project_key)
-        config = data.config.model_dump()
+        route = learning_call(reports.route, c, owner, data.config.project_key)
+        learning_call(reports.project, c, route)
+        config = data.config.model_dump(exclude_none=True)
+        config["project_key"] = route
+        if not data.config.project_key and not data.config.parents:
+            config.setdefault("parent", 0)
         if config == prefs["config"] and data.revision == prefs["revision"]:
             return prefs
         return learning_call(
@@ -189,12 +191,13 @@ def preview(data: Format, actor: Actor):
     with transaction() as c:
         prefs = reports.profile(c, actor["id"])
         p = learning_call(reports.project, c, prefs["config"].get("project_key"))
+        project = reports.project_label(prefs, p, prefs["config"].get("parent"))
     return learning_call(
         render_report,
         data.template,
         {
             "name": actor["display_name"],
-            "project": p["name"],
+            "project": project,
             "day": daily_calendar.today().isoformat(),
             "role": data.role,
             "kind": data.kind,
@@ -268,8 +271,13 @@ def pause(data: Revision, actor: Actor):
 @router.put("/api/daily/entry")
 def save(data: Entry, actor: Actor):
     with transaction() as c:
-        if not reports.profile(c, actor["id"])["config"]:
+        config = reports.profile(c, actor["id"])["config"]
+        if not config:
             raise HTTPException(409, "请先选择工作身份")
+        options = data.options.model_dump()
+        for field in ("parent", "hours", "activity"):
+            if field not in data.options.model_fields_set and field in config:
+                options[field] = config[field]
         return learning_call(
             reports.save_entry,
             c,
@@ -277,7 +285,7 @@ def save(data: Entry, actor: Actor):
             data.day.isoformat(),
             data.project_key,
             data.revision,
-            data.options.model_dump(),
+            options,
             data.raw,
             data.document.model_dump(),
         )

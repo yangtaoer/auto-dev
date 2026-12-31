@@ -55,11 +55,8 @@
   let data,
     entry,
     currentDay,
-    projectKey,
     screen = "main";
   let records = [],
-    prefsParents = {},
-    prefProject,
     chat = [],
     returnTo = "main",
     dirty = false,
@@ -172,15 +169,41 @@
   }
   function top() {
     const c = data.config;
-    $("mode").textContent = data.enabled ? "自动填报已开启 · " + c.time + " · 完成后邮件通知" : "手动填报";
+    $("mode").hidden = !data.enabled;
+    if (data.enabled) {
+      const next = data.schedule?.next;
+      $("run-time").textContent = (next ? "下次执行 " + next : "触发时间 " + c.time + " · 请核对日历") +
+        " · " + c.kind + " " + c.hours + " 小时";
+      $("settings").setAttribute("aria-describedby", "dy-mode");
+    } else $("settings").removeAttribute("aria-describedby");
     $("settings").title = data.enabled ? "修改或暂停定时计划" : "配置工作身份、父级和自动填报";
+    $("manual-hint").lastChild.textContent = data.enabled && currentDay === data.today && data.schedule?.next?.startsWith(data.today)
+      ? "今日已安排自动填报，手动提交后将跳过本次计划"
+      : "手动填报需本人确认";
   }
+  const defaultParent = (c) => c.parent ?? c.parents?.[c.project_key]?.[c.kind] ?? 0;
+  function hours(prefix = "") {
+    const value = $(prefix + "hours").valueAsNumber;
+    if (!(value > 0 && value <= 24)) throw Error("工时应大于 0 且不超过 24 小时。");
+    return value;
+  }
+  function period(prefix = "") {
+    const value = $(prefix + "hours").valueAsNumber;
+    const hint = $(prefix + "period");
+    if (!(value > 0 && value <= 24)) {
+      hint.textContent = "工时应大于 0 且不超过 24 小时。";
+      return;
+    }
+    const seconds = Math.round((8.5 + value + 1) * 3600);
+    const end = new Date(seconds * 1000).toISOString().slice(11, seconds % 60 ? 19 : 16);
+    hint.textContent = "08:30–" + (seconds >= 86400 ? "次日 " : "") + end + " · 含 1 小时休息";
+  }
+  for (const prefix of ["", "pref-"]) $(prefix + "hours").oninput = () => period(prefix);
   function defaults(role) {
     return {
       role,
-      project_key: projectKey,
       kind: "任务",
-      parents: {},
+      parent: 0,
       time: "17:30",
       skip_weekends: true,
       skip_holidays: true,
@@ -207,7 +230,7 @@
     modal(
       "选择你的工作身份",
       [
-        text("p", "根据身份整理工作内容，可在填报设置中修改。"),
+        text("p", "根据身份整理工作内容，可在「自动填报」中修改。"),
         cards,
         text("small", "仅影响填报模板，不改变账号权限。"),
       ],
@@ -217,7 +240,7 @@
         const c = defaults(chosen);
         await put("/profile", { revision: data.revision, config: c });
         popup.close();
-        await load(data.today, c.project_key);
+        await load(data.today);
       },
       true,
     );
@@ -236,16 +259,10 @@
       throw Error("请输入有效的父级编号，或点击查找后选择工作项。");
     return n || 0;
   }
-  function parentDefaults(c = data.config) {
-    const kind = selected("kind");
-    $("close").checked = kind === "任务" && c.close_task;
-    fillParent("parent", c.parents?.[projectKey]?.[kind]);
-  }
   function fields() {
     const kind = selected("kind"),
       task = kind === "任务";
     all("[data-task]").forEach((el) => (el.hidden = !task));
-    root.querySelector('label[for="dy-parent"]').textContent = task ? "父级用户情景" : "父级特性";
     $("check-label").hidden = task;
     const template = savedTemplate($("role").value, kind);
     $("use-label").hidden = !template;
@@ -298,15 +315,15 @@
     const c = data.config;
     const o = entry?.options || c;
     currentDay = entry?.day || currentDay;
-    projectKey = entry?.project_key || projectKey;
     $("day").value = currentDay;
     $("role").value = o.role;
     mark("kind", o.kind);
     $("raw").value = entry?.raw || "";
     $("activity").value = o.activity;
     $("hours").value = o.hours;
+    period();
     $("close").checked = o.close_task;
-    fillParent("parent", entry ? o.parent : c.parents?.[projectKey]?.[o.kind], entry?.review?.parent?.title || "");
+    fillParent("parent", entry ? o.parent : defaultParent(c), entry?.review?.parent?.title || "");
     fields();
     $("title").value = entry?.document?.title || "";
     $("body").value = entry?.document?.body || "";
@@ -351,20 +368,16 @@
     if (!data?.config.role) notice("正在加载每日填报…");
     const next = await get(day || project ? "?" + params : "");
     if (
-      !Array.isArray(next?.projects) ||
-      next.projects.some((p) => !p?.project_key) ||
-      !next.config ||
+      !next?.config ||
       !next.templates ||
       !next.today ||
       !Number.isInteger(next.revision)
     )
       throw Error("填报信息不完整，请重新加载。");
-    if (!next.projects.length) throw Error("还没有可用项目，请联系管理员。");
+    if (!next.connection) throw Error("没有可用的填报执行器，请联系管理员。");
     data = next;
-    top();
     currentDay = day || data.today;
-    projectKey = project || data.config.project_key || data.projects[0].project_key;
-    if (!data.projects.some((p) => p.project_key === projectKey)) projectKey = data.projects[0].project_key;
+    top();
     $("day").max = data.today;
     $("month").value = currentDay.slice(0, 7);
     if (!data.config.role) {
@@ -380,13 +393,13 @@
   function snapshot() {
     return {
       day: currentDay,
-      project_key: projectKey,
+      project_key: entry?.project_key,
       revision: entry?.revision || 0,
       raw: $("raw").value,
       options: {
         role: $("role").value,
         kind: selected("kind"),
-        hours: Number($("hours").value || 8),
+        hours: hours(),
         activity: $("activity").value.trim(),
         close_task: selected("kind") === "任务" && $("close").checked,
         parent: parentId("parent"),
@@ -432,7 +445,6 @@
   all("[name=dy-kind]").forEach(
     (el) =>
       (el.onchange = () => {
-        parentDefaults();
         fields();
         changed();
         toggleEdit(editing);
@@ -446,8 +458,8 @@
       await load(day, project);
     });
   }
-  $("day").onchange = () => switchEntry($("day").value || data.today, projectKey);
-  $("today").onclick = () => switchEntry(data.today, projectKey);
+  $("day").onchange = () => switchEntry($("day").value || data.today);
+  $("today").onclick = () => switchEntry(data.today);
   $("edit").onclick = () => {
     toggleEdit(!editing);
     if (editing) $("title").focus();
@@ -490,18 +502,18 @@
       await action("organize");
       if (matchMedia("(max-width:970px)").matches) $("document").scrollIntoView({ block: "center" });
     });
-  function reviewInfo(review, opts, day, email, project = projectKey) {
+  function reviewInfo(review, opts, day, email) {
     return info([
       ["填报日期", day],
       ["创建身份", review.identity.name],
       ["工作身份", opts.role],
       ["工作项类型", opts.kind],
-      ["所属项目", data.projects.find((p) => p.project_key === project)?.name || ""],
+      ["工时与时段", [opts.hours + " 小时", review.period].filter(Boolean).join(" · ")],
       ["区域", review.area],
       ["迭代", review.iteration],
       ...(opts.kind === "任务"
         ? [
-            ["工时与活动", opts.hours + " 小时 · " + opts.activity],
+            ["TFS 活动", opts.activity],
             ["创建后", opts.close_task ? "关闭本次子任务" : "保留新建状态"],
           ]
         : []),
@@ -525,6 +537,7 @@
         async () => {
           popup.close();
           await action("submit", true);
+          if (data.enabled && currentDay === data.today) await load(currentDay);
         },
       );
     });
@@ -551,13 +564,12 @@
         ($("filter-state").value && $("filter-state").value !== r.state)
       )
         continue;
-      if (term && ![r.title, r.project, r.role, "#" + (r.item_id || "")].join(" ").toLowerCase().includes(term))
+      if (term && ![r.title, r.role, "#" + (r.item_id || "")].join(" ").toLowerCase().includes(term))
         continue;
       const row = text("div", "", "dy-record");
       const subject = text("strong", r.title || "待整理");
       if (r.item_id) subject.append(link("#" + r.item_id + " ↗", r.item_url));
-      if (r.project)
-        subject.append(text("div", [r.project, r.role, mails[r.mail]].filter(Boolean).join(" · "), "dy-sub"));
+      if (r.role) subject.append(text("div", [r.role, mails[r.mail]].filter(Boolean).join(" · "), "dy-sub"));
       const current =
         r.state === "uncertain"
           ? "核对结果"
@@ -574,7 +586,7 @@
         text("span", r.kind || "—"),
         text("span", r.origin === "auto" ? "定时" : "手动"),
         text("span", labels[r.state] || r.state),
-        button(current, () => switchEntry(r.day, r.project_key || data.config.project_key)),
+        button(current, () => switchEntry(r.day, r.project_key)),
       );
       body.append(row);
     }
@@ -605,20 +617,10 @@
       async () => {
         if (!day.value || day.value > data.today) throw Error("请选择今天或之前的日期");
         popup.close();
-        await load(day.value, projectKey);
+        await load(day.value);
       },
     );
   };
-  function readParents() {
-    prefsParents[prefProject] = { 任务: parentId("task-parent"), 用户情景: parentId("story-parent") };
-  }
-  function setParentProject(value) {
-    prefProject = value;
-    fillParent("task-parent", prefsParents[value]?.["任务"]);
-    fillParent("story-parent", prefsParents[value]?.["用户情景"]);
-    const p = data.projects.find((p) => p.project_key === value);
-    $("pat").lastChild.textContent = p?.personal ? "个人 TFS 令牌已配置" : "设置个人 TFS 令牌";
-  }
   for (const b of all("[data-find]")) {
     const id = b.dataset.find;
     $(id).oninput = () => {
@@ -628,14 +630,13 @@
     };
     b.onclick = () =>
       work(async () => {
-        const kind = id === "task-parent" ? "任务" : id === "story-parent" ? "用户情景" : selected("kind");
+        const kind = selected(id === "parent" ? "kind" : "pref-kind");
         const results = $(id + "-choices");
         results.replaceChildren();
         const r = await run(
           "/lookup",
           {
             kind,
-            project_key: id === "parent" ? projectKey : prefProject,
             search: $(id).dataset.id || $(id).value.trim(),
           },
           "正在查询可选父级…",
@@ -658,14 +659,12 @@
       });
   }
   function prefConfig() {
-    readParents();
     if (!$("time").value) throw Error("请选择触发时间");
     return {
       role: selected("pref-role"),
       kind: selected("pref-kind"),
-      project_key: prefProject,
-      parents: prefsParents,
-      hours: Number($("pref-hours").value),
+      parent: parentId("pref-parent"),
+      hours: hours("pref-"),
       activity: $("pref-activity").value.trim(),
       close_task: $("pref-close").checked,
       time: $("time").value,
@@ -699,6 +698,7 @@
     $("role-hint").textContent = "只影响填报模板，不影响账号权限。　" + roleInfo[roles.indexOf(role)];
     const template = savedTemplate(role, kind);
     $("enabled").textContent = data.enabled ? "已开启 · " + data.config.time : "未开启";
+    $("enabled").dataset.active = String(data.enabled);
     $("pause").hidden = !data.enabled;
     $("pref-warning").textContent = data.enabled
       ? "保存有变更的设置后，需要重新确认自动计划。"
@@ -706,9 +706,10 @@
     $("format-status").textContent = template
       ? "已确认模板 · " + template.sections.map((s) => s.name).join(" / ")
       : "先确认「" + role + " · " + kind + "」的模板格式与各栏来源。";
-    $("plan").disabled = !template;
+    $("plan").hidden = data.enabled;
+    $("plan").disabled = data.enabled || !template;
     $("plan").title = template ? "核对后按时自动写入 TFS" : "需要先确认模板";
-    $("task-settings").hidden = kind !== "任务";
+    all("[data-pref-task]").forEach((el) => (el.hidden = kind !== "任务"));
     $("email").textContent =
       "结果邮件　" + (data.email || "个人邮箱未配置") + (data.mail_ready ? "" : "（邮件服务未配置）");
   }
@@ -717,9 +718,10 @@
     const c = data.config;
     mark("pref-role", c.role);
     mark("pref-kind", c.kind);
-    prefsParents = JSON.parse(JSON.stringify(c.parents));
-    setParentProject(data.projects.some((p) => p.project_key === c.project_key) ? c.project_key : projectKey);
+    fillParent("pref-parent", defaultParent(c), data.approval?.parent?.title || "");
+    $("pat").lastChild.textContent = data.connection.personal ? "个人 TFS 令牌已配置" : "设置个人 TFS 令牌";
     $("pref-hours").value = c.hours;
+    period("pref-");
     $("pref-activity").value = c.activity;
     $("pref-close").checked = c.close_task;
     $("time").value = c.time;
@@ -751,6 +753,8 @@
   $("settings").onclick = () => openPanel(settingsPage);
   async function savePrefs() {
     const config = prefConfig();
+    const current = { ...data.config, parent: defaultParent(data.config) };
+    if (Object.entries(config).every(([k, v]) => current[k] === v)) return true;
     if (data.enabled && !confirm("保存变更会暂停原自动计划，需重新确认启用。是否继续？")) return false;
     Object.assign(data, await put("/profile", { revision: data.revision, config }));
     top();
@@ -760,7 +764,7 @@
   $("store").onclick = () =>
     work(async () => {
       if (await savePrefs()) {
-        await load(currentDay, data.config.project_key);
+        await load(currentDay);
         notice("设置已保存。已有草稿保留原来的工作身份和父级。");
       }
     });
@@ -781,7 +785,7 @@
         c.skip_holidays ? "跳过法定节假日" : "包含节假日",
         c.skip_weekends && c.makeup ? "调休补班日仍执行" : "",
       ].filter(Boolean);
-      const panel = reviewInfo(result.review, c, data.today, result.email, c.project_key);
+      const panel = reviewInfo(result.review, c, data.today, result.email);
       modal(
         "确认自动填报计划",
         [
@@ -807,9 +811,7 @@
             await send("/enable", { revision: data.revision, plan_id: result.jobId, confirmed: true }),
           );
           popup.close();
-          top();
-          prefsStatus();
-          notice("自动填报已开启，将从下一个触发时间开始执行。");
+          await load(currentDay);
         },
       );
     });
@@ -837,8 +839,8 @@
       info.textContent = fixed
         ? "按原文写入，可用日期等变量。"
         : source.value === "records"
-          ? "使用本人当天在所选项目发起或完成的平台任务。"
-          : "优先使用本项目当天保存的工作原文。自动填报可不填。";
+          ? "使用本人当天与父级用户情景相关的平台任务。"
+          : "优先使用当天保存的工作原文。自动填报可不填。";
     };
     source.onchange();
     const up = button("↑", () => {
@@ -928,7 +930,7 @@
       const messages = [...chat, message].slice(-12);
       const result = await run(
         "/parse",
-        { project_key: data.config.project_key, role, kind, messages, template },
+        { role, kind, messages, template },
         "AI 正在整理候选模板…",
       );
       chat = messages;
@@ -978,7 +980,7 @@
           popup.close();
           top();
           leaveTemplate();
-          notice("个人模板已保存。需要自动执行时，请在填报设置中预览并启用。");
+          notice("个人模板已保存。需要自动执行时，请在「自动填报」中预览并启用。");
         },
       );
     });
@@ -990,7 +992,7 @@
       }),
   );
   function open() {
-    if (!dirty && screen === "main" && !popup.open) return work(() => load(currentDay, projectKey));
+    if (!dirty && screen === "main" && !popup.open) return work(() => load(currentDay, entry?.project_key));
   }
   window.DailyReports = { open };
   window.addEventListener("beforeunload", (event) => {

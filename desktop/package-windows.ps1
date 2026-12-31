@@ -76,7 +76,7 @@ namespace AutoDev.Publisher {
 }
 "@ | Set-Content -LiteralPath $binding -Encoding utf8
     $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    $icon = Join-Path $PSScriptRoot '..\app\static\brand\favicon.ico'
+    $icon = Join-Path $PSScriptRoot 'icons\autodev.ico'
     & $csc /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ "/out:$tool" "/win32icon:$icon" $binding (Join-Path $PSScriptRoot 'publisher\Authenticode.cs') (Join-Path $PSScriptRoot 'publisher\FirstInstall.cs')
     if ($LASTEXITCODE -ne 0) { throw '首次安装工具编译失败' }
     Set-AutoDevSignature $tool

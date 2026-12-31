@@ -1,6 +1,6 @@
 """China working calendar. Store explicit annual announcements, never guess missing years."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 CN = timezone(timedelta(hours=8))
 CALENDARS = {
@@ -25,6 +25,16 @@ CALENDARS = {
 
 def today():
     return datetime.now(CN).date()
+
+
+def work_period(day, hours):
+    """The one-hour break extends the time window, not the reported hours."""
+    start = datetime.combine(date.fromisoformat(day), time(8, 30), tzinfo=CN)
+    finish = start + timedelta(hours=hours + 1)
+    end = finish.strftime("%H:%M:%S" if finish.second else "%H:%M")
+    if finish.date() != start.date():
+        end = "次日 " + end
+    return start, finish, f"{start:%H:%M}–{end}"
 
 
 def skip_reason(day: date, config: dict) -> str:

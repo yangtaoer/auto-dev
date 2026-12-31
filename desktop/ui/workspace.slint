@@ -55,7 +55,7 @@ export component Desk inherits Window {
     in property <string> caption;
     in property <string> prefix;
     title: root.secondary ? root.prefix + root.heading : root.caption;
-    icon: @image-url("../../app/static/brand/autodev-mark.png");
+    icon: @image-url("../icons/autodev.png");
     preferred-width: 1280px; preferred-height: 810px;
     min-width: 800px; min-height: 520px;
     default-font-family: "Microsoft YaHei UI"; default-font-size: 14px;
@@ -76,6 +76,8 @@ export component Desk inherits Window {
     in property <bool> report-enabled;
     in property <bool> report-watching;
     in-out property <int> report-edits;
+    in property <int> report-saved;
+    in property <bool> report-conflict;
     callback report(string,int);
     in property <bool> signed-in;
     in property <bool> offline;
@@ -391,6 +393,8 @@ export component Desk inherits Window {
                 mode:root.report-mode;notice:root.report-notice;plan:root.report-plan;
                 offline:root.offline;first:root.report-first;enabled-plan:root.report-enabled;sending:root.sending;
                 watching:root.report-watching;edits <=> root.report-edits;
+                unsaved:root.report-edits!=root.report-saved;conflict:root.report-conflict;
+                loading:root.busy && !root.sending;
                 act(key,n)=>{root.report(key,n);}
             }
             if root.detail:TaskDetail {

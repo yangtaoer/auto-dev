@@ -1172,15 +1172,17 @@ class Mailer:
 
     @staticmethod
     def _branded_html(*, work_item_id: int | None, title: str | None, status_label: str,
-                      status_color: str, signal_label: str, content: str) -> str:
+                      status_color: str, signal_label: str, content: str, heading: str = "",
+                      mobile_styles: str = "") -> str:
         safe_title = html.escape(str(title or "—")[:4000]).replace("\n", "<br>")
         ticket = f"TFS #{html.escape(str(work_item_id))}" if work_item_id is not None else ""
         ticket_cell = (
-            '<td width="110" align="right" valign="top"><span style="display:inline-block;padding:7px 10px;'
+            '<td class="email-ticket" width="110" align="right" valign="top"><span style="display:inline-block;padding:7px 10px;'
             'border:1px solid #bdd3c6;background:#fffefb;border-radius:20px;color:#355e56;'
             f'font:700 10px Consolas,\'Courier New\',monospace">{ticket}</span></td>'
         ) if ticket else ""
-        heading = "需求 / REQUIREMENT" if ticket else "发布系统"
+        heading_size = 12 if heading else 9
+        heading = html.escape(heading) or ("需求 / REQUIREMENT" if ticket else "发布系统")
         preview = " · ".join(part for part in (ticket, safe_title, html.escape(status_label)) if part)
         status = html.escape(status_label)
         console_url = html.escape(settings.public_base_url, quote=True)
@@ -1195,6 +1197,7 @@ class Mailer:
   .email-copy-cell {{display:block!important;width:100%!important;padding:0 0 14px!important;}}
   .email-file-name {{overflow-wrap:anywhere;word-break:break-all;}}
   .email-file-action {{padding-left:6px!important;padding-right:6px!important;}}
+  {mobile_styles}
 }}
 </style></head>
 <body data-mail-theme="mint-editorial" style="margin:0;padding:0;background:#e6eee5;color:#082c30;font-family:'Microsoft YaHei UI','Microsoft YaHei',sans-serif">
@@ -1209,7 +1212,7 @@ class Mailer:
       </tr></table>
     </td></tr>
     <tr><td class="email-body" style="padding:24px 26px 22px">
-      <div style="color:#607d85;font:700 9px Consolas,'Courier New',monospace;letter-spacing:.13em">{heading}</div>
+      <div style="color:#607d85;font:700 {heading_size}px Consolas,'Courier New',monospace;letter-spacing:.13em">{heading}</div>
       <h1 style="margin:7px 0 20px;color:#082c30;font-size:23px;line-height:1.5;overflow-wrap:anywhere">{safe_title}</h1>{content}
     </td></tr>
     <tr><td style="padding:16px 26px;border-radius:0 0 16px 16px;background:#edf3ee;border-top:1px solid #c9d8d2;color:#607d85;font-size:11px;line-height:1.5">

@@ -117,6 +117,11 @@ def disk(root: Path, name: str) -> Path:
     return path
 
 
+def repository_only(name: str) -> bool:
+    """The separate marketing site and design reviews are never installed on the backend."""
+    return name.startswith(("autodev-website/", "design/audit-log/"))
+
+
 def git_paths(root: Path) -> list[str]:
     raw = subprocess.check_output(["git", "ls-files", "--stage", "-z"], cwd=root)
     paths = []
@@ -133,7 +138,8 @@ def git_paths(root: Path) -> list[str]:
         ):
             raise ValueError(f"unsafe Git entry: {name}")
         seen.add(key)
-        if not include(name):
+        # Apply the same private-file and binary exclusions to source-only trees.
+        if not include("source/" + name if repository_only(name) else name):
             raise ValueError(f"not a source file: {name}")
         paths.append(name)
     return paths
@@ -218,7 +224,8 @@ def package(root: Path) -> Path:
         output = Path(tmp) / "package.zip"
         with ZipFile(output, "w", ZIP_DEFLATED) as z:
             for name in files:
-                z.write(disk(root, name), name)
+                if not repository_only(name):
+                    z.write(disk(root, name), name)
             runner = disk(root, "local-runner/bin/VERSION")
             if runner.is_file() and runner.read_text("utf8").strip() == version:
                 for file in RUNNER:

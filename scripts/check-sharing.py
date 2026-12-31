@@ -167,15 +167,13 @@ def native(ui, db, pw):
     )
     ui.expect("使用所选父级")
     ui.press_last("使用所选父级")
-    ui.click("查找特性")
-    finish("lookup", dict(parents=[dict(id=2088, title="工单管理", state="Active")]))
-    ui.expect("使用所选父级")
-    ui.press_last("使用所选父级")
+    assert not ui.has("所属项目")
+    edit(ui, "工时", "7.5")
     ui.click("保存设置")
     ui.expect("今日工作内容")
     ui.shot("today")
     config = json.loads(db.row("SELECT config FROM daily_profiles LIMIT 1")["config"])
-    assert list(config["parents"].values())[0] == {"任务": 2048, "用户情景": 2088}
+    assert config["parent"] == 2048 and config["hours"] == 7.5
     raw = "完成工单导出与字段校验，补充覆盖空值和分页的测试。"
     edit(ui, "原始工作记录", raw)
     wait(lambda: db.row("SELECT * FROM daily_entries WHERE raw=?", (raw,)))
@@ -213,6 +211,12 @@ def native(ui, db, pw):
     ui.press_last("取消")
     ui.click("用户情景")
     ui.expect("验收条件")
+    edit(ui, "工时", "6.5")
+    wait(
+        lambda: db.row(
+            "SELECT id FROM daily_entries WHERE json_extract(options, '$.kind')='用户情景' AND json_extract(options, '$.hours')=6.5 AND json_extract(options,'$.parent')=2048"
+        )
+    )
     ui.shot("story-entry")
     ui.press_last("任务")
     ui.click("我的模板")
@@ -246,7 +250,7 @@ def native(ui, db, pw):
     ui.expect("确认保存")
     ui.press_last("确认保存")
     ui.expect("今日工作内容")
-    ui.click("填报设置")
+    ui.click("自动填报")
     ui.click("核对自动计划")
     finish(
         "plan",
@@ -267,7 +271,11 @@ def native(ui, db, pw):
     assert not db.row("SELECT * FROM daily_profiles WHERE enabled=1")
     ui.press_last("确认启用")
     wait(lambda: db.row("SELECT * FROM daily_profiles WHERE enabled=1"))
-    ui.click("填报设置")
+    ui.expect("已开启自动填报")
+    ui.shot("daily-enabled")
+    ui.click("自动填报")
+    ui.expect("暂停自动填报")
+    assert ui.find("核对自动计划") is None
     ui.click("暂停自动填报")
     ui.press_last("确认暂停")
     wait(lambda: db.row("SELECT * FROM daily_profiles WHERE enabled=0"))

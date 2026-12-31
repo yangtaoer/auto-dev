@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env*
+!.env.example
+data/
+qa/screenshots/
+qa/reference.png
+qa/dashboard-source.png

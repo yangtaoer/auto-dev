@@ -1,0 +1,1 @@
+<template><section class="not-found container"><p class="eyebrow orange">404 / PAGE NOT FOUND</p><h1>这条路径，<br />还没有抵达。</h1><p>页面可能已移动，或者链接地址有误。</p><RouterLink to="/" class="button">返回首页 →</RouterLink><RouterLink to="/docs" class="text-link">查阅文档 →</RouterLink></section></template>

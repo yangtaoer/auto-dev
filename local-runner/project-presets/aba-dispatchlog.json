@@ -1,0 +1,91 @@
+{
+  "project_key": "aba-dispatchlog",
+  "name": "阿坝调度日志",
+  "enabled": true,
+  "simulation_mode": false,
+  "delivery_mode": "sichuan_review_local_package",
+  "allow_requirement_override": false,
+  "tfs_collection_url": "http://dev.tellhowsoft.com/DefaultCollection",
+  "tfs_project": "XiNanArea-New",
+  "tfs_area_path": "XiNanArea-New\\四川省区团队",
+  "routing_title_keywords": [
+    "阿坝调度日志",
+    "阿坝调度日志系统",
+    "阿坝地调调度日志",
+    "阿坝地调日志",
+    "阿坝调度运行日志",
+    "aba-dispatchlog"
+  ],
+  "allowed_work_item_types": [
+    "用户情景"
+  ],
+  "allowed_states": [
+    "新建",
+    "已评审"
+  ],
+  "repository_path": "C:\\work\\workSpaceTellHow\\aba-dispatchlog-tfs",
+  "repository_paths": [
+    "C:\\work\\workSpaceTellHow\\aba-dispatchlog-tfs"
+  ],
+  "repository_tfs_paths": {
+    "aba-dispatchlog-tfs": "http://dev.tellhowsoft.com/DefaultCollection/XiNanArea-New/_git/aba-dispatchlog"
+  },
+  "repository_expectations": {
+    "aba-dispatchlog-tfs": "aba-dispatchlog"
+  },
+  "base_branch": "dev",
+  "repository_base_branches": {
+    "aba-dispatchlog-tfs": "dev"
+  },
+  "verification_command": "pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"C:\\Users\\yangt\\Documents\\全自助需求研发交付\\data\\runner\\project-scripts\\aba-dispatchlog-package.ps1\" -ValidateOnly",
+  "build_command": "pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"C:\\Users\\yangt\\Documents\\全自助需求研发交付\\data\\runner\\project-scripts\\aba-dispatchlog-package.ps1\"",
+  "package_patterns": [
+    "release/aba-dispatchlog.jar"
+  ],
+  "artifact_policy": {
+    "require_manifest": false,
+    "require_packages": true,
+    "allowed_package_extensions": [
+      ".jar"
+    ]
+  },
+  "quality_profile": {
+    "menu": {
+      "require_binding_manifest": false
+    },
+    "visual": {
+      "frontend_patterns": [
+        "**/*.ts",
+        "**/*.tsx",
+        "**/*.css",
+        "**/*.html",
+        "**/*.js",
+        "**/*.svg"
+      ]
+    }
+  },
+  "sql_patterns": [
+    "*.sql",
+    "**/*.sql"
+  ],
+  "config_patterns": [
+    "**/*.properties",
+    "**/*.example",
+    "deploy/compose.yaml"
+  ],
+  "protected_patterns": [
+    "**/production/**",
+    "**/*prod*.properties",
+    "**/*prod*.yaml",
+    "**/*prod*.yml",
+    "**/.local/**",
+    "**/secrets/**",
+    "**/runtime.properties",
+    "**/.env",
+    "**/.env.*",
+    "database/snapshots/**"
+  ],
+  "runner_id": "yangtao-pc",
+  "notification_cc": "",
+  "development_instructions": "阿坝调度日志专属规则优先。通用模板中关于传统 PC/TBP 网络发令、MiniUI、view.xml、地区接口仓库的说明在本项目不适用。仅在 XiNanArea-New/aba-dispatchlog 单仓的隔离工作树开发，与四川省调调度日志、阿坝自巡航及网络发令隔离。先读 AGENTS.md、README.md、DESIGN.md、docs/engineering-standard.md、docs/modules/aba-scope.md 和 docs/testing.md，再对照本次 TFS 需求与最新 origin/dev 检查既有实现，避免重复开发。\n后端 JDK 8、Spring Boot 2.7，前端 Node 24、React、TypeScript、Ant Design，使用项目锁文件与 deploy/build.ps1 的公网依赖设置。身份、单位、岗位、数据范围、CSRF 由后端复核，保留事务、幂等、版本和跨班校验。新建、编辑和查看统一使用 BusinessModal。按需更新业务文档与测试。使用独立开发环境，禁止向共享运行库回放快照、启动第二个实例或泄露凭据。数据库变更先保存并审查增量 SQL，区分升级、回退和历史模拟快照。\n验证与交付交由平台处理。功能分支合入 dev 前执行校验，PR 审核合并后从最新 origin/dev 本机重新打包。系统发版也仅使用远端 dev。前后端交付一个带内嵌静态资源的 aba-dispatchlog.jar，部署时使用外置配置。本次有变更的 SQL 和配置模板按平台规则另行交付。未经授权不直接推送 dev、执行升级、部署或重启服务。"
+}

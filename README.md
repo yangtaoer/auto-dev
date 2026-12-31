@@ -4,6 +4,8 @@
 
 ## 目录
 
+- `autodev-website/`：独立的多页面品牌官网（Vue 3 + TypeScript + Vite），包含产品、解决方案、场景、定价、文档、关于和可提交的演示申请；独立运行与部署说明见该目录的 README。
+
 | 入口 | 实现 |
 | --- | --- |
 | 测试与版本 | [repo.py](scripts/repo.py) · [CI](.github/workflows/check.yml) |

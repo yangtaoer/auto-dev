@@ -134,7 +134,7 @@ def validate(c, job):
             or prefs["revision"] != data["profile_revision"]
             or prefs["approval"]["runner"] != p["runner_id"]
             or prefs["approval"]["email"] != reports.primary_email(c, owner)
-            or data["context"]["project"] != p["name"]
+            or data.get("route_name", data["context"]["project"]) != p["name"]
         ):
             raise RuntimeError("自动填报已停用或授权信息已更改，请检查个人设置")
         if data["context"]["day"] != daily_calendar.today().isoformat():
@@ -207,16 +207,21 @@ def update(rid, identifier, token, event, result, message):
             entry = reports.get_entry(c, job["owner_id"], job["entry_id"])
             if entry["revision"] != payload["revision"] or entry["state"] == "writing":
                 raise RuntimeError("本次写入已授权或版本变更，不能重复提交")
-            document = entry["document"]
+            document, review = entry["document"], entry["review"]
             if job["kind"] == "auto":
                 document = (
                     Document.model_validate(result["document"])
                     .checked(entry["options"]["kind"])
                     .model_dump()
                 )
+                # Keep the approved team for receipt checks and the submitted details for mail.
+                review = {"parent": payload["parent"]}
+                for key in ("title", "area", "iteration"):
+                    if value := result.get("review", {}).get(key):
+                        review[key] = public_text(value, 512)
             c.execute(
-                "UPDATE daily_entries SET state='writing',document=?,updated_at=? WHERE id=?",
-                (dump(document), utc_now(), entry["id"]),
+                "UPDATE daily_entries SET state='writing',document=?,review=?,updated_at=? WHERE id=?",
+                (dump(document), dump(review), utc_now(), entry["id"]),
             )
         elif event in ("completed", "failed"):
             return finish(
