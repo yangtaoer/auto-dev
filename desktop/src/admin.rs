@@ -4,6 +4,9 @@ use reqwest::Method;
 use rsa::{Oaep, RsaPublicKey, pkcs8::DecodePublicKey, sha2::Sha256};
 use serde_json::{Value as V, json};
 
+mod audit;
+pub use audit::audit;
+
 pub fn users() -> Page {
     account_list(String::new(), String::new(), String::new())
 }

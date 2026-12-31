@@ -283,6 +283,8 @@ def start(payload: Draft, actor: Actor):
                     VALUES(?,?,?,?,?,?)""",
             (identifier, actor["id"], payload.project_key, "新需求", now, now),
         )
+        from . import audit
+        audit.note(object=("story",identifier))
         return domain.view(c, actor, identifier)
 
 

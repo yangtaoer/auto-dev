@@ -20,6 +20,7 @@ from .domain import (
 )
 from .security import hash_password
 from .services import task_execution
+from . import audit
 
 
 _write_lock = threading.RLock()
@@ -43,8 +44,10 @@ def transaction() -> Iterator[sqlite3.Connection]:
     with _write_lock:
         conn = connect()
         try:
+            captured = audit.observe(conn)
             yield conn
             conn.commit()
+            audit.committed(captured)
         except Exception:
             conn.rollback()
             raise
@@ -314,6 +317,27 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     target_id TEXT NOT NULL,
     detail TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aud_time ON audit_logs(created_at,id);
+CREATE INDEX IF NOT EXISTS aud_actor ON audit_logs(actor_id,created_at,id);
+CREATE INDEX IF NOT EXISTS aud_object ON audit_logs(target_type,target_id,created_at,id);
+CREATE TABLE IF NOT EXISTS audit_evidence (
+    event_id INTEGER PRIMARY KEY REFERENCES audit_logs(id),
+    object_type TEXT NOT NULL,
+    object_id TEXT NOT NULL,
+    category TEXT NOT NULL,
+    result TEXT NOT NULL,
+    focus TEXT NOT NULL,
+    keywords TEXT NOT NULL,
+    facts TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aud_subject ON audit_evidence(object_type,object_id,event_id);
+CREATE INDEX IF NOT EXISTS aud_focus ON audit_evidence(focus,event_id);
+CREATE TABLE IF NOT EXISTS audit_reviews (
+    event_id INTEGER NOT NULL REFERENCES audit_logs(id),
+    reviewer_id INTEGER NOT NULL REFERENCES users(id),
+    reviewed_at TEXT NOT NULL,
+    PRIMARY KEY(reviewer_id,event_id)
 );
 CREATE TABLE IF NOT EXISTS runners (
     runner_id TEXT PRIMARY KEY,
@@ -812,6 +836,8 @@ def get_session_user(token: str | None) -> dict[str, Any] | None:
            WHERE s.token_hash=? AND (s.expires_at='' OR s.expires_at>?) AND u.active=1""",
         (token_hash, utc_now()),
     )
+    if user:
+        audit.identify(user)
     return user
 
 

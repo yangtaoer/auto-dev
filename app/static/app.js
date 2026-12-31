@@ -164,6 +164,11 @@ async function api(url, options={}) {
 }
 function toast(message){const el=document.querySelector('#toast');el.textContent=message;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600)}
 
+function logWorkspaceAction(view,operation='open',target){
+  if (USER.permissions?.[view] && view!=='audit') {
+    api('/api/me/workspace-event',{method:'POST',body:JSON.stringify({view,operation,target})}).catch(()=>{});
+  }
+}
 function switchView(name){
   if(name!=='access' && !phoneView && USER.permissions?.[name==='project-detail'?'projects':name]===false) {toast('当前账号未开放此功能');return;}
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===`view-${name}`));
@@ -179,13 +184,14 @@ function switchView(name){
   });
   document.querySelector('#project-breadcrumb').hidden=name!=='project-detail';
   document.body.classList.toggle('ledger-lock',name==='requests'||name==='experiences');
-  const titles={access:'工作台',dashboard:'任务总览',daily:'每日填报',requests:'交付记录','system-releases':'系统发版',projects:'自主项目',analytics:'统计看板',users:'账号管理',experiences:'项目经验',models:'研发设置',skills:'技能共享',workshop:'创意工坊','project-detail':'项目详情'};
+  const titles={access:'工作台',dashboard:'任务总览',daily:'每日填报',requests:'交付记录','system-releases':'系统发版',projects:'自主项目',analytics:'统计看板',users:'账号管理',audit:'审计日志',experiences:'项目经验',models:'研发设置',skills:'技能共享',workshop:'创意工坊','project-detail':'项目详情'};
   document.querySelector('#view-title').textContent=titles[name];
   if (phoneView) document.querySelector('#mobile-module-title').textContent=titles[name];
   document.title=`${titles[name]} · AutoDev`;
   document.body.dataset.view=name;
   document.dispatchEvent(new CustomEvent('autodev:view',{detail:name}));
   closeSidebarTasks(false);
+  if (!phoneView && name!=='project-detail') logWorkspaceAction(selectedView);
   openWorkspaceView(name);
 }
 
@@ -244,6 +250,7 @@ function readWorkspaceView(name,force=false) {
     return refresh();
   }
   const read = async () => {
+    if(name==='audit')return window.AuditLog?.open();
     if(name==='daily')return window.DailyReports?.open();
     if(name==='experiences'){await readProjectCatalog();return window.ProjectLearning?.open();}
     if(name==='models')return window.ModelSettings?.open();
@@ -674,6 +681,7 @@ function renderProjects(){
 function openProjectDetail(key){
   const project=state.projects.find(item=>item.project_key===key),content=document.querySelector('#project-detail-content');if(!project||!content)return;
   const repositories=Object.entries(project.repository_tfs_paths||{}),aliases=project.routing_title_keywords||[];
+  logWorkspaceAction('projects','open',project.id);
   switchView('project-detail');document.querySelector('#view-title').textContent=project.name;document.querySelector('#project-breadcrumb b').textContent=project.name;document.title=`${project.name} · AutoDev`;
   content.innerHTML=`<div class="project-detail-top"><section class="project-detail-card"><h3>${editorialIcon('clipboard')}项目信息</h3><dl><div><dt>项目标识</dt><dd>${escapeHtml(project.project_key)}</dd></div><div><dt>项目别名</dt><dd>${escapeHtml(aliases.join('、')||'暂未配置')}</dd></div><div><dt>交付方式</dt><dd>${escapeHtml(MODE[project.delivery_mode]?.[0]||project.delivery_mode)}</dd></div><div><dt>默认目标分支</dt><dd>${escapeHtml(project.base_branch||'未同步')}</dd></div></dl></section><section class="project-detail-card"><h3>${editorialIcon('cube')}项目治理</h3><div class="project-quality">${projectPolicies(project).map(label=>`<b>${escapeHtml(label)}</b>`).join('')||'<span>采用项目默认规则</span>'}</div><dl><div><dt>本地执行器</dt><dd>${escapeHtml(project.runner_id||'未同步')}</dd></div><div><dt>最近同步</dt><dd>${fmt(project.updated_at)}</dd></div><div><dt>配置来源</dt><dd>本机项目目录 · 只读</dd></div></dl></section></div><section class="project-detail-card"><h3>${editorialIcon('network')}仓库信息 <small>${repositories.length} 个</small></h3><div class="project-repository-list">${repositories.map(([name,url],index)=>`<article><span class="repository-number">${String(index+1).padStart(2,'0')}</span><div><b>${escapeHtml(name)}</b><a href="${escapeHtml(safeRepositoryUrl(url))}" target="_blank" rel="noopener">${escapeHtml(url)} ↗</a></div><span class="repository-branch" title="开发目标分支">${escapeHtml(project.repository_base_branches?.[name]||project.base_branch||'未同步分支')}</span></article>`).join('')||'<p class="muted">尚未同步仓库路径，请等待执行器上线。</p>'}</div></section>`;
 }
@@ -1356,6 +1364,7 @@ function syncQaAccess(form) {
   form.elements.qa_local_access.disabled = form.elements.role.value === 'admin';
 }
 function openUser(user = null) {
+  if(user?.id)logWorkspaceAction('users','open',user.id);
   const form = document.querySelector('#user-form');
   form.reset();
   form.elements.id.value = user?.id || '';
@@ -1382,6 +1391,17 @@ function openUser(user = null) {
 async function toggleUser(user){if(!user||user.id===USER.id)return;if(user.active&&!await (window.mobileConfirm || window.confirm)(`确认禁用账号“${user.display_name}”？禁用后该账号会立即退出登录。`))return;try{await api(`/api/users/${user.id}`,{method:'PUT',body:JSON.stringify({username:user.username,display_name:user.display_name,emails:user.emails||[user.email],role:user.role,active:!user.active})});toast(user.active?'账号已禁用':'账号已启用');await refresh()}catch(err){toast(err.message)}}
 function closeModals(){document.querySelectorAll('.modal-backdrop').forEach(x=>x.hidden=true)}
 
+let auditSearchDelay;
+document.addEventListener('change',event=>{
+  const el=event.target;
+  if(el.matches?.('.user-filters select,.recent-filters select'))logWorkspaceAction(document.body.dataset.view,'filter');
+});
+document.addEventListener('input',event=>{
+  if(!event.target.matches?.('#recent-keyword,#user-search,#project-search,#experience-search'))return;
+  const view=document.body.dataset.view;
+  clearTimeout(auditSearchDelay);
+  if(event.target.value.trim())auditSearchDelay=setTimeout(()=>logWorkspaceAction(view,'search'),550);
+});
 document.querySelectorAll('.nav-item[data-view]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.view));
 document.querySelectorAll('[data-view-link]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.viewLink));
 document.querySelector('#orb-activity-console').addEventListener('click',toggleSidebarTasks);

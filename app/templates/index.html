@@ -36,6 +36,7 @@
   <link rel="stylesheet" href="/static/skills.css?v={{ app_version }}">
   {% endif %}
   <link rel="stylesheet" href="/static/permissions.css?v={{ app_version }}">
+  {% if allowed(user,'audit') %}<link rel="stylesheet" href="/static/audit.css?v={{ app_version }}">{% endif %}
   <link rel="stylesheet" href="/static/themes.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/theme-components.css?v={{ app_version }}">
   <link rel="stylesheet" href="/static/workshop-ui.css?v={{ app_version }}">
@@ -64,6 +65,7 @@
         {% if allowed(user,'analytics') %}<button class="nav-item" data-view="analytics"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#chart"/></svg><span>统计看板</span></button>{% endif %}
         </div></details><details class="sidebar-nav-group"><summary>平台管理</summary><div>
         {% if allowed(user,'users') %}<button class="nav-item" data-view="users"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#user"/></svg><span>账号管理</span></button>{% endif %}
+        {% if allowed(user,'audit') %}<button class="nav-item" data-view="audit"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#shield"/></svg><span>审计日志</span></button>{% endif %}
         {% if allowed(user,'models') %}<button class="nav-item" data-view="models"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#gear"/></svg><span>研发设置</span></button>{% endif %}{% endif %}
         {% if allowed(user,'workshop') %}<button class="nav-item" data-view="workshop"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#layers"/></svg><span>创意工坊</span></button>{% endif %}
         {% if allowed(user,'skills') %}{% if not phone_view %}<button class="nav-item" data-view="skills"><svg class="nav-symbol" aria-hidden="true"><use href="/static/editorial-icons.svg#skill"/></svg><span>技能共享</span></button>{% endif %}{% endif %}
@@ -219,6 +221,7 @@
         </form>
         <div class="policy-note"><b>自主决策边界</b><span>普通技术问题由 DevCore 自主处理；重要逻辑冲突与重大安全隐患才进入人工确认。同项目待发版需求自动合并发版。</span></div>
       </section>
+      {% if allowed(user,'audit') %}{% include 'audit.html' %}{% endif %}
       <section class="view" id="view-users">
         <div class="account-registry">
           <div class="section-heading"><h2>账号列表 <small id="user-count"></small></h2>
@@ -413,6 +416,7 @@
   <script src="/static/deployment-links.js?v={{ app_version }}"></script>
   <script src="/static/workspace-statistics.js?v={{ app_version }}"></script>
   {% if not phone_view and allowed(user,'skills') %}<script src="/static/skills.js?v={{ app_version }}"></script>{% endif %}
+  {% if allowed(user,'audit') %}<script src="/static/audit.js?v={{ app_version }}"></script>{% endif %}
   <script src="/static/app.js?v={{ app_version }}"></script>
   <script defer src="/static/daily.js?v={{ app_version }}"></script>
   <script defer src="/static/personal-pat.js?v={{ app_version }}"></script>

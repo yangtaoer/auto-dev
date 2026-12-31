@@ -1038,7 +1038,8 @@ mod tests {
         let admin = crate::routes(true);
         assert_eq!(pm.len(), 8);
         assert!(pm.iter().any(|(_, page)| page.path == "/api/shared-skills"));
-        assert_eq!(admin.len(), 13);
+        assert_eq!(admin.len(), 14);
+        assert!(admin.iter().any(|(_, page)| page.path == "/api/admin/audit"));
         assert!(
             pm.iter()
                 .all(|(_, p)| !p.path.starts_with("/api/admin/") && p.path != "/api/users")

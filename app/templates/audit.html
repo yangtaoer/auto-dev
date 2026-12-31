@@ -1,0 +1,27 @@
+<section id="view-audit" class="view" aria-labelledby="audit-title">
+  <div class="au-head">
+    <h1 id="audit-title">审计日志</h1>
+    <span class="au-lock"><svg aria-hidden="true"><use href="/static/editorial-icons.svg#lock"/></svg>仅管理员</span>
+    <div class="au-tabs" role="group" aria-label="审计视图">
+      <button type="button" data-mode="all" aria-pressed="true">人员轨迹</button>
+      <button type="button" data-mode="object">对象追踪</button>
+      <button type="button" data-mode="focus">重点操作</button>
+    </div>
+    <div class="au-tools">
+      <label class="au-query"><svg aria-hidden="true"><use href="/static/editorial-icons.svg#search"/></svg><input type="search" id="audit-query" maxlength="80" autocomplete="off" placeholder="人员、操作、任务编号" aria-label="搜索审计记录"></label>
+      <input type="date" id="audit-day" min="1970-01-01" aria-label="审计日期（北京时间）">
+      <button type="button" data-do="refresh" aria-label="刷新审计日志" title="刷新"><svg aria-hidden="true"><use href="/static/editorial-icons.svg#refresh"/></svg></button>
+    </div>
+  </div>
+  <div class="au-scope">
+    <div id="audit-people"></div>
+    <div class="au-tools">
+      <select id="audit-client" aria-label="来源端"><option value="">全部来源</option><option>网页端</option><option>移动端</option><option>桌面端</option><option>执行器</option><option>系统</option></select>
+      <select id="audit-kind" aria-label="操作类型"><option value="">业务操作</option><option value="all">全部含同步</option><option value="read">浏览与搜索</option><option value="write">执行与修改</option><option value="access">管理变更</option><option value="download">下载</option><option value="auth">登录与退出</option><option value="denied">被拒绝</option><option value="failed">操作失败</option><option value="sync">同步与审计</option><option value="history">历史记录</option></select>
+      <button type="button" data-do="reset">重置</button>
+    </div>
+  </div>
+  <div id="audit-ruler"></div>
+  <div id="audit-message" role="status"></div>
+  <div id="audit-content"></div>
+</section>

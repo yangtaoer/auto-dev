@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from . import audit
 from .main import current_user, learning_call, runner_auth
 from .services import system_release
 from .services.system_release_catalog import PlanFingerprint, TargetKey
@@ -74,6 +75,7 @@ def detail(release_id: UUID, actor: Actor, response: Response) -> dict:
 
 @router.post("/api/system-releases", status_code=201)
 def queue(payload: ReleaseInput, actor: Actor) -> dict:
+    audit.note(object=("release", str(payload.id)),subject=f"项目 #{payload.project_id}")
     return {"release": learning_call(
         system_release.queue, actor, str(payload.id), payload.project_id, payload.plan_sha256,
     )}
@@ -81,6 +83,7 @@ def queue(payload: ReleaseInput, actor: Actor) -> dict:
 
 @router.post("/api/system-releases/batches", status_code=201)
 def queue_batch(payload: BatchInput, actor: Actor) -> dict:
+    audit.note(object=("release_batch",str(payload.id)),subject=f"{len(payload.targets)} 个打包目标")
     return learning_call(system_release.queue_batch, actor, str(payload.id), [pick.model_dump() for pick in payload.targets])
 
 

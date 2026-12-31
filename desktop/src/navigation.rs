@@ -13,6 +13,7 @@ pub fn feature(name: &str) -> &'static str {
         "自主项目" | "项目信息" => "projects",
         "项目经验" | "经验详情" => "experiences",
         "账号管理" => "users",
+        "审计日志" | "操作证据" => "audit",
         "研发设置" | "语音音色" => "models",
         "统计看板" => "analytics",
         "创意工坊" | "主题排行" | "作品详情" => "workshop",

@@ -117,6 +117,7 @@ fn routes(admin: bool) -> Vec<(Nav, Page)> {
         add("", "\u{e82d}", admin::experiences());
         add("", "\u{e9d2}", admin::analytics());
         add("平台管理", "\u{e716}", admin::users());
+        add("", "\u{ea18}", admin::audit());
         add("", "\u{e9d9}", admin::models());
     }
     add("", "\u{e790}", workshop::studio());

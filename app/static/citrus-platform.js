@@ -1,7 +1,7 @@
 /* The web rail and the Windows theme gallery share the Blender AD3D meshes.
  * Object transforms in this file use the rig's local Z-up coordinate system. */
 import * as THREE from './vendor/three/three.module.js';
-import {platformFor} from './theme-core.js?v=1.0-Beta.127';
+import {platformFor} from './theme-core.js?v=1.0-Beta.128';
 
 const {sin, cos, PI} = Math;
 const props = new Set([0, 7, 8, 9, 12, 13, 14, 15, 16]);

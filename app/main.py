@@ -96,7 +96,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="AutoDev · 自主研发交付",
-    version="1.0-Beta.127",
+    version="1.0-Beta.128",
     lifespan=lifespan,
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -104,7 +104,7 @@ app = FastAPI(
 )
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
 app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="static")
-from . import access
+from . import access, audit
 
 templates = Jinja2Templates(directory=ROOT / "app" / "templates")
 templates.env.globals.update(allowed=access.allowed, ui_media_url=ui_media.url, ui_media_bundle=ui_media.bundle)
@@ -136,6 +136,9 @@ async def measure_read(request: Request, call_next):
             and request.query_params.get("v") == app.version):
         response.headers["Cache-Control"] = "public,max-age=31536000,immutable"
     return response
+
+
+app.add_middleware(audit.AuditMiddleware)
 
 
 class LoginInput(BaseModel):
@@ -456,6 +459,7 @@ def save_voice(payload: VoiceSettingsInput, user: Annotated[dict, Depends(admin_
     if payload.voice not in voice.VOICES:
         raise HTTPException(422, "请选择列表中的音色")
     try:
+        audit.note(changes=audit.changes({"voice":voice.describe()["label"]},{"voice":voice.VOICES[payload.voice][0]},{"voice":"语音音色"}))
         voice.save(payload.voice, user["id"])
     except voice.Unavailable as exc:
         raise HTTPException(503, str(exc)) from None
@@ -555,6 +559,7 @@ def get_model_settings(user: Annotated[dict, Depends(admin_user)]) -> dict:
 @app.put("/api/admin/model-settings")
 def set_model_settings(payload: ModelSettingsInput, user: Annotated[dict, Depends(admin_user)]) -> dict:
     try:
+        audit.note(changes=audit.changes(model_settings.current(), payload.model_dump(), {"model":"研发模型","effort":"思考深度","service_tier":"执行速度"}))
         return {"settings": model_settings.save(payload.model, payload.effort, user["id"], service_tier=payload.service_tier)}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -1049,6 +1054,9 @@ def home(request: Request):
     user = get_session_user(request.cookies.get("autodev_session"))
     if not user:
         return RedirectResponse("/login" + request_deep_link(request), status_code=303)
+    view=request.query_params.get("view")
+    if view in access.MENUS and not access.allowed(user,view):
+        audit.note(denied_feature=view)
     appearance = ui_preferences.get(user["id"])
     from .services.theme_workshop import record_usage
     record_usage(user['id'],appearance['theme_id'],'open')
@@ -1063,6 +1071,8 @@ def home(request: Request):
 
 def authenticate_login(payload: LoginInput) -> dict:
     user = row("SELECT * FROM users WHERE username=? AND active=1", (payload.username,))
+    if user:
+        audit.note(login_target=user["id"])
     if not user or not verify_password(payload.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="用户名或密码错误")
     return user
@@ -1088,6 +1098,7 @@ def login_session(user: dict, response: Response, *, persistent: bool = False, s
     except PermissionError as exc:
         raise HTTPException(status_code=401, detail="账号登录信息已变更，请重新登录") from exc
     set_session_cookie(response, token, persistent=persistent, session_only=session_only)
+    audit.identify(user)
     return {"user": {**public_user(user),"appearance":ui_preferences.get(user["id"])}, "expires_at": expires}
 
 
@@ -1128,6 +1139,7 @@ def desktop_pulse(request: Request, response: Response, user: Annotated[dict, De
 
 @app.post("/api/auth/logout")
 def logout(response: Response, autodev_session: Annotated[str | None, Cookie()] = None) -> dict:
+    get_session_user(autodev_session)
     delete_session(autodev_session)
     response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict", secure=settings.secure_cookies)
     return {"ok": True}
@@ -1463,6 +1475,7 @@ def delivery_records(
     """Return a scoped, filterable delivery ledger without loading the entire history."""
     page = max(1, page)
     page_size = max(5, min(50, page_size))
+    audit.note(summary=f"第 {page} 页 · 每页 {page_size} 条" + (" · 关键词检索" if keyword else ""))
     status = status.strip()
     task_type = task_type.strip()
     project_key = project_key.strip()
@@ -1713,7 +1726,7 @@ def create_project(payload: ProjectInput, user: Annotated[dict, Depends(admin_us
             raise HTTPException(status_code=409, detail="项目标识已存在") from exc
         conn.execute(
             "INSERT INTO audit_logs(actor_id,action,target_type,target_id,detail,created_at) VALUES(?,?,?,?,?,?)",
-            (user["id"], "project.create", "project", str(cursor.lastrowid), json.dumps(data, ensure_ascii=False), now),
+            (user["id"], "project.create", "project", str(cursor.lastrowid), json.dumps({"name":data["name"]}, ensure_ascii=False), now),
         )
     return {"project": project_for_api(row("SELECT * FROM projects WHERE id=?", (cursor.lastrowid,)))}
 
@@ -1731,13 +1744,16 @@ def update_project(project_id: int, payload: ProjectInput, user: Annotated[dict,
             value = int(value)
         values.append(value)
     with transaction() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        previous = dict(conn.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone())
+        audit.note(subject=data["name"],changes=audit.changes(previous,data,{"name":"项目名称","base_branch":"来源分支","enabled":"启用状态","simulation_mode":"模拟执行","delivery_mode":"交付方式"}))
         conn.execute(
             f"UPDATE projects SET {','.join(f'{key}=?' for key in data)},updated_at=? WHERE id=?",
             (*values, utc_now(), project_id),
         )
         conn.execute(
             "INSERT INTO audit_logs(actor_id,action,target_type,target_id,detail,created_at) VALUES(?,?,?,?,?,?)",
-            (user["id"], "project.update", "project", str(project_id), json.dumps(data, ensure_ascii=False), utc_now()),
+            (user["id"], "project.update", "project", str(project_id), json.dumps({"name":data["name"]}, ensure_ascii=False), utc_now()),
         )
     return {"project": project_for_api(row("SELECT * FROM projects WHERE id=?", (project_id,)))}
 
@@ -1842,7 +1858,7 @@ def create_user(payload: UserInput, user: Annotated[dict, Depends(admin_user)]) 
         conn.execute(
             "INSERT INTO audit_logs(actor_id,action,target_type,target_id,detail,created_at) VALUES(?,?,?,?,?,?)",
             (user["id"], "user.create", "user", str(cursor.lastrowid), json.dumps({
-                "emails": emails, "role": payload.role, "qa_local_access": payload.qa_local_access,
+                "email_count": len(emails), "role": payload.role, "qa_local_access": payload.qa_local_access,
             }, ensure_ascii=False), now),
         )
     created = row("SELECT * FROM users WHERE id=?", (cursor.lastrowid,))
@@ -1902,12 +1918,22 @@ def update_user(user_id: int, payload: UserUpdateInput, actor: Annotated[dict, D
     now = utc_now()
     with transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        latest = conn.execute("SELECT role,permission_revision FROM users WHERE id=?", (user_id,)).fetchone()
+        latest = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
         if not latest or latest["permission_revision"] != existing["permission_revision"]:
             raise HTTPException(409,"权限或角色已更新，请重新打开。")
+        diff = audit.changes(dict(latest), fields, {"display_name":"姓名","role":"角色","active":"账号启用","qa_local_access":"本机问答"})
+        if payload.password:
+            diff.append({"label":"登录密码","before":"已设置","after":"已重置"})
+        if fields["email"] != latest["email"]:
+            diff.append({"label":"通知邮箱","before":"已隐藏","after":"已更新"})
+        audit.note(changes=diff,subject=payload.display_name)
         if payload.role != latest["role"]:
             fields["permission_revision"] = latest["permission_revision"]+1
             if "daily" in access.role_hidden({"role":payload.role}):
+                plan=conn.execute("SELECT enabled FROM daily_profiles WHERE owner_id=?", (user_id,)).fetchone()
+                if plan and plan["enabled"]:
+                    audit.paused(conn,user_id,actor["id"],payload.role)
+                    audit.note(effect="角色调整后自动填报计划已暂停")
                 conn.execute("UPDATE daily_profiles SET enabled=0,approval='{}',revision=revision+1 WHERE owner_id=?", (user_id,))
         try:
             conn.execute(
@@ -1926,7 +1952,7 @@ def update_user(user_id: int, payload: UserUpdateInput, actor: Annotated[dict, D
             (
                 actor["id"], "user.update", "user", str(user_id),
                 json.dumps({
-                    "emails": emails, "role": payload.role, "active": payload.active,
+                    "email_count":len(emails), "role": payload.role, "active": payload.active,
                     "password_changed": bool(payload.password),
                     "qa_local_access": bool(fields.get("qa_local_access", existing["qa_local_access"])),
                 }, ensure_ascii=False),
@@ -1939,6 +1965,7 @@ def update_user(user_id: int, payload: UserUpdateInput, actor: Annotated[dict, D
 
 @app.post("/api/requests")
 def submit_request(payload: DeliveryRequestInput, user: Annotated[dict, Depends(current_user)]) -> dict:
+    audit.note(work_item=payload.work_item_id)
     configured_emails = public_user(user)["emails"]
     selected_emails = normalize_emails(payload.notification_emails or configured_emails)
     selectable_lookup = {
@@ -1969,6 +1996,7 @@ def submit_request(payload: DeliveryRequestInput, user: Annotated[dict, Depends(
             )
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=409, detail="该需求正在识别项目或等待执行") from exc
+        audit.note(object=("intake", intake_id))
         return {
             "id": intake_id,
             "status": "routing" if online else "waiting_runner",
@@ -1998,6 +2026,7 @@ def submit_request(payload: DeliveryRequestInput, user: Annotated[dict, Depends(
         )
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="该需求已有正在执行的研发任务") from exc
+    audit.note(object=("delivery_request",request_id))
     online = runner_is_online(str(project["runner_id"]))
     return {
         "id": request_id,
@@ -3328,6 +3357,8 @@ def download_artifact(
     )
     if not artifact:
         raise HTTPException(status_code=404, detail="产物不存在")
+    related = artifact.get("request_id")
+    audit.note(subject=f"交付物 #{artifact_id}", summary=f"关联任务 {related}" if related else "")
     allowed = {artifact["requester_id"]}
     if artifact["kind"] != "joint_sql":
         allowed.add(artifact.get("acceptance_owner_id"))
@@ -3472,7 +3503,7 @@ def official_entry(request: Request) -> Response:
 app.mount("/official", StaticFiles(directory=OFFICIAL_SITE, html=True), name="official_site")
 
 
-MOBILE_ADMIN_VIEWS = {"projects", "experiences", "analytics", "users", "models"}
+MOBILE_ADMIN_VIEWS = {"projects", "experiences", "analytics", "users", "models", "audit"}
 MOBILE_SHARED_VIEWS = {"task", "workshop", "daily"}
 
 
@@ -3506,6 +3537,7 @@ def mobile_page(request: Request):
     }
     if view and user and token and keep_mobile_session(token, user):
         if not access.allowed(user,access.MOBILE.get(view,view)):
+            audit.note(denied_feature=access.MOBILE.get(view,view))
             return RedirectResponse("/mobile/#home",status_code=303,headers=MOBILE_HEADERS)
         if view in MOBILE_ADMIN_VIEWS | MOBILE_SHARED_VIEWS:
             if view in MOBILE_ADMIN_VIEWS and user["role"] != "admin":
@@ -3692,6 +3724,8 @@ from .shared_skills_api import router as shared_skills_router
 app.include_router(shared_skills_router)
 from .system_release_api import router as system_release_router
 app.include_router(system_release_router)
+from .audit_api import router as audit_router
+app.include_router(audit_router)
 
 
 if __name__ == "__main__":

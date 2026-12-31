@@ -147,6 +147,8 @@ def review_detail(identifier: UUID, actor: Actor, response: Response):
 
 @router.post("/api/project-qa/conversations", status_code=201)
 def create(payload: CreateConversation, actor: Actor):
+    from . import audit
+    audit.note(object=("conversation",str(payload.id)))
     return {"conversation": learning_call(project_qa.create_conversation, str(payload.id), actor, payload.project_key)}
 
 

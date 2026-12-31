@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 from fastapi import HTTPException
+
+from . import audit
 from pydantic import BaseModel, Field
 
 FEATURES = {
@@ -22,6 +24,7 @@ FEATURES = {
     "experiences": ("项目经验", "运营与管理"),
     "analytics": ("统计看板", "运营与管理"),
     "users": ("账号与权限管理", "运营与管理"),
+    "audit": ("审计日志", "运营与管理"),
     "models": ("研发设置", "运营与管理"),
     "story-review": ("需求审阅", "运营与管理"),
     "qa-review": ("问答审阅", "运营与管理"),
@@ -37,6 +40,7 @@ FEATURES = {
 }
 ADMIN = {
     "users",
+    "audit",
     "analytics",
     "experiences",
     "models",
@@ -75,6 +79,7 @@ PREFIX = {
     "/api/project-qa/review": "qa-review",
     "/api/project-qa": "project-qa",
     "/api/admin/analytics": "analytics",
+    "/api/admin/audit": "audit",
     "/api/admin/project-experiences": "experiences",
     "/api/admin/model-settings": "models",
     "/api/admin/voice-settings": "models",
@@ -128,6 +133,7 @@ MENUS = {
     "experiences": "项目经验",
     "analytics": "统计看板",
     "users": "账号管理",
+    "audit": "审计日志",
     "models": "研发设置",
     "workshop": "创意工坊",
     "skills": "技能共享",
@@ -235,7 +241,13 @@ def role_policy(actor, role, change=None):
             "UPDATE users SET permission_revision=permission_revision+1 WHERE role=?",
             (role,),
         )
+        audit.note(changes=audit.permission_changes(before, after), summary=f"涉及 {policy['count']} 个账号")
         if "daily" in after - before:
+            affected = c.execute("SELECT owner_id FROM daily_profiles WHERE enabled=1 AND owner_id IN (SELECT id FROM users WHERE role=?)", (role,)).fetchall()
+            for account in affected:
+                audit.paused(c, account["owner_id"], actor["id"], role)
+            if affected:
+                audit.note(effect=f"同步暂停 {len(affected)} 个自动填报计划")
             c.execute(
                 """UPDATE daily_profiles SET enabled=0,approval='{}',revision=revision+1
                          WHERE owner_id IN (SELECT id FROM users WHERE role=?)""",
@@ -287,6 +299,8 @@ def allowed(user, key):
 
 def require(user, key):
     if not allowed(user, key):
+        from .audit import note
+        note(denied_feature=key)
         label = FEATURES[key][0] if key in FEATURES else "任务详情"
         raise HTTPException(403, f"当前账号未开放「{label}」。请联系管理员。")
 
@@ -408,8 +422,22 @@ def change(actor, identifier, data):
                 utc_now(),
             ),
         )
+        diff = audit.permission_changes(before, after)
+        audit.note(changes=diff, subject=owner["display_name"])
+        if len(diff) == 1:
+            verb = "收回" if after - before else "恢复"
+            audit.note(title=f"{verb}「{diff[0]['label']}」权限")
+        elif not diff:
+            audit.note(title="保存权限（无变化）")
         # Revoking daily reports also pauses unattended execution. Restoring
         # access must never re-enable automatic submission implicitly.
+        if "daily" in after | before:
+            plan = c.execute("SELECT enabled FROM daily_profiles WHERE owner_id=?", (identifier,)).fetchone()
+            if "daily" in after - before and plan and plan["enabled"]:
+                audit.paused(c, identifier, actor["id"])
+                audit.note(effect="系统同步暂停了自动填报计划")
+            elif "daily" in before - after and plan and not plan["enabled"]:
+                audit.note(effect="权限已恢复，自动填报计划仍处于暂停状态")
         if "daily" in after - before:
             c.execute(
                 "UPDATE daily_profiles SET enabled=0,approval='{}',revision=revision+1 WHERE owner_id=?",

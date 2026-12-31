@@ -517,7 +517,7 @@ class StoryTests(unittest.TestCase):
         )
 
     def test_sidebar_uses_unnumbered_titles_for_both_roles(self):
-        for actor,count in ((self.pm,8),(self.admin,13)):
+        for actor,count in ((self.pm,8),(self.admin,14)):
             with self.subTest(role=actor["role"]):
                 self.login(actor)
                 page=self.client.get("/")
@@ -526,6 +526,7 @@ class StoryTests(unittest.TestCase):
                 self.assertNotIn("nav-index",nav)
                 self.assertNotRegex(nav,r"<span[^>]*>\d+</span>")
                 self.assertEqual(nav.count('class="nav-item'),count)
+                self.assertEqual('<span>审计日志</span>' in nav, actor['role']=='admin')
                 for title in ("需求助手","每日填报","系统问答","技能共享"):
                     self.assertIn("<span>"+title+"</span>",nav)
 

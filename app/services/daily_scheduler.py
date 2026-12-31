@@ -91,6 +91,11 @@ def schedule(c, owner, now):
         except (RuntimeError, ValueError) as exc:
             daily_queue.finish(c, job, {}, str(exc))
     c.execute(
+        """INSERT INTO audit_logs(actor_id,action,target_type,target_id,created_at)
+           VALUES(NULL,?,'user',?,?)""",
+        ("daily.schedule_skipped" if skipped else "daily.scheduled", str(owner), stamp),
+    )
+    c.execute(
         "INSERT INTO daily_schedule(owner_id,day,entry_id,reason,created_at) VALUES(?,?,?,?,?)",
         (owner, day, entry["id"] if entry else None, skipped or "已调度", stamp),
     )

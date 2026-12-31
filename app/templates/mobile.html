@@ -137,6 +137,7 @@
               {% if not user or allowed(user,'experiences') %}{{ entry('memory','/mobile/?view=experiences',13,'项目经验','复盘') }}{% endif %}
               {% if not user or allowed(user,'analytics') %}{{ entry('analytics','/mobile/?view=analytics',3,'统计看板','排行') }}{% endif %}
               {% if not user or allowed(user,'users') %}{{ entry('users','/mobile/?view=users',4,'账号管理','人员 权限') }}{% endif %}
+              {% if not user or allowed(user,'audit') %}{{ entry('audit','/mobile/?view=audit',3,'审计日志','轨迹 追踪') }}{% endif %}
               {% if not user or allowed(user,'models') %}{{ entry('models','/mobile/?view=models',14,'研发设置','模型 思考深度') }}{% endif %}
               {% if not user or allowed(user,'qa-review') %}{{ entry('review','/mobile/?view=qa&review=1',15,'问答审阅') }}{% endif %}
               {% if not user or allowed(user,'story-review') %}{{ entry('story-review','/mobile/?view=intake&review=1',0,'需求审阅','需求助手 使用记录 对话') }}{% endif %}

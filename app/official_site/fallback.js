@@ -17,13 +17,13 @@
     if (node.tagName === "SCRIPT") {
       const script = document.createElement("script");
       script.type = "module";
-      script.src = "./site.js?v=127";
+      script.src = "./site.js?v=128";
       document.head.append(script);
     } else if (node.tagName === "LINK" && node.rel === "stylesheet") {
       for (const name of ["style", "exhibits", "story"]) {
         const style = document.createElement("link");
         style.rel = "stylesheet";
-        style.href = "./" + name + ".css?v=127";
+        style.href = "./" + name + ".css?v=128";
         document.head.append(style);
       }
     } else if (node.tagName === "IMG" || node.tagName === "VIDEO") {
