@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>审计日志 · AutoDev 设计预览</title>
+<style>
+:root{color-scheme:light;--ink:#082c2e;--jade:#095548;--line:#c9dbd4;--bar:56px;--pad:12px}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#ebf0eb;font:14px/1.4 "Microsoft YaHei UI","PingFang SC","Noto Sans SC",sans-serif}
+header,nav,.tools,.title{display:flex;align-items:center;gap:6px}
+header{height:var(--bar);padding:0 18px;justify-content:space-between;background:#fffffc;border-bottom:1px solid var(--line)}
+.title{gap:12px;font-weight:700;font-size:16px}
+.title:before{content:"";width:5px;height:18px;background:#ff6633;border-radius:4px}
+.title small{font-weight:400;font-size:12px;color:#566e69}
+button,a{font:inherit;border:0;border-radius:7px;cursor:pointer;background:none;text-decoration:none;color:inherit;white-space:nowrap}
+button,nav a{padding:7px 12px}
+button{border:1px solid var(--line);font-size:13px}
+button:hover,nav a:hover{background:#e6f3eb}
+nav a[aria-current=page]{background:var(--jade);color:white}
+button[aria-pressed=true]{color:#065348;border-color:#769f95;background:#e6f3eb}
+:focus-visible{outline:3px solid #e85622;outline-offset:1px}
+main{height:calc(100vh - var(--bar));height:calc(100dvh - var(--bar));overflow:auto;display:flex;padding:var(--pad)}
+#canvas{flex:none;position:relative;margin:auto;width:min(100%,calc((100vh - var(--bar) - 2 * var(--pad)) * 1.5977));width:min(100%,calc((100dvh - var(--bar) - 2 * var(--pad)) * 1.5977));box-shadow:0 0 0 1px #c6d7cf,0 8px 24px #0038220a}
+main.actual #canvas{width:max-content}
+img{display:block;width:100%;height:auto}
+main.actual img{width:auto}
+#spots a{position:absolute;transition:background-color .12s,box-shadow .12s}
+#spots a:is(:hover,:focus-visible),.show #spots a{background:#f9782d22;box-shadow:inset 0 0 0 2px #ec5919,0 0 0 2px #fff9}
+#spots a:hover{background:#ff94424d}
+@media(max-width:1020px){.title small{display:none}header{padding:0 10px}nav a,button{padding:7px 9px}}
+@media(max-width:810px){:root{--bar:96px;--pad:6px}header{flex-wrap:wrap;align-content:center;gap:10px}nav{order:3;width:100%;justify-content:center;gap:2px}nav a{font-size:13px;padding:7px 8px}.title{font-size:14px;gap:6px}.tools button{font-size:12px;padding:6px}}
+@media(max-width:355px){nav a{font-size:12px;padding:7px 5px}}
+@media(max-height:510px) and (min-width:540px){:root{--bar:44px;--pad:5px}.title{display:none}nav{order:0;width:auto}header{flex-wrap:nowrap}}
+@media(prefers-reduced-motion:reduce){#spots a{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">审计日志<small>设计预览 · 示例数据</small></div>
+  <nav aria-label="切换设计稿">
+    <a href="#all">全部人员</a><a href="#person">个人轨迹</a>
+    <a href="#object">对象追踪</a><a href="#focus">重点操作</a>
+  </nav>
+  <div class="tools">
+    <button type="button" id="guides" aria-pressed="false" title="高亮图内可以跳转的区域">显示可点击区域</button>
+    <button type="button" id="zoom" aria-pressed="false" title="按图片原始大小显示">原尺寸</button>
+  </div>
+</header>
+<main>
+  <div id="canvas">
+    <img id="picture" src="01-all.png" alt="周宁访问每日填报时被拒绝">
+    <div id="spots" role="group" aria-label="设计稿内的跳转"></div>
+  </div>
+</main>
+<script>
+const main=document.querySelector('main'), picture=document.querySelector('#picture');
+const spots=document.querySelector('#spots'), guides=document.querySelector('#guides'), zoom=document.querySelector('#zoom');
+const links=[...document.querySelectorAll('nav a')];
+const tabs=[
+  ['all',270,149,377,205,'查看全部人员的轨迹','person'],
+  ['object',391,149,509,205,'追踪周宁的权限'],
+  ['focus',520,149,635,205,'查看重点操作'],
+  ['all',22,555,226,601,'回到审计日志首页']
+];
+const track=['object',996,872,1544,927,'追踪周宁的权限'];
+const pages={
+  all:{src:'01-all.png',alt:'全部人员的操作轨迹。周宁在 14:39 访问每日填报被拒绝。',areas:[
+    ['person',422,221,542,273,'查看陈默的轨迹'],
+    ['person',294,822,933,899,'查看陈默收回权限的操作'],
+    ['person',999,801,1241,855,'查看陈默的轨迹'],track
+  ]},
+  person:{src:'02-person.png',alt:'陈默的操作轨迹。14:32 收回周宁的每日填报权限，系统同步暂停自动填报。',areas:[
+    ['all',269,223,412,273,'返回全部人员'],track
+  ]},
+  object:{src:'03-object.png',alt:'周宁的权限变更过程。权限恢复后，自动填报计划仍然暂停。',areas:[
+    ['person',1352,329,1552,389,'返回陈默的轨迹'],
+    ['person',362,395,544,639,'查看收回权限的操作'],
+    ['person',644,395,845,639,'查看触发暂停的操作'],
+    ['all',938,395,1118,639,'查看周宁被拒绝的记录'],
+    ['person',1054,858,1520,918,'查看暂停记录']
+  ]},
+  focus:{src:'04-focus.png',alt:'重点操作。三组事件涉及权限变动、连续登录失败和批量发版。',areas:[
+    ['object',292,794,533,854,'查看完整过程'],
+    ['all',813,903,989,959,'查看全部操作']
+  ]}
+};
+function render(){
+  const key=location.hash.slice(1);
+  const current=Object.hasOwn(pages,key)?key:'all';
+  const page=pages[current];
+  for (const link of links){
+    if(link.hash==='#'+current){
+      link.setAttribute('aria-current','page');
+      document.title=link.textContent+' · AutoDev 审计日志设计预览';
+    }else link.removeAttribute('aria-current');
+  }
+  picture.src=page.src;
+  picture.alt=page.alt;
+  spots.replaceChildren();
+  const width=current==='person'?1586:1585;
+  for(const [to,x1,y1,x2,y2,label,alsoActive] of [...tabs,...page.areas]){
+    if(to===current || current===alsoActive)continue;
+    const a=document.createElement('a');
+    a.href='#'+to;
+    a.title=label;
+    a.setAttribute('aria-label',label);
+    Object.assign(a.style,{left:x1/width*100+'%',top:y1/992*100+'%',width:(x2-x1)/width*100+'%',height:(y2-y1)/992*100+'%'});
+    spots.append(a);
+  }
+}
+function toggle(button,cls,off,on){
+  const enabled=main.classList.toggle(cls);
+  button.setAttribute('aria-pressed',String(enabled));
+  button.textContent=enabled?on:off;
+}
+guides.onclick=()=>toggle(guides,'show','显示可点击区域','隐藏可点击区域');
+zoom.onclick=()=>{
+  toggle(zoom,'actual','原尺寸','适应窗口');
+  zoom.title=main.classList.contains('actual')?'缩放至窗口大小':'按图片原始大小显示';
+  main.scrollTo(0,0);
+};
+window.addEventListener('hashchange',render);
+window.addEventListener('keydown',event=>{
+  if(event.ctrlKey||event.altKey||event.metaKey||!['ArrowLeft','ArrowRight'].includes(event.key)||main.classList.contains('actual'))return;
+  event.preventDefault();
+  const i=links.findIndex(a=>a.hasAttribute('aria-current'));
+  location.hash=links[(i+(event.key==='ArrowLeft'?-1:1)+links.length)%links.length].hash;
+});
+render();
+</script>
+</body>
+</html>
